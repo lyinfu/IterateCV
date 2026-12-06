@@ -1,5 +1,6 @@
 const base = require('../common/base');
 const nr = require('../render/native');
+const loader = require('../common/loader');
 const { DVHelper: dh } = require('../common/dvAdaptor');
 
 const DATE_FORMAT = 'yyyy.MM';
@@ -37,7 +38,7 @@ class ProfileNativeFormatter extends base.BlockFormatter {
             const url = r.toResourceURL(bm.Avatar);
             dv.paragraph(`<img src="${url}" alt="avatar">`);
         }
-        dv.paragraph(block.content.text);
+        r.renderList(block.content);
     }
 }
 
@@ -66,7 +67,7 @@ class ExperienceNativeFormatter extends base.BlockFormatter {
         if (bm.Position) {
             dv.paragraph(`<b>职位: ${bm.Position}</b>`);
         }
-        dv.paragraph(block.content.text);
+        r.renderList(block.content);
     }
 }
 
@@ -90,13 +91,11 @@ class EducationNativeFormatter extends base.BlockFormatter {
                 dv.paragraph(`- ${bm.Result}`);
             }
         }
-        const otherStatements = bm.file.lists.filter(
-            l => l.link.subpath !== 'Core Modules' && base.isListVisible(l)
-        );
-        dv.paragraph(otherStatements.text);
-        const coreCourses = bm.file.lists
-            .filter(l => l.link.subpath === 'Core Modules')
-            .text
+        const otherStatements = block.content.filter(l => l.heading !== 'Core Modules');
+        r.renderList(otherStatements);
+        const coreCourses = block.content
+            .filter(l => l.heading === 'Core Modules')
+            .map(i => i.text)
             .join('、');
         if (coreCourses) {
             dv.paragraph(`- **核心课程**: ${coreCourses}`);
@@ -135,9 +134,8 @@ class Template extends base.Template {
     }
 
     async processRawLink(rawLink, pageOptions = {}) {
-        const pageSpec = await base.MdPageSpec.fromRawLink(
-            rawLink, this.blockFactory
-        );
+        // Markdown backlink CV or YAML CV, detected from the file content
+        const pageSpec = await loader.loadPageSpec(rawLink, this.blockFactory);
         this.process(pageSpec, pageOptions);
     }
 
@@ -147,11 +145,12 @@ class Template extends base.Template {
             if (section.title) {
                 dh.dv.header(2, section.title);
             }
-            for (const block of section.blocks) {
+            for (const [i, mdOrDataBlock] of section.blocks.entries()) {
+                const block = mdOrDataBlock.toDataBlock();
                 const formatterClass = this.blockFormatterRegistry.getByBlock(block);
                 const mergedOptions = {...pageOptions, ...section.options};
                 formatterClass.toFormat(block, mergedOptions);
-                const isLastBlock = block === section.blocks[section.blocks.length - 1];
+                const isLastBlock = i === section.blocks.length - 1;
                 if (!isLastBlock) {
                     r.handleOptionsAppendNewline(mergedOptions);
                 }

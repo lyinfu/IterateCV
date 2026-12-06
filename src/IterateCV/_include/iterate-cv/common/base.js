@@ -1,6 +1,9 @@
 const { DVHelper: dh } = require('../common/dvAdaptor');
 const util = require('../common/util');
 
+// block type of `raw` blocks, whose content is rendered as Markdown as is
+const RAW_TYPE = '@raw';
+
 class Block {
     constructor(data) {
         this.data = data;
@@ -22,6 +25,43 @@ class Block {
         throw new Error("Not implemented");
     }
 
+    toDataBlock() {
+        throw new Error("Not implemented");
+    }
+
+}
+
+class DataBlock extends Block {
+    // plain data shared by Markdown and YAML CVs
+    // content items are `{heading, text}`; heading is null when the item is not under a heading
+    constructor({id = null, type, meta = {}, content = [], source = null}) {
+        super({id, type, meta, content, source});
+    }
+
+    get id() {
+        return this.data.id;
+    }
+
+    get type() {
+        return this.data.type;
+    }
+
+    get meta() {
+        return this.data.meta;
+    }
+
+    get content() {
+        return this.data.content;
+    }
+
+    // dataview link to the file the block came from, if any
+    get source() {
+        return this.data.source;
+    }
+
+    toDataBlock() {
+        return this;
+    }
 }
 
 class MdBlock extends Block {
@@ -42,6 +82,22 @@ class MdBlock extends Block {
     get content() {
         var lists = this.data.file.lists.filter(util.isListVisible);
         return lists;
+    }
+
+    toDataBlock() {
+        const meta = util.pageFields(this.data);
+        // only inline fields can be written as headings
+        const frontmatterKeys = Object.keys(this.data.file.frontmatter ?? {});
+        const isFieldHeading = util.fieldHeadingFilter(
+            Object.keys(meta).filter(k => !frontmatterKeys.includes(k))
+        );
+        return new DataBlock({
+            id: this.id,
+            type: this.type,
+            meta,
+            content: Array.from(this.content, l => ({heading: util.listHeading(l, isFieldHeading), text: l.text})),
+            source: this.data.file.link,
+        });
     }
 
     static fromPage(page) {
@@ -94,8 +150,11 @@ class BlockFactory {
         return blockCls.fromPage(page);
     }
 
-    fromLink(link) {
-        const page = dh.dv.page(link);
+    fromLink(link, originFile = undefined) {
+        const page = dh.dv.page(link, originFile);
+        if (!page) {
+            throw new Error(`Cannot resolve link: ${link}`);
+        }
         return this.fromPage(page);
     }
 
@@ -108,28 +167,44 @@ class BlockFormatter {
 }
 
 
+class RawFormatter extends BlockFormatter {
+    static toFormat(block, options = {}) {
+        dh.dv.paragraph(block.content.map(i => i.text).join('\n'));
+    }
+}
+
+
 class BlockFormatterRegistry {
+    // keyed by block type, so data blocks from YAML CVs resolve the same formatters
     constructor() {
         this.registry = new Map();
     }
 
     register(blockCls, formatterCls) {
-        if (this.registry.has(blockCls)) {
-            console.warn(`Overwriting formatter for type: ${blockCls.name}`);
+        this.registerType(blockCls.type, formatterCls);
+    }
+
+    registerType(type, formatterCls) {
+        if (this.registry.has(type)) {
+            console.warn(`Overwriting formatter for type: ${type}`);
         }
-        this.registry.set(blockCls, formatterCls);
+        this.registry.set(type, formatterCls);
     }
 
     get(blockCls) {
-        const formatterClass = this.registry.get(blockCls);
+        return this.getByType(blockCls.type);
+    }
+
+    getByType(type) {
+        const formatterClass = this.registry.get(type);
         if (!formatterClass) {
-            throw new Error(`No formatter registered for block class: ${blockCls.name}`);
+            throw new Error(`No formatter registered for block type: ${type}`);
         }
         return formatterClass;
     }
 
     getByBlock(block) {
-        return this.get(block.constructor);
+        return this.getByType(block.type);
     }
 }
 
@@ -237,6 +312,7 @@ class Template {
         this.blockRegistry = new BlockClassRegistry();
         this.blockFactory = new BlockFactory(this.blockRegistry);
         this.blockFormatterRegistry = new BlockFormatterRegistry();
+        this.blockFormatterRegistry.registerType(RAW_TYPE, RawFormatter);
         this.register();
     }
     register() {}
@@ -247,6 +323,7 @@ class Template {
 }
 
 module.exports = {
+    RAW_TYPE,
     Template,
     PageSpec,
     MdPageSpec,
@@ -254,6 +331,9 @@ module.exports = {
     MdSection,
     Block,
     MdBlock,
+    DataBlock,
+    BlockClassRegistry,
+    BlockFactory,
     BlockFormatter,
     BlockFormatterRegistry,
 }

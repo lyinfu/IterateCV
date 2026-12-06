@@ -78,6 +78,16 @@ class ScriptManager {
         return new TemplateClass();
     }
 
+    async exportYaml(rawLink, options = {}) {
+        const yaml = require('./common/yaml');
+        return await yaml.exportYaml(rawLink, options);
+    }
+
+    async renderYamlExport(rawLink, targetPath = null, options = {}) {
+        const yaml = require('./common/yaml');
+        yaml.renderExport(await yaml.exportYaml(rawLink, options), targetPath);
+    }
+
     get frontmatter() {
         return dh.dv.current().file.frontmatter;
     }

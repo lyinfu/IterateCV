@@ -39,6 +39,10 @@ class NativeRenderer {
         }
     }
 
+    static renderList(items) {
+        dh.dv.paragraph(items.map(i => i.text));
+    }
+
     static handleOptionsAppendNewline(options = {}) {
         // default to true
         const appendNewline = options.appendNewline !== false;
@@ -60,17 +64,14 @@ function headerListStrategy(block, options = {}, defaults={}) {
     const dv = dh.dv;
     const r = NativeRenderer;
     let {level=3, upperCase=false, asList=true} = util.mergeDicts(defaults, options);
-    const lists = block.content;
-    var prvHeading = undefined;
-    var curHeading = undefined;
-    for (let l of lists) {
-        if (l.link.type == 'header') {
-            curHeading = l.link.subpath;
-        }
-        if (curHeading !== prvHeading) {
-            const title = upperCase? curHeading.toUpperCase() : curHeading;
-            dv.paragraph(`<h${level}>${title}</h${level}>`);
-            prvHeading = curHeading;
+    var prvHeading = null;
+    for (let l of block.content) {
+        if (l.heading !== prvHeading) {
+            if (l.heading) {
+                const title = upperCase? l.heading.toUpperCase() : l.heading;
+                dv.paragraph(`<h${level}>${title}</h${level}>`);
+            }
+            prvHeading = l.heading;
         }
         dv.paragraph(asList? [l.text] : l.text);
     }
@@ -84,7 +85,10 @@ async function rawStrategy(block, options = {}) {
     // When there are multiple calls, the order is not fixed.
     const dv = dh.dv;
     const r = NativeRenderer;
-    let content = await dv.io.load(block.meta.file.link);
+    if (!block.source) {
+        throw new Error(`Block ${block.id ?? block.type} has no source file to load`);
+    }
+    let content = await dv.io.load(block.source.path);
     dv.paragraph(content);
 }
 

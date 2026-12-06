@@ -79,9 +79,46 @@ SourceFile: "[[RSMEN1 Default]]"
 TargetFile: "700 Applications/YMLEN2 Ported.md"
 Expand: false       # true writes every block as `type`/`meta`/`content` instead of `use`
 References: false   # true keeps `use` and adds a `references` copy of each element (ignored when expanding)
+HiddenMeta:         # fields to leave out of the ported file
+  - Mobile          # in every block type
+  - PRFEN.Email     # in PRFEN blocks only
+HiddenTypes:        # block types whose data stays out of the ported file
+  - PRFEN
 ```
 
 Blocks are written in the order they render, since Markdown sections sort them by date. The ported CV renders the same as the original.
+
+Both lists are recorded under `settings`, so refreshing references follows them. A ported file is laid out as `sections`, then `settings`, then `references` at the end:
+
+```yaml
+sections:
+  ...
+settings:
+  hiddenMeta:
+    - Mobile
+    - PRFEN.Email
+  hiddenTypes:
+    - PRFEN
+references:
+  ...
+```
+
+### Hidden Meta Fields
+
+`HiddenMeta` leaves private or unnecessary fields out of expanded blocks and `references`. It is recorded as `settings.hiddenMeta`.
+
+- Refreshing references keeps leaving these fields out.
+- The out-of-date check ignores them, so a reference is not flagged for missing a hidden field.
+- It only controls what is written to the file. A `use` block rendered in Obsidian still shows the field from its note; an expanded block no longer has it to show. Hide a field when rendering by overriding it in `sections` instead, e.g. `Mobile:` with no value.
+- Fields you write yourself in `sections` are never removed.
+
+### Hidden Block Types
+
+`HiddenTypes` keeps the data of whole block types out of the ported file. A block of a hidden type stays in `sections` as a `use` link, even when expanding, and gets no copy in `references`. It is recorded as `settings.hiddenTypes`.
+
+- Refreshing references removes copies of hidden types and does not add them back.
+- Like hidden fields, this only controls what is written to the file. In Obsidian, the block still renders from its note; elsewhere, it needs that note.
+- To leave a block out of the CV, remove it from `sections`.
 
 ## References
 
@@ -111,7 +148,7 @@ This keeps the CV's structure (`use`) while the whole CV's data is tracked in on
 
 ### Refreshing references
 
-`CNVEN2 Refresh References.md` rebuilds `references` from the current notes and saves it with a button. Only the `references` block is rewritten; `sections`, comments and frontmatter stay as written.
+`CNVEN2 Refresh References.md` rebuilds `references` from the current notes and saves it with a button. Only the `references` block is rewritten; `sections`, `settings`, comments and frontmatter stay as written. When the file has no `references` yet, they are added at the end.
 
 ```yaml
 TargetFile: "[[YMLEN2 Ported]]"

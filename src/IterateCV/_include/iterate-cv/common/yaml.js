@@ -5,7 +5,8 @@ const { DVHelper: dh } = require('./dvAdaptor');
 // bundled, as the `obsidian` module cannot be required from dataview scripts
 const jsyaml = require('../vendor/js-yaml/js-yaml');
 
-const TOP_KEYS = ['sections', 'references'];
+const TOP_KEYS = ['sections', 'references', 'settings'];
+const SETTING_KEYS = ['hiddenMeta', 'hiddenTypes'];
 const BLOCK_KEYS = ['use', 'type', 'meta', 'content', 'raw'];
 const REFERENCE_KEYS = ['type', 'meta', 'content'];
 const DATE_PATTERN = /^\d{4}-\d{2}(-\d{2})?(T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/;
@@ -32,12 +33,40 @@ function parseCV(text) {
     }
     const unknown = Object.keys(data).filter(k => !TOP_KEYS.includes(k));
     if (unknown.length > 0) {
-        throw new Error(`unknown top-level keys ${unknown.join(', ')}`);
+        const hint = unknown.some(k => SETTING_KEYS.includes(k)) ? ' (move hiddenMeta/hiddenTypes under `settings`)' : '';
+        throw new Error(`unknown top-level keys ${unknown.join(', ')}${hint}`);
     }
+    data.settings = parseSettings(data.settings);
     if (data.references != null && !isPlainObject(data.references)) {
         throw new Error('`references` must be a mapping of "[[element]]" to its block');
     }
     return data;
+}
+
+function isNameList(value) {
+    return Array.isArray(value) && value.every(v => typeof v === 'string');
+}
+
+function parseSettings(settings) {
+    // porting settings recorded in the CV, so refreshing references follows them
+    if (settings == null) {
+        return {hiddenMeta: [], hiddenTypes: []};
+    }
+    if (!isPlainObject(settings)) {
+        throw new Error('`settings` must be a mapping');
+    }
+    const unknown = Object.keys(settings).filter(k => !SETTING_KEYS.includes(k));
+    if (unknown.length > 0) {
+        throw new Error(`settings: unknown keys ${unknown.join(', ')}`);
+    }
+    const {hiddenMeta = [], hiddenTypes = []} = settings;
+    if (hiddenMeta != null && !isNameList(hiddenMeta)) {
+        throw new Error('settings.hiddenMeta must be a list of field names, e.g. `Mobile` or `PRFEN.Email`');
+    }
+    if (hiddenTypes != null && !isNameList(hiddenTypes)) {
+        throw new Error('settings.hiddenTypes must be a list of block types, e.g. `PRFEN`');
+    }
+    return {hiddenMeta: hiddenMeta ?? [], hiddenTypes: hiddenTypes ?? []};
 }
 
 async function loadPage(rawLink) {
@@ -125,6 +154,20 @@ function normalizeContent(content, where = 'content') {
     return items.filter(i => !util.isHidden(i.heading));
 }
 
+function hiddenMetaFilter(hiddenMeta = []) {
+    // entries are a field name for every type (`Mobile`) or one type's field (`PRFEN.Mobile`)
+    const hidden = new Set(hiddenMeta);
+    return (type, key) => hidden.has(key) || hidden.has(`${type}.${key}`);
+}
+
+function nameList(value) {
+    // accepts a list, a single name or nothing, as frontmatter may hold any of them
+    if (value == null || value === '') {
+        return [];
+    }
+    return (Array.isArray(value) ? value : [value]).map(String);
+}
+
 function referenceBlock(name, spec) {
     // a copy of an element as it is in its note, without any section overrides
     const where = `references["[[${name}]]"]`;
@@ -153,14 +196,16 @@ function stableStringify(value) {
     return JSON.stringify(value);
 }
 
-function sameBlockData(a, b) {
-    return stableStringify(serializeBlockData(a)) === stableStringify(serializeBlockData(b));
+function sameBlockData(a, b, isHidden) {
+    return stableStringify(serializeBlockData(a, isHidden)) === stableStringify(serializeBlockData(b, isHidden));
 }
 
 class ResolveContext {
-    constructor(blockFactory, originFile, references = {}) {
+    constructor(blockFactory, originFile, references = {}, hiddenMeta = []) {
         this.blockFactory = blockFactory;
         this.originFile = originFile;
+        // references leave hidden fields out, so they are not compared
+        this.isHidden = hiddenMetaFilter(hiddenMeta);
         this.warnings = [];
         this.references = new Map(
             Object.entries(references ?? {}).map(([key, spec]) => [util.parseWikiLink(key), spec])
@@ -186,7 +231,7 @@ class ResolveContext {
             this.warnings.push(`${where}.use: ${error.message}; using its copy in references`);
             return reference;
         }
-        if (reference && !sameBlockData(block, reference)) {
+        if (reference && !sameBlockData(block, reference, this.isHidden)) {
             this.warnings.push(`references["[[${name}]]"] is out of date with its note`);
         }
         return block;
@@ -258,7 +303,7 @@ class YamlPageSpec extends base.PageSpec {
     }
 
     static fromData(data, blockFactory, originFile = undefined) {
-        const ctx = new ResolveContext(blockFactory, originFile, data.references);
+        const ctx = new ResolveContext(blockFactory, originFile, data.references, data.settings?.hiddenMeta);
         const sections = data.sections.map(
             (s, i) => resolveSection(s, ctx, `sections[${i}]`)
         );
@@ -342,9 +387,11 @@ function serializeContent(content) {
     return out;
 }
 
-function serializeBlockData(block) {
+function serializeBlockData(block, isHidden = () => false) {
     const out = {type: block.type};
-    const meta = serializeValue(block.meta);
+    const meta = serializeValue(Object.fromEntries(
+        Object.entries(block.meta).filter(([k]) => !isHidden(block.type, k))
+    ));
     if (Object.keys(meta).length > 0) {
         out.meta = meta;
     }
@@ -358,22 +405,28 @@ function blockName(block) {
     return pathlib.parse(block.source.path).name;
 }
 
-function referencesOf(blocks) {
+function referencesOf(blocks, isHidden) {
     // keyed by wikilink, so Obsidian updates the keys when an element is renamed
     const references = {};
     for (const block of blocks) {
-        references[`[[${blockName(block)}]]`] = serializeBlockData(block);
+        references[`[[${blockName(block)}]]`] = serializeBlockData(block, isHidden);
     }
     return references;
 }
 
-function toYamlData(pageSpec, {expand = false, references = false} = {}) {
+function toYamlData(pageSpec, {expand = false, references = false, hiddenMeta = [], hiddenTypes = []} = {}) {
+    // blocks of hidden types are kept as `use` links and get no copy in references
+    hiddenTypes = nameList(hiddenTypes);
+    hiddenMeta = nameList(hiddenMeta);
+    const isHidden = hiddenMetaFilter(hiddenMeta);
     const blocks = pageSpec.data.map(section => section.blocks.map(b => b.toDataBlock()));
     const data = {
         sections: pageSpec.data.map((section, i) => {
             const out = {
                 title: section.title ?? null,
-                blocks: blocks[i].map(b => expand ? serializeBlockData(b) : {use: `[[${blockName(b)}]]`}),
+                blocks: blocks[i].map(b => expand && !hiddenTypes.includes(b.type)
+                    ? serializeBlockData(b, isHidden)
+                    : {use: `[[${blockName(b)}]]`}),
             };
             if (section.options && Object.keys(section.options).length > 0) {
                 out.options = section.options;
@@ -381,8 +434,20 @@ function toYamlData(pageSpec, {expand = false, references = false} = {}) {
             return out;
         })
     };
+    // recorded so that refreshing references keeps leaving these out
+    const settings = {};
+    if (hiddenMeta.length > 0) {
+        settings.hiddenMeta = hiddenMeta;
+    }
+    if (hiddenTypes.length > 0) {
+        settings.hiddenTypes = hiddenTypes;
+    }
+    if (Object.keys(settings).length > 0) {
+        data.settings = settings;
+    }
+    // references go last, after everything they depend on
     if (references && !expand) {
-        data.references = referencesOf(blocks.flat());
+        data.references = referencesOf(blocks.flat().filter(b => !hiddenTypes.includes(b.type)), isHidden);
     }
     return data;
 }
@@ -391,10 +456,10 @@ function dumpYaml(data) {
     return jsyaml.dump(data, {lineWidth: -1});
 }
 
-async function exportYaml(rawLink, {expand = false, references = false, blockFactory = new AnyMdBlockFactory()} = {}) {
+async function exportYaml(rawLink, {expand = false, references = false, hiddenMeta = [], hiddenTypes = [], blockFactory = new AnyMdBlockFactory()} = {}) {
     // blocks keep the order they render in, as Markdown sections sort them by date
     const pageSpec = await base.MdPageSpec.fromRawLink(rawLink, blockFactory);
-    return dumpYaml(toYamlData(pageSpec, {expand, references}));
+    return dumpYaml(toYamlData(pageSpec, {expand, references, hiddenMeta, hiddenTypes}));
 }
 
 function collectUses(sections) {
@@ -430,25 +495,38 @@ function replaceReferencesText(text, referencesYaml) {
 async function refreshReferences(rawLink, {blockFactory = new AnyMdBlockFactory()} = {}) {
     const {page, text} = await loadPage(rawLink);
     const data = parseCV(text);
-    const ctx = new ResolveContext(blockFactory, page.file.path, data.references);
+    const ctx = new ResolveContext(blockFactory, page.file.path, data.references, data.settings.hiddenMeta);
+    const hiddenTypes = data.settings.hiddenTypes;
     const references = {};
     const warnings = [];
+    const hiddenNames = [];
     for (const name of collectUses(data.sections)) {
+        let block;
         try {
-            const block = blockFactory.fromLink(name, page.file.path).toDataBlock();
-            references[`[[${name}]]`] = serializeBlockData(block);
+            block = blockFactory.fromLink(name, page.file.path).toDataBlock();
         } catch (error) {
             if (!ctx.references.has(name)) {
                 throw error;
             }
-            // keep the old copy when its note is gone
-            warnings.push(`${error.message}; keeping its copy in references`);
-            references[`[[${name}]]`] = ctx.references.get(name);
+            const copy = ctx.references.get(name);
+            if (!hiddenTypes.includes(String(copy?.type))) {
+                // keep the old copy when its note is gone
+                warnings.push(`${error.message}; keeping its copy in references`);
+                references[`[[${name}]]`] = copy;
+                continue;
+            }
+            block = new base.DataBlock({type: String(copy.type)});
+        }
+        if (hiddenTypes.includes(block.type)) {
+            hiddenNames.push(name);
+        } else {
+            references[`[[${name}]]`] = serializeBlockData(block, ctx.isHidden);
         }
     }
     const dropped = [...ctx.references.keys()].filter(name => !(`[[${name}]]` in references));
     for (const name of dropped) {
-        warnings.push(`removed references["[[${name}]]"] as no section uses it`);
+        const reason = hiddenNames.includes(name) ? 'its type is hidden' : 'no section uses it';
+        warnings.push(`removed references["[[${name}]]"] as ${reason}`);
     }
     return {
         file: page.file.path,

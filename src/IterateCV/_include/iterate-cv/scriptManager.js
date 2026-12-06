@@ -88,6 +88,11 @@ class ScriptManager {
         yaml.renderExport(await yaml.exportYaml(rawLink, options), targetPath);
     }
 
+    async renderReferencesRefresh(rawLink, options = {}) {
+        const yaml = require('./common/yaml');
+        await yaml.renderRefresh(rawLink, options);
+    }
+
     get frontmatter() {
         return dh.dv.current().file.frontmatter;
     }

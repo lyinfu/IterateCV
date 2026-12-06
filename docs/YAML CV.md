@@ -77,7 +77,46 @@ See `XPTEN2 YAML Layout.md`.
 ```yaml
 SourceFile: "[[RSMEN1 Default]]"
 TargetFile: "700 Applications/YMLEN2 Ported.md"
-Expand: false   # true writes every block as `type`/`meta`/`content` instead of `use`
+Expand: false       # true writes every block as `type`/`meta`/`content` instead of `use`
+References: false   # true keeps `use` and adds a `references` copy of each element (ignored when expanding)
 ```
 
 Blocks are written in the order they render, since Markdown sections sort them by date. The ported CV renders the same as the original.
+
+## References
+
+A YAML CV may end with `references`: a copy of each element it uses, as the element is in its note, without the section overrides.
+
+```yaml
+sections:
+  - blocks:
+      - use: "[[PRFEN1]]"
+        meta:
+          LinkedIn: "linkedin.com/in/jojo"   # overrides go in sections
+references:
+  "[[PRFEN1]]":
+    type: PRFEN
+    meta:
+      FormalName: Joseph Joestar
+      LinkedIn: https://linkedin.com/404
+```
+
+This keeps the CV's structure (`use`) while the whole CV's data is tracked in one file. External tools should edit `sections` only.
+
+- Keys are wikilinks, so Obsidian updates them when an element is renamed.
+- Each entry is one block with `type`, `meta` and `content`; `use` and `raw` are not allowed.
+- In Obsidian, the linked note wins. The loader warns when a reference is out of date with its note, or not used by any section.
+- When a linked note cannot be found, its reference is used instead, with a warning.
+- Overrides in `sections` apply on top either way.
+
+### Refreshing references
+
+`CNVEN2 Refresh References.md` rebuilds `references` from the current notes and saves it with a button. Only the `references` block is rewritten; `sections`, comments and frontmatter stay as written.
+
+```yaml
+TargetFile: "[[YMLEN2 Ported]]"
+```
+
+- Every element a section uses gets an up-to-date copy; missing ones are added.
+- References no section uses are removed.
+- When a note cannot be found, its old copy is kept, with a warning.

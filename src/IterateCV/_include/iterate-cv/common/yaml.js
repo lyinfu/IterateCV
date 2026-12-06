@@ -5,7 +5,9 @@ const { DVHelper: dh } = require('./dvAdaptor');
 // bundled, as the `obsidian` module cannot be required from dataview scripts
 const jsyaml = require('../vendor/js-yaml/js-yaml');
 
+const TOP_KEYS = ['sections', 'references'];
 const BLOCK_KEYS = ['use', 'type', 'meta', 'content', 'raw'];
+const REFERENCE_KEYS = ['type', 'meta', 'content'];
 const DATE_PATTERN = /^\d{4}-\d{2}(-\d{2})?(T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/;
 const WIKILINK_PATTERN = /^!?\[\[[^\]]+\]\]$/;
 
@@ -27,6 +29,13 @@ function parseCV(text) {
     const data = jsyaml.load(stripFrontmatter(text));
     if (!isPlainObject(data) || !Array.isArray(data.sections)) {
         throw new Error('A YAML CV needs a top-level `sections` list');
+    }
+    const unknown = Object.keys(data).filter(k => !TOP_KEYS.includes(k));
+    if (unknown.length > 0) {
+        throw new Error(`unknown top-level keys ${unknown.join(', ')}`);
+    }
+    if (data.references != null && !isPlainObject(data.references)) {
+        throw new Error('`references` must be a mapping of "[[element]]" to its block');
     }
     return data;
 }
@@ -116,7 +125,79 @@ function normalizeContent(content, where = 'content') {
     return items.filter(i => !util.isHidden(i.heading));
 }
 
-function resolveBlock(spec, blockFactory, originFile, where) {
+function referenceBlock(name, spec) {
+    // a copy of an element as it is in its note, without any section overrides
+    const where = `references["[[${name}]]"]`;
+    if (!isPlainObject(spec) || spec.type == null) {
+        throw new Error(`${where}: expected a mapping with \`type\`, \`meta\` and \`content\``);
+    }
+    const unknown = Object.keys(spec).filter(k => !REFERENCE_KEYS.includes(k));
+    if (unknown.length > 0) {
+        throw new Error(`${where}: unknown keys ${unknown.join(', ')}`);
+    }
+    return new base.DataBlock({
+        id: util.parseBlockId(name),
+        type: String(spec.type),
+        meta: normalizeMeta(spec.meta, `${where}.meta`),
+        content: normalizeContent(spec.content, `${where}.content`),
+    });
+}
+
+function stableStringify(value) {
+    if (Array.isArray(value)) {
+        return `[${value.map(stableStringify).join(',')}]`;
+    }
+    if (isPlainObject(value)) {
+        return `{${Object.keys(value).sort().map(k => `${JSON.stringify(k)}:${stableStringify(value[k])}`).join(',')}}`;
+    }
+    return JSON.stringify(value);
+}
+
+function sameBlockData(a, b) {
+    return stableStringify(serializeBlockData(a)) === stableStringify(serializeBlockData(b));
+}
+
+class ResolveContext {
+    constructor(blockFactory, originFile, references = {}) {
+        this.blockFactory = blockFactory;
+        this.originFile = originFile;
+        this.warnings = [];
+        this.references = new Map(
+            Object.entries(references ?? {}).map(([key, spec]) => [util.parseWikiLink(key), spec])
+        );
+        this.usedReferences = new Set();
+    }
+
+    resolveUse(link, where) {
+        // the linked note wins; its reference copy is a fallback and an out-of-date check
+        const name = util.parseWikiLink(link);
+        const refSpec = this.references.get(name);
+        const reference = refSpec === undefined ? null : referenceBlock(name, refSpec);
+        if (reference) {
+            this.usedReferences.add(name);
+        }
+        let block;
+        try {
+            block = this.blockFactory.fromLink(name, this.originFile).toDataBlock();
+        } catch (error) {
+            if (!reference) {
+                throw new Error(`${where}.use: ${error.message}`);
+            }
+            this.warnings.push(`${where}.use: ${error.message}; using its copy in references`);
+            return reference;
+        }
+        if (reference && !sameBlockData(block, reference)) {
+            this.warnings.push(`references["[[${name}]]"] is out of date with its note`);
+        }
+        return block;
+    }
+
+    unusedReferences() {
+        return [...this.references.keys()].filter(name => !this.usedReferences.has(name));
+    }
+}
+
+function resolveBlock(spec, ctx, where) {
     if (!isPlainObject(spec)) {
         throw new Error(`${where}: expected a mapping with \`use\`, \`type\` or \`raw\``);
     }
@@ -137,11 +218,7 @@ function resolveBlock(spec, blockFactory, originFile, where) {
 
     let block;
     if (spec.use != null) {
-        try {
-            block = blockFactory.fromLink(util.parseWikiLink(spec.use), originFile).toDataBlock();
-        } catch (error) {
-            throw new Error(`${where}.use: ${error.message}`);
-        }
+        block = ctx.resolveUse(spec.use, where);
         if (spec.type != null && String(spec.type) !== block.type) {
             throw new Error(`${where}: type ${spec.type} does not match ${block.type} of ${spec.use}`);
         }
@@ -159,13 +236,13 @@ function resolveBlock(spec, blockFactory, originFile, where) {
     });
 }
 
-function resolveSection(spec, blockFactory, originFile, where) {
+function resolveSection(spec, ctx, where) {
     if (!isPlainObject(spec)) {
         throw new Error(`${where}: expected a mapping with \`title\` and \`blocks\``);
     }
     const options = spec.options ?? {};
     let blocks = (spec.blocks ?? []).map(
-        (b, i) => resolveBlock(b, blockFactory, originFile, `${where}.blocks[${i}]`)
+        (b, i) => resolveBlock(b, ctx, `${where}.blocks[${i}]`)
     );
     if (options.sort) {
         blocks = base.MdSection.sortFn(blocks);
@@ -175,21 +252,44 @@ function resolveSection(spec, blockFactory, originFile, where) {
 
 class YamlPageSpec extends base.PageSpec {
 
+    constructor(data, warnings = []) {
+        super(data);
+        this.warnings = warnings;
+    }
+
     static fromData(data, blockFactory, originFile = undefined) {
-        return new this(data.sections.map(
-            (s, i) => resolveSection(s, blockFactory, originFile, `sections[${i}]`)
-        ));
+        const ctx = new ResolveContext(blockFactory, originFile, data.references);
+        const sections = data.sections.map(
+            (s, i) => resolveSection(s, ctx, `sections[${i}]`)
+        );
+        for (const name of ctx.unusedReferences()) {
+            ctx.warnings.push(`references["[[${name}]]"] is not used by any section`);
+        }
+        return new this(sections, ctx.warnings);
     }
 
     static async fromRawLink(rawLink, blockFactory) {
         const {page, text} = await loadPage(rawLink);
+        let spec;
         try {
-            return this.fromData(parseCV(text), blockFactory, page.file.path);
+            spec = this.fromData(parseCV(text), blockFactory, page.file.path);
         } catch (error) {
             error.message = `${page.file.path}: ${error.message}`;
             throw error;
         }
+        reportWarnings(page.file.path, spec.warnings);
+        return spec;
     }
+}
+
+function reportWarnings(filePath, warnings) {
+    if (warnings.length === 0) {
+        return;
+    }
+    for (const w of warnings) {
+        console.warn(`IterateCV: ${filePath}: ${w}`);
+    }
+    new Notice(`IterateCV: ${warnings.length} warning(s) in ${filePath}:\n${warnings.join('\n')}`);
 }
 
 // Markdown CV -> YAML
@@ -242,11 +342,7 @@ function serializeContent(content) {
     return out;
 }
 
-function serializeBlock(mdBlock, expand) {
-    const block = mdBlock.toDataBlock();
-    if (!expand) {
-        return {use: `[[${pathlib.parse(block.source.path).name}]]`};
-    }
+function serializeBlockData(block) {
     const out = {type: block.type};
     const meta = serializeValue(block.meta);
     if (Object.keys(meta).length > 0) {
@@ -258,12 +354,26 @@ function serializeBlock(mdBlock, expand) {
     return out;
 }
 
-function toYamlData(pageSpec, {expand = false} = {}) {
-    return {
-        sections: pageSpec.data.map(section => {
+function blockName(block) {
+    return pathlib.parse(block.source.path).name;
+}
+
+function referencesOf(blocks) {
+    // keyed by wikilink, so Obsidian updates the keys when an element is renamed
+    const references = {};
+    for (const block of blocks) {
+        references[`[[${blockName(block)}]]`] = serializeBlockData(block);
+    }
+    return references;
+}
+
+function toYamlData(pageSpec, {expand = false, references = false} = {}) {
+    const blocks = pageSpec.data.map(section => section.blocks.map(b => b.toDataBlock()));
+    const data = {
+        sections: pageSpec.data.map((section, i) => {
             const out = {
                 title: section.title ?? null,
-                blocks: section.blocks.map(b => serializeBlock(b, expand)),
+                blocks: blocks[i].map(b => expand ? serializeBlockData(b) : {use: `[[${blockName(b)}]]`}),
             };
             if (section.options && Object.keys(section.options).length > 0) {
                 out.options = section.options;
@@ -271,32 +381,116 @@ function toYamlData(pageSpec, {expand = false} = {}) {
             return out;
         })
     };
+    if (references && !expand) {
+        data.references = referencesOf(blocks.flat());
+    }
+    return data;
 }
 
-async function exportYaml(rawLink, {expand = false, blockFactory = new AnyMdBlockFactory()} = {}) {
+function dumpYaml(data) {
+    return jsyaml.dump(data, {lineWidth: -1});
+}
+
+async function exportYaml(rawLink, {expand = false, references = false, blockFactory = new AnyMdBlockFactory()} = {}) {
     // blocks keep the order they render in, as Markdown sections sort them by date
     const pageSpec = await base.MdPageSpec.fromRawLink(rawLink, blockFactory);
-    return jsyaml.dump(toYamlData(pageSpec, {expand}), {lineWidth: -1});
+    return dumpYaml(toYamlData(pageSpec, {expand, references}));
+}
+
+function collectUses(sections) {
+    const names = [];
+    for (const section of sections) {
+        for (const block of section?.blocks ?? []) {
+            if (isPlainObject(block) && block.use != null) {
+                const name = util.parseWikiLink(block.use);
+                if (!names.includes(name)) {
+                    names.push(name);
+                }
+            }
+        }
+    }
+    return names;
+}
+
+function replaceReferencesText(text, referencesYaml) {
+    // rewrite only the top-level `references` block, keeping the rest of the note as written
+    const lines = text.split('\n');
+    const start = lines.findIndex(l => /^references\s*:/.test(l));
+    if (start === -1) {
+        return text.replace(/\n*$/, '\n') + referencesYaml;
+    }
+    let end = start + 1;
+    while (end < lines.length && !/^[^\s#]/.test(lines[end])) {
+        end++;
+    }
+    const after = lines.slice(end).join('\n');
+    return [...lines.slice(0, start), referencesYaml.replace(/\n$/, ''), ...(after ? [after] : [''])].join('\n');
+}
+
+async function refreshReferences(rawLink, {blockFactory = new AnyMdBlockFactory()} = {}) {
+    const {page, text} = await loadPage(rawLink);
+    const data = parseCV(text);
+    const ctx = new ResolveContext(blockFactory, page.file.path, data.references);
+    const references = {};
+    const warnings = [];
+    for (const name of collectUses(data.sections)) {
+        try {
+            const block = blockFactory.fromLink(name, page.file.path).toDataBlock();
+            references[`[[${name}]]`] = serializeBlockData(block);
+        } catch (error) {
+            if (!ctx.references.has(name)) {
+                throw error;
+            }
+            // keep the old copy when its note is gone
+            warnings.push(`${error.message}; keeping its copy in references`);
+            references[`[[${name}]]`] = ctx.references.get(name);
+        }
+    }
+    const dropped = [...ctx.references.keys()].filter(name => !(`[[${name}]]` in references));
+    for (const name of dropped) {
+        warnings.push(`removed references["[[${name}]]"] as no section uses it`);
+    }
+    return {
+        file: page.file.path,
+        text: replaceReferencesText(text, dumpYaml({references})),
+        warnings,
+    };
+}
+
+function saveButton(label, targetPath, getText, {confirmOverwrite = true} = {}) {
+    const button = dh.dv.el('button', label);
+    button.onclick = async () => {
+        const text = await getText();
+        const existing = app.vault.getAbstractFileByPath(targetPath);
+        if (existing) {
+            if (confirmOverwrite && !window.confirm(`${targetPath} already exists. Overwrite it?`)) {
+                return;
+            }
+            await app.vault.modify(existing, text);
+        } else {
+            await app.vault.create(targetPath, text);
+        }
+        new Notice(`IterateCV: Saved ${targetPath}`);
+    };
+    return button;
 }
 
 function renderExport(text, targetPath = null) {
-    const dv = dh.dv;
     if (targetPath) {
-        const button = dv.el('button', `Save to ${targetPath}`);
-        button.onclick = async () => {
-            const existing = app.vault.getAbstractFileByPath(targetPath);
-            if (existing) {
-                if (!window.confirm(`${targetPath} already exists. Overwrite it?`)) {
-                    return;
-                }
-                await app.vault.modify(existing, text);
-            } else {
-                await app.vault.create(targetPath, text);
-            }
-            new Notice(`IterateCV: Saved ${targetPath}`);
-        };
+        saveButton(`Save to ${targetPath}`, targetPath, () => text);
     }
-    dv.paragraph('```yaml\n' + text + '\n```');
+    dh.dv.paragraph('```yaml\n' + text + '\n```');
+}
+
+async function renderRefresh(rawLink, options = {}) {
+    const {file, text, warnings} = await refreshReferences(rawLink, options);
+    // recomputed on click, so edits made after this preview are not lost
+    saveButton(`Update references in ${file}`, file, async () => (await refreshReferences(rawLink, options)).text,
+        {confirmOverwrite: false});
+    for (const w of warnings) {
+        dh.dv.paragraph(`⚠️ ${w}`);
+    }
+    dh.dv.paragraph('```yaml\n' + text + '\n```');
 }
 
 module.exports = {
@@ -308,5 +502,7 @@ module.exports = {
     YamlPageSpec,
     toYamlData,
     exportYaml,
+    refreshReferences,
     renderExport,
+    renderRefresh,
 }

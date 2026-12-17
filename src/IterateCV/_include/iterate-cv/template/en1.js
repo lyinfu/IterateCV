@@ -144,12 +144,12 @@ class Template extends base.Template {
             if (section.title) {
                 dh.dv.header(2, section.title);
             }
-            for (const [i, mdOrDataBlock] of section.blocks.entries()) {
-                const block = mdOrDataBlock.toDataBlock();
+            const blocks = this.sortBlocks(section.blocks.map(b => b.toDataBlock()), section);
+            for (const [i, block] of blocks.entries()) {
                 const formatterClass = this.blockFormatterRegistry.getByBlock(block);
                 const mergedOptions = {...pageOptions, ...section.options};
                 formatterClass.toFormat(block, mergedOptions);
-                const isLastBlock = i === section.blocks.length - 1;
+                const isLastBlock = i === blocks.length - 1;
                 if (!isLastBlock) {
                     r.handleOptionsAppendNewline(mergedOptions);
                 }

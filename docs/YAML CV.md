@@ -9,9 +9,9 @@ See [`YMLEN1.md`](<../src/IterateCV/700 Applications/YMLEN1.md>) for an example.
 ```yaml
 sections:
   - title: "EXPERIENCE"          # optional; empty or missing renders no header
-    options:                     # optional; passed to the formatters
+    options:                     # optional; rendering settings, passed to the formatters
       appendNewline: false
-      sort: true                 # optional; sort blocks by StartDate/EventDate, newest first
+      sort: false                # optional; see Sorting
     blocks:
       - use: "[[EMPEN1 Speedwagon 1]]"
       - type: "EMPEN"
@@ -24,6 +24,20 @@ sections:
 ```
 
 The note may start with a frontmatter block. The body must start with the `sections` key, which is how a YAML CV is told apart from a Markdown one.
+
+### Sorting
+
+Sorting happens when rendering, and works the same for YAML and Markdown CVs. Blocks in a section are sorted with the template's default sorter, `date` (newest `StartDate` or `EventDate` first), unless the section's `options.sort` says otherwise:
+
+| `options.sort` | Blocks are rendered |
+| --- | --- |
+| missing or `true` | sorted by the template's default sorter |
+| `false` | in the order they are written |
+| a name, e.g. `oldest` | sorted by that sorter, which the template must register |
+
+In a Markdown CV, set it in the section's options field, e.g. `(0x357525.options:: {"sort": false})`.
+
+A template adds sorters with `registerSorter(name, fn)`, where `fn` takes the section's data blocks and returns them in a new order, and changes its default with `static DEFAULT_SORTER`. For full control, override `sortBlocks(blocks, section)`.
 
 ## Blocks
 
@@ -86,7 +100,7 @@ HiddenTypes:        # block types whose data stays out of the ported file
   - PRFEN
 ```
 
-Blocks are written in the order they render, since Markdown sections sort them by date. The ported CV renders the same as the original.
+Blocks are written in the order they are linked, with the section options as they are; sorting is left to the template, as for the original. The ported CV renders the same as the original.
 
 Both lists are recorded under `settings`, so refreshing references follows them. A ported file is laid out as `sections`, then `settings`, then `references` at the end:
 

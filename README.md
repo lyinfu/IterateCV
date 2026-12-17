@@ -67,6 +67,29 @@ A cv looks like [this](<src/IterateCV/700 Applications/RSMEN1 Default.md>)
 
 That's about it. It's more for storing file associations, which means it should usually just contain links to other renderable components. If you want to preview your components, you may add a dataview query to the file, which won't take up too much space if you use a standard template.
 
+#### A CV in YAML Format
+A CV can also be written in YAML, like [this](<src/IterateCV/700 Applications/YMLEN1.md>). It holds the same data, but spells out what each block contains, which suits machines better:
+
+```yaml
+sections:
+  - title: "EXPERIENCE"
+    blocks:
+      - use: "[[EMPEN1 Speedwagon 1]]"   # pull an element from its Markdown file
+        content:
+          - "This is overridden"         # override its content for this CV only
+      - type: "EMPEN"                    # or write a block fully in YAML
+        meta:
+          FormalName: "Another company"
+          StartDate: 2026-01-01
+        content:
+          - "A good result"
+  - title: "PERSONAL STATEMENT"
+    blocks:
+      - raw: "This is **me**"            # raw Markdown
+```
+
+It is still a `.md` note, so the `[[...]]` links work as backlinks. A Markdown CV can be ported to YAML, keeping the links or expanding everything into YAML blocks, and both formats render with the same layout files. Refer to [the doc](<docs/YAML CV.md>) for more information.
+
 ### Layouts(Rendering/Composing/Exporting)
 
 When you want to export your CV to other people, you use a layout describing file, like [this one](<src/IterateCV/700 Applications/XPTEN1 Default Layout.md>)

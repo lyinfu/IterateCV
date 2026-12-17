@@ -285,14 +285,10 @@ function resolveSection(spec, ctx, where) {
     if (!isPlainObject(spec)) {
         throw new Error(`${where}: expected a mapping with \`title\` and \`blocks\``);
     }
-    const options = spec.options ?? {};
-    let blocks = (spec.blocks ?? []).map(
+    const blocks = (spec.blocks ?? []).map(
         (b, i) => resolveBlock(b, ctx, `${where}.blocks[${i}]`)
     );
-    if (options.sort) {
-        blocks = base.MdSection.sortFn(blocks);
-    }
-    return new base.Section(spec.title || null, blocks, options);
+    return new base.Section(spec.title || null, blocks, spec.options ?? {});
 }
 
 class YamlPageSpec extends base.PageSpec {
@@ -457,7 +453,7 @@ function dumpYaml(data) {
 }
 
 async function exportYaml(rawLink, {expand = false, references = false, hiddenMeta = [], hiddenTypes = [], blockFactory = new AnyMdBlockFactory()} = {}) {
-    // blocks keep the order they render in, as Markdown sections sort them by date
+    // blocks keep the order they are linked in; templates sort them when rendering
     const pageSpec = await base.MdPageSpec.fromRawLink(rawLink, blockFactory);
     return dumpYaml(toYamlData(pageSpec, {expand, references, hiddenMeta, hiddenTypes}));
 }

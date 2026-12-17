@@ -261,10 +261,6 @@ class MdSection extends Section {
 
     static parser = parseLinkGrouping;
 
-    static sortFn(blocks) {
-        return blocks.sort((a, b) => util.sortBlockDate(a.meta, b.meta));
-    };
-
     static async fromRawLink(rawLink, blockFactory) {
         const dv = dh.dv;
         const p = dv.page(dv.parse(rawLink));
@@ -282,10 +278,7 @@ class MdSection extends Section {
             } else {
                 sectionName = g['heading'];
             }
-            let blocks = g['links'].map(l => blockFactory.fromLink(l));
-            if (typeof this.sortFn === 'function') {
-                blocks = this.sortFn(blocks);
-            }
+            const blocks = g['links'].map(l => blockFactory.fromLink(l));
             sections.push(new this(sectionName, blocks, options));
         }
         return sections;
@@ -307,18 +300,44 @@ class MdPageSpec extends PageSpec {
 }
 
 
+function sortByDate(blocks) {
+    return [...blocks].sort((a, b) => util.sortBlockDate(a.meta, b.meta));
+}
+
+
 class Template {
+    static DEFAULT_SORTER = 'date';
+
     constructor() {
         this.blockRegistry = new BlockClassRegistry();
         this.blockFactory = new BlockFactory(this.blockRegistry);
         this.blockFormatterRegistry = new BlockFormatterRegistry();
         this.blockFormatterRegistry.registerType(RAW_TYPE, RawFormatter);
+        this.sorters = new Map();
+        this.registerSorter('date', sortByDate);
         this.register();
     }
     register() {}
     registerBlockFormatter(blockCls, formatterCls) {
         this.blockRegistry.register(blockCls);
         this.blockFormatterRegistry.register(blockCls, formatterCls);
+    }
+    registerSorter(name, sorterFn) {
+        // a sorter takes data blocks and returns them in a new order
+        this.sorters.set(name, sorterFn);
+    }
+    sortBlocks(blocks, section) {
+        // sections sort with the default sorter unless `options.sort` is false or names another one
+        const sort = section.options?.sort ?? true;
+        if (sort === false) {
+            return blocks;
+        }
+        const name = sort === true ? this.constructor.DEFAULT_SORTER : String(sort);
+        const sorterFn = this.sorters.get(name);
+        if (!sorterFn) {
+            throw new Error(`No sorter registered for: ${name}`);
+        }
+        return sorterFn(blocks);
     }
 }
 

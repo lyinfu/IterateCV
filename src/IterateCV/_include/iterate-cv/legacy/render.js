@@ -37,7 +37,8 @@ class LegacyRenderer {
             }
         }
         const blocks = links.map(l => this.template.blockFactory.fromLink(l));
-        const section = new base.Section(sectionName, blocks, options);
+        // links are already sorted above when asked to
+        const section = new base.Section(sectionName, blocks, {...options, sort: false});
         const pageSpec = new base.PageSpec([section]);
         this.template.process(pageSpec, options);
         nr.NativeRenderer.handleOptionsAppendNewline(options);

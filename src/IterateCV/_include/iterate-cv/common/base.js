@@ -150,8 +150,8 @@ class BlockFactory {
         return blockCls.fromPage(page);
     }
 
-    fromLink(link, originFile = undefined) {
-        const page = dh.dv.page(link, originFile);
+    fromLink(link) {
+        const page = dh.dv.page(link);
         if (!page) {
             throw new Error(`Cannot resolve link: ${link}`);
         }

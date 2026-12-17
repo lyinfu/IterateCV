@@ -223,7 +223,7 @@ class ResolveContext {
         }
         let block;
         try {
-            block = this.blockFactory.fromLink(name, this.originFile).toDataBlock();
+            block = this.blockFactory.fromLink(name).toDataBlock();
         } catch (error) {
             if (!reference) {
                 throw new Error(`${where}.use: ${error.message}`);

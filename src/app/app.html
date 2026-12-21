@@ -1,0 +1,639 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IterateCV</title>
+<style>
+  :root {
+    --bg: #f6f6f4; --panel: #fff; --ink: #1d1d1b; --muted: #6b6b66; --line: #deded8;
+    --accent: #2f5d8a; --accent-ink: #fff; --warn: #8a5a00; --warn-bg: #fff6e0; --err: #a32020; --err-bg: #fdeaea;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    color-scheme: light dark;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1b1c1e; --panel: #232427; --ink: #e8e8e4; --muted: #9a9a94; --line: #36373b;
+      --accent: #7fb0e0; --accent-ink: #10202f; --warn: #f0c060; --warn-bg: #3a3020; --err: #f08080; --err-bg: #3a2020;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { display: grid; grid-template-columns: 270px 1fr; background: var(--bg); color: var(--ink);
+         font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  button { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line);
+           border-radius: 5px; padding: 4px 10px; cursor: pointer; }
+  button:hover { border-color: var(--muted); }
+  button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  button:disabled { opacity: .5; cursor: default; }
+  select, input { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line);
+                  border-radius: 5px; padding: 3px 6px; }
+
+  aside { border-right: 1px solid var(--line); overflow: auto; padding: 12px 10px 24px; }
+  aside h1 { font-size: 15px; margin: 0 4px 12px; display: flex; justify-content: space-between; align-items: center; }
+  aside h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted);
+             margin: 16px 4px 4px; display: flex; justify-content: space-between; align-items: center; }
+  aside h3 { font-size: 11px; color: var(--muted); font-weight: 600; margin: 8px 4px 2px; }
+  aside ul { list-style: none; margin: 0; padding: 0; }
+  aside li button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 3px 6px;
+                    border-radius: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  aside li button:hover { background: var(--line); }
+  aside li button.active { background: var(--accent); color: var(--accent-ink); }
+  aside li button.variant { padding-left: 18px; }
+  aside li button .bad { color: var(--err); }
+  .small { font-size: 11px; padding: 1px 7px; }
+
+  main { display: flex; flex-direction: column; min-width: 0; min-height: 0; height: 100vh; }
+  header { display: flex; gap: 8px; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--line);
+           flex-wrap: wrap; }
+  header .title { font-weight: 600; margin-right: auto; display: flex; flex-direction: column; min-width: 0; }
+  header .title small { font-weight: 400; color: var(--muted); font-family: var(--mono); font-size: 11px; }
+  #banner:empty { display: none; }
+  #banner { padding: 8px 14px; background: var(--warn-bg); color: var(--warn); border-bottom: 1px solid var(--line);
+            display: flex; gap: 8px; align-items: center; }
+  #banner.err { background: var(--err-bg); color: var(--err); }
+  #banner span { margin-right: auto; }
+
+  .work { flex: 1; display: grid; grid-template-columns: minmax(320px, 1fr) minmax(360px, 1.15fr); min-height: 0; }
+  .editor { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); }
+  .viewbar { display: flex; gap: 2px; padding: 6px 10px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  .viewbar:empty { display: none; }
+  .viewbar button { border-radius: 4px; padding: 2px 12px; }
+  .viewbar button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  .view { flex: 1; min-height: 0; overflow: auto; background: var(--panel); }
+  .view[hidden] { display: none; }
+
+  /* Page builder */
+  .builder { padding: 10px 12px 24px; }
+  .b-bar { display: flex; gap: 10px; align-items: center; margin-bottom: 10px; }
+  .b-hint { color: var(--muted); font-size: 12px; }
+  .b-hint--on { color: var(--warn); }
+  .b-sections, .b-blocks { list-style: none; margin: 0; padding: 0; }
+  .b-section { border: 1px solid var(--line); border-radius: 7px; margin-bottom: 10px; padding: 6px 8px 8px; background: var(--bg); }
+  .b-section__head { display: flex; gap: 6px; align-items: center; }
+  .b-title { flex: 1; min-width: 80px; font-weight: 600; border-color: transparent; background: transparent; }
+  .b-title:hover, .b-title:focus { border-color: var(--line); background: var(--panel); }
+  .b-order-label { color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .b-remarks { color: var(--muted); font-size: 12px; margin: 2px 0 4px 24px; white-space: pre-wrap; }
+  .b-blocks { margin-top: 6px; min-height: 4px; }
+  .b-block { display: flex; gap: 6px; align-items: center; padding: 4px 6px; margin: 3px 0; border: 1px solid var(--line);
+             border-radius: 5px; background: var(--panel); }
+  .b-block.b-bad { border-color: var(--err); }
+  .b-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .b-badge { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 10px; padding: 0 7px; white-space: nowrap; }
+  .b-bad .b-badge { color: var(--err); }
+  .b-badge--muted { border-style: dashed; }
+  .b-note { font-size: 11px; color: var(--warn); cursor: help; }
+  .b-actions { display: flex; gap: 3px; }
+  .b-block .b-actions { visibility: hidden; }
+  .b-block:hover .b-actions, .b-block:focus-within .b-actions { visibility: visible; }
+  .b-handle { cursor: grab; color: var(--muted); user-select: none; padding: 0 2px; letter-spacing: -2px; }
+  .b-dragging { opacity: .4; }
+  .b-drop { height: 3px; margin: 2px 0; border-radius: 2px; background: var(--accent); }
+  .b-empty { color: var(--muted); font-size: 12px; text-align: center; padding: 10px; border: 1px dashed var(--line); border-radius: 5px; margin-top: 6px; }
+  .b-add { width: 100%; border-style: dashed; padding: 8px; }
+  .b-error { color: var(--err); padding: 10px 0; }
+  .b-error button { margin-top: 8px; }
+  aside li button[draggable="true"] { cursor: grab; }
+  textarea { display: block; width: 100%; height: 100%; resize: none; border: 0; outline: none; padding: 12px 14px; tab-size: 2;
+             font: 12.5px/1.5 var(--mono); background: var(--panel); color: var(--ink); }
+  .notes { flex: none; max-height: 38vh; overflow: auto; border-top: 1px solid var(--line); padding: 6px 14px 10px; }
+  .notes:empty { display: none; }
+  .notes h4 { margin: 8px 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+  .notes ul { margin: 0; padding-left: 18px; }
+  .notes li.warning { color: var(--warn); }
+  .notes li.error { color: var(--err); }
+  .notes a { color: var(--accent); cursor: pointer; }
+  iframe { width: 100%; height: 100%; border: 0; background: #e9e9e6; }
+  .empty { display: grid; place-items: center; color: var(--muted); grid-column: 1 / -1; }
+  #doctor { padding: 16px 22px; overflow: auto; grid-column: 1 / -1; }
+  #doctor table { border-collapse: collapse; width: 100%; }
+  #doctor td { border-bottom: 1px solid var(--line); padding: 4px 8px; vertical-align: top; }
+  #doctor td.level-error { color: var(--err); }
+  #doctor td.level-warning { color: var(--warn); }
+  #doctor a { color: var(--accent); cursor: pointer; }
+  dialog { border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); min-width: 340px; }
+  dialog form { display: grid; gap: 10px; }
+  dialog label { display: grid; gap: 4px; }
+  dialog menu { display: flex; justify-content: flex-end; gap: 8px; margin: 6px 0 0; padding: 0; }
+</style>
+</head>
+<body>
+<aside>
+  <h1>IterateCV <button class="small" id="doctor-btn" title="Check the whole database">Doctor</button></h1>
+  <h2>Pages <button class="small" id="new-page">+ New</button></h2>
+  <div id="pages"></div>
+  <h2>Blocks <button class="small" id="new-block">+ New</button></h2>
+  <div id="blocks"></div>
+</aside>
+
+<main>
+  <header id="toolbar"><div class="title">Nothing open</div></header>
+  <div id="banner"></div>
+  <div class="work" id="work"><div class="empty">Open a page or a block on the left.</div></div>
+</main>
+
+<dialog id="dialog"><form method="dialog" id="dialog-form"></form></dialog>
+
+<script>
+"use strict";
+const $ = sel => document.querySelector(sel);
+const el = (tag, props = {}, ...children) => {
+  const node = Object.assign(document.createElement(tag), props);
+  for (const c of children) node.append(c);
+  return node;
+};
+const link = id => `[[${id}.yml]]`;
+
+const state = {
+  meta: null, pages: [], blocks: [],
+  open: null,      // {collection, id, rev, yaml}
+  dirty: false,
+  previewTimer: null, previewSeq: 0,
+  // Pages can be edited as text or in the builder; the choice is remembered.
+  pageView: localStorage.getItem("iteratecv.pageView") === "builder" ? "builder" : "text",
+  builder: null,
+};
+
+async function api(path, { method = "GET", body } = {}) {
+  const res = await fetch(path, {
+    method,
+    headers: body ? { "content-type": "application/json" } : {},
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = new Error(data.error || res.statusText);
+    err.status = res.status; err.details = data.details;
+    throw err;
+  }
+  return data;
+}
+
+function banner(text, { error = false, actions = [] } = {}) {
+  const b = $("#banner");
+  b.replaceChildren();
+  b.classList.toggle("err", error);
+  if (!text) return;
+  b.append(el("span", { textContent: text }), ...actions.map(([label, fn]) => el("button", { textContent: label, onclick: fn })));
+}
+
+// ---------- sidebar
+
+async function loadLists() {
+  [state.meta, state.pages, state.blocks] = await Promise.all([
+    api("/api/meta"), api("/api/data/pages"), api("/api/data/blocks"),
+  ]);
+  renderLists();
+}
+
+function itemButton(collection, item, label, extraClass = "") {
+  const active = state.open && state.open.collection === collection && state.open.id === item.id;
+  const b = el("button", { className: `${active ? "active" : ""} ${extraClass}`, title: item.id, onclick: () => openRecord(collection, item.id) });
+  if (collection === "blocks") {
+    // Drag into a page in the builder; dropped on the text view, it inserts the link.
+    b.draggable = true;
+    b.addEventListener("dragstart", e => {
+      e.dataTransfer.effectAllowed = "copy";
+      e.dataTransfer.setData("application/x-iteratecv-block", item.id);
+      e.dataTransfer.setData("text/plain", `"${link(item.id)}"`);
+    });
+  }
+  if (item.error) b.append(el("span", { className: "bad", textContent: "⚠ " }));
+  b.append(label);
+  return el("li", {}, b);
+}
+
+function renderLists() {
+  // Pages grouped by their `type`.
+  const pageGroups = new Map();
+  for (const p of state.pages) {
+    const key = p.type || "(no type)";
+    if (!pageGroups.has(key)) pageGroups.set(key, []);
+    pageGroups.get(key).push(p);
+  }
+  $("#pages").replaceChildren(...[...pageGroups].sort().flatMap(([type, items]) => [
+    el("h3", { textContent: type === "cv" ? "CV" : type }),
+    el("ul", {}, ...items.map(p => itemButton("pages", p, p.title || p.id))),
+  ]));
+  // Blocks grouped by type; variants listed under the block they use.
+  const byType = new Map();
+  for (const b of state.blocks) {
+    const key = b.type || "(no type)";
+    if (!byType.has(key)) byType.set(key, []);
+    byType.get(key).push(b);
+  }
+  const typeName = id => state.meta.types.find(t => t.id === id)?.name || id;
+  const container = $("#blocks");
+  container.replaceChildren();
+  for (const [type, items] of [...byType].sort((a, b) => typeName(a[0]).localeCompare(typeName(b[0])))) {
+    const ids = new Set(items.map(i => i.id));
+    const baseOf = i => (i.use || "").replace(/^\s*\[\[|\]\]\s*$/g, "").split("|")[0].replace(/\.yml(\.md)?$/, "");
+    const roots = items.filter(i => !i.use || !ids.has(baseOf(i)));
+    const list = el("ul");
+    const add = (item, depth) => {
+      list.append(itemButton("blocks", item, item.title || item.id, depth ? "variant" : ""));
+      for (const child of items.filter(i => i.use && baseOf(i) === item.id)) add(child, depth + 1);
+    };
+    roots.forEach(r => add(r, 0));
+    container.append(el("h3", { textContent: typeName(type) }), list);
+  }
+}
+
+// ---------- opening and editing
+
+function confirmDiscard() {
+  return !state.dirty || confirm("Discard unsaved changes?");
+}
+
+async function openRecord(collection, id, { force = false } = {}) {
+  if (!force && !confirmDiscard()) return;
+  let record;
+  try {
+    record = await api(`/api/data/${collection}/${encodeURIComponent(id)}`);
+  } catch (e) {
+    banner(e.message, { error: true });
+    return;
+  }
+  state.open = { collection, id, rev: record.rev, yaml: record.yaml, record };
+  state.dirty = false;
+  banner(record.error ? `This file cannot be read: ${record.error}` : "", { error: !!record.error });
+  renderToolbar();
+  renderWork();
+  renderLists();
+  preview();
+}
+
+function renderToolbar() {
+  const o = state.open;
+  const bar = $("#toolbar");
+  bar.replaceChildren();
+  const title = o.record.data?.title || o.record.data?.meta?.FormalName || o.id;
+  const file = `${o.collection}/${o.id}.yml.md`;
+  bar.append(el("div", { className: "title" }, title, el("small", { textContent: file })));
+  const btn = (label, fn, extra = {}) => el("button", { textContent: label, onclick: fn, ...extra });
+  bar.append(btn("Save", save, { className: "primary", id: "save", disabled: !state.dirty, title: "⌘S" }));
+  bar.append(btn("Revert", () => openRecord(o.collection, o.id, { force: true })));
+  bar.append(btn("Duplicate", duplicate, { title: "Save a copy of this file under a new id" }));
+  if (o.collection === "blocks") {
+    bar.append(btn("New variant", newVariant, { title: "A new block that uses this one" }));
+    bar.append(btn("Copy link", () => navigator.clipboard.writeText(link(o.id)).then(() => banner(`Copied ${link(o.id)}`))));
+  } else if (o.collection === "pages") {
+    bar.append(btn("Open / print", () => window.open(`/render/${encodeURIComponent(o.id)}`, "_blank")));
+    bar.append(btn("Refresh references", () => port("refresh"), { title: "Rewrite this page's references with current copies of its blocks" }));
+    bar.append(btn("Standalone copy", () => port("copy"), { title: "Save a new page that carries every block it uses" }));
+  }
+  bar.append(btn("Delete", remove));
+}
+
+function renderWork() {
+  const o = state.open;
+  const work = $("#work");
+  const textarea = el("textarea", { spellcheck: false, value: o.yaml });
+  textarea.addEventListener("input", () => {
+    state.dirty = textarea.value !== o.yaml;
+    $("#save").disabled = !state.dirty;
+    clearTimeout(state.previewTimer);
+    state.previewTimer = setTimeout(preview, 350);
+  });
+  textarea.addEventListener("keydown", e => {
+    if (e.key === "Tab") {
+      e.preventDefault();
+      textarea.setRangeText("  ", textarea.selectionStart, textarea.selectionEnd, "end");
+      textarea.dispatchEvent(new Event("input"));
+    }
+  });
+  const iframe = el("iframe", { title: "Preview" });
+  iframe.addEventListener("load", () => wirePreview(iframe));
+  const textView = el("div", { className: "view", id: "text-view" }, textarea);
+  const builderView = el("div", { className: "view builder", id: "builder-view", hidden: true });
+  const viewbar = el("div", { className: "viewbar", id: "viewbar", role: "group", ariaLabel: "Editor view" });
+  if (o.collection === "pages") {
+    for (const [view, label] of [["builder", "Builder"], ["text", "Text"]]) {
+      const b = el("button", { textContent: label, onclick: () => showView(view) });
+      b.dataset.view = view;
+      viewbar.append(b);
+    }
+  }
+  state.builder = null;
+  work.replaceChildren(
+    el("div", { className: "editor" }, viewbar, textView, builderView, el("div", { className: "notes", id: "notes" })),
+    iframe,
+  );
+  showView(o.collection === "pages" ? state.pageView : "text");
+}
+
+function editorText() {
+  return $("#work textarea")?.value ?? "";
+}
+
+/** Replaces the editor's text as if typed: marks it unsaved and refreshes the preview. */
+function setEditorText(text) {
+  const textarea = $("#work textarea");
+  textarea.value = text;
+  textarea.dispatchEvent(new Event("input"));
+}
+
+async function showView(view) {
+  if (state.open?.collection === "pages") {
+    state.pageView = view;
+    localStorage.setItem("iteratecv.pageView", view);
+  }
+  for (const b of document.querySelectorAll("#viewbar button")) {
+    b.setAttribute("aria-pressed", String(b.dataset.view === view));
+  }
+  $("#text-view").hidden = view !== "text";
+  $("#builder-view").hidden = view !== "builder";
+  if (view !== "builder") return;
+  const container = $("#builder-view");
+  if (!state.builder) {
+    let mod;
+    try {
+      mod = await import("/builder.js");
+    } catch (e) {
+      container.textContent = `The builder could not load: ${e.message}`;
+      return;
+    }
+    if (container !== $("#builder-view")) return; // another record was opened meanwhile
+    state.builder = mod.mountBuilder(container, {
+      getText: editorText,
+      setText: setEditorText,
+      blockInfo: id => state.blocks.find(b => b.id === id) || null,
+      typeName: id => state.meta.types.find(t => t.id === id)?.name || id,
+      openBlock: id => openRecord("blocks", id),
+      showInText,
+    });
+  } else {
+    state.builder.render(); // the text may have changed in the text view
+  }
+}
+
+/** Switches to the text view with `line` (0-based) selected; -1 just switches. */
+function showInText(line) {
+  showView("text");
+  const textarea = $("#work textarea");
+  textarea.focus();
+  if (line < 0) return;
+  const lines = textarea.value.split("\n");
+  const start = lines.slice(0, line).reduce((n, l) => n + l.length + 1, 0);
+  textarea.setSelectionRange(start, start + (lines[line]?.length ?? 0));
+  const lineHeight = parseFloat(getComputedStyle(textarea).lineHeight) || 18;
+  textarea.scrollTop = Math.max(0, line * lineHeight - textarea.clientHeight / 3);
+}
+
+/** Double-clicking a block in the preview opens it. */
+function wirePreview(iframe) {
+  const doc = iframe.contentDocument;
+  if (!doc) return;
+  doc.head.append(Object.assign(doc.createElement("style"), {
+    textContent: "[data-id]{cursor:pointer}[data-id]:hover{outline:1px dashed #2f5d8a80;outline-offset:2px}",
+  }));
+  doc.addEventListener("dblclick", e => {
+    const target = e.target.closest?.("[data-id]");
+    if (target) openRecord("blocks", target.dataset.id);
+  });
+}
+
+async function preview() {
+  const o = state.open;
+  if (!o || o.record.error && !state.dirty) return;
+  const seq = ++state.previewSeq;
+  const body = { draft: { collection: o.collection, id: o.id, yaml: editorText() } };
+  if (o.collection === "pages") body.page = o.id; else body.block = o.id;
+  let result;
+  try {
+    result = await api("/api/preview", { method: "POST", body });
+  } catch (e) {
+    if (seq === state.previewSeq) renderNotes([e.message], []);
+    return;
+  }
+  if (seq !== state.previewSeq) return;
+  const iframe = $("#work iframe");
+  if (iframe) iframe.srcdoc = result.html;
+  renderNotes([], result.warnings);
+}
+
+function renderNotes(errors, warnings) {
+  const notes = $("#notes");
+  if (!notes) return;
+  notes.replaceChildren();
+  const o = state.open;
+  const list = (title, items, cls) => {
+    if (!items.length) return;
+    notes.append(el("h4", { textContent: title }), el("ul", {}, ...items.map(t => el("li", { className: cls, textContent: t }))));
+  };
+  const remarks = o.record.data?.remarks;
+  if (remarks) {
+    notes.append(el("h4", { textContent: "Remarks" }), el("div", { textContent: String(remarks), style: "white-space: pre-wrap" }));
+  }
+  list("Errors", errors, "error");
+  list("Warnings", warnings, "warning");
+  if (o.collection === "blocks" && o.record.usedBy) {
+    const { pages, blocks } = o.record.usedBy;
+    const links = (collection, ids) => ids.flatMap((id, i) => [
+      i ? ", " : "",
+      el("a", { textContent: id, onclick: () => openRecord(collection, id) }),
+    ]);
+    notes.append(el("h4", { textContent: "Used by" }), el("div", {},
+      pages.length || blocks.length ? "" : "nothing yet",
+      ...(pages.length ? ["Pages: ", ...links("pages", pages)] : []),
+      ...(pages.length && blocks.length ? [el("br")] : []),
+      ...(blocks.length ? ["Variants: ", ...links("blocks", blocks)] : []),
+    ));
+  }
+}
+
+async function save({ overwriteRev } = {}) {
+  const o = state.open;
+  const yaml = editorText();
+  try {
+    const record = await api(`/api/data/${o.collection}/${encodeURIComponent(o.id)}`, {
+      method: "PUT", body: { yaml, rev: overwriteRev ?? o.rev },
+    });
+    Object.assign(o, { rev: record.rev, yaml: record.yaml });
+    state.dirty = false;
+    $("#save").disabled = true;
+    banner("");
+    await openRecord(o.collection, o.id, { force: true });
+  } catch (e) {
+    if (e.status === 409 && e.details) {
+      banner("This file was changed elsewhere since you opened it.", {
+        actions: [
+          ["Load the other version", () => openRecord(o.collection, o.id, { force: true })],
+          ["Overwrite with mine", () => save({ overwriteRev: e.details.rev })],
+        ],
+      });
+    } else {
+      banner(e.message, { error: true });
+    }
+  }
+}
+
+async function remove() {
+  const o = state.open;
+  const used = o.record.usedBy;
+  const warn = used && (used.pages.length || used.blocks.length)
+    ? `\n\nIt is used by ${used.pages.length} page(s) and ${used.blocks.length} variant(s), which will break.` : "";
+  if (!confirm(`Delete ${o.collection}/${o.id}?${warn}`)) return;
+  try {
+    await api(`/api/data/${o.collection}/${encodeURIComponent(o.id)}?rev=${o.rev}`, { method: "DELETE" });
+    state.open = null; state.dirty = false;
+    $("#toolbar").replaceChildren(el("div", { className: "title", textContent: "Nothing open" }));
+    $("#work").replaceChildren(el("div", { className: "empty", textContent: "Deleted." }));
+    banner("");
+    await loadLists();
+  } catch (e) {
+    banner(e.message, { error: true });
+  }
+}
+
+async function port(mode) {
+  const o = state.open;
+  if (state.dirty) { banner("Save first.", { error: true }); return; }
+  try {
+    const { record, warnings } = await api(`/api/data/pages/${encodeURIComponent(o.id)}/port`, { method: "POST", body: { mode, rev: o.rev } });
+    await loadLists();
+    await openRecord("pages", record.id, { force: true });
+    banner(warnings.length ? `Done, with warnings: ${warnings.join("; ")}` : mode === "copy" ? "Standalone copy saved." : "References refreshed.");
+  } catch (e) {
+    banner(e.message, { error: true });
+  }
+}
+
+// ---------- creating
+
+function ask(title, fields) {
+  return new Promise(resolve => {
+    const dialog = $("#dialog");
+    const form = $("#dialog-form");
+    form.replaceChildren(el("strong", { textContent: title }), ...fields.map(f => el("label", {}, f.label, f.input)),
+      el("menu", {}, el("button", { value: "cancel", textContent: "Cancel" }), el("button", { value: "ok", className: "primary", textContent: "Create" })));
+    dialog.onclose = () => resolve(dialog.returnValue === "ok" ? Object.fromEntries(fields.map(f => [f.name, f.input.value.trim()])) : null);
+    dialog.showModal();
+    fields[0]?.input.focus();
+  });
+}
+
+async function createAndOpen(collection, data, idHint) {
+  try {
+    const record = await api(`/api/data/${collection}`, { method: "POST", body: { data, idHint } });
+    await loadLists();
+    await openRecord(collection, record.id, { force: true });
+  } catch (e) {
+    banner(e.message, { error: true });
+  }
+}
+
+$("#new-block").onclick = async () => {
+  if (!confirmDiscard()) return;
+  const select = el("select", {}, ...state.meta.types.map(t => el("option", { value: t.id, textContent: t.name })));
+  const values = await ask("New block", [
+    { name: "type", label: "Type", input: select },
+    { name: "name", label: "Name (used for the file name)", input: el("input", { placeholder: "e.g. Speedwagon Foundation" }) },
+    { name: "lang", label: "Language", input: el("input", { value: state.meta.defaultLang }) },
+  ]);
+  if (!values) return;
+  const type = state.meta.types.find(t => t.id === values.type);
+  const data = { type: type.id, lang: values.lang || undefined, ...structuredClone(type.skeleton) };
+  if (values.name && data.meta && "FormalName" in data.meta) data.meta.FormalName = values.name;
+  if (values.name && !(data.meta && "FormalName" in data.meta)) data.title = values.name;
+  createAndOpen("blocks", data, values.name || undefined);
+};
+
+$("#new-page").onclick = async () => {
+  if (!confirmDiscard()) return;
+  const theme = el("select", {}, ...state.meta.themes.map(t => el("option", { value: t.id, textContent: t.name, selected: t.id === state.meta.defaultTheme })));
+  const values = await ask("New CV", [
+    { name: "title", label: "Title", input: el("input", { placeholder: "e.g. Default (EN)" }) },
+    { name: "lang", label: "Language", input: el("input", { value: state.meta.defaultLang }) },
+    { name: "theme", label: "Theme", input: theme },
+  ]);
+  if (!values) return;
+  createAndOpen("pages", {
+    type: "cv",
+    title: values.title || "Untitled",
+    lang: values.lang || state.meta.defaultLang,
+    options: { theme: values.theme },
+    sections: [{ title: "EXPERIENCE", blocks: [] }],
+  }, values.title || undefined);
+};
+
+async function duplicate() {
+  const o = state.open;
+  if (state.dirty && !confirm("Duplicate copies the saved file, without your unsaved changes. Continue?")) return;
+  try {
+    const record = await api(`/api/data/${o.collection}/${encodeURIComponent(o.id)}/duplicate`, { method: "POST", body: {} });
+    state.dirty = false;
+    await loadLists();
+    await openRecord(o.collection, record.id, { force: true });
+    banner(`Duplicated ${o.id} as ${record.id}.`);
+  } catch (e) {
+    banner(e.message, { error: true });
+  }
+}
+
+async function newVariant() {
+  const o = state.open;
+  if (!confirmDiscard()) return;
+  const base = o.record.data?.title || o.record.data?.meta?.FormalName || o.id;
+  createAndOpen("blocks", { title: `${base} (variant)`, use: link(o.id) }, `${base} variant`);
+}
+
+// ---------- doctor
+
+$("#doctor-btn").onclick = async () => {
+  if (!confirmDiscard()) return;
+  state.open = null; state.dirty = false;
+  renderLists();
+  banner("");
+  $("#toolbar").replaceChildren(el("div", { className: "title", textContent: "Doctor" }),
+    el("button", { textContent: "Run again", onclick: () => $("#doctor-btn").click() }));
+  const { issues } = await api("/api/doctor");
+  const rows = issues.map(i => el("tr", {},
+    el("td", { className: `level-${i.level}`, textContent: i.level }),
+    el("td", {}, i.id && i.collection !== "meta" ? el("a", { textContent: `${i.collection}/${i.id}`, onclick: () => openRecord(i.collection, i.id) }) : i.collection),
+    el("td", { textContent: i.message })));
+  $("#work").replaceChildren(el("div", { id: "doctor" },
+    issues.length ? el("table", {}, ...rows) : el("p", { textContent: "No issues found." })));
+};
+
+// ---------- live updates
+
+document.addEventListener("keydown", e => {
+  if ((e.metaKey || e.ctrlKey) && e.key === "s" && state.open) { e.preventDefault(); if (state.dirty) save(); }
+});
+window.addEventListener("beforeunload", e => { if (state.dirty) e.preventDefault(); });
+
+let listTimer;
+const events = new EventSource("/api/events");
+events.onmessage = async msg => {
+  const event = JSON.parse(msg.data);
+  clearTimeout(listTimer);
+  listTimer = setTimeout(() => loadLists().then(() => {
+    if (state.pageView === "builder" && !$("#builder-view")?.hidden) state.builder?.render();
+  }).catch(() => {}), 150);
+  const o = state.open;
+  if (!o) return;
+  if (event.meta) { preview(); return; }
+  if (event.collection === o.collection && event.id === o.id && event.rev !== o.rev) {
+    if (event.deleted) {
+      banner("This file was deleted elsewhere.", { error: true });
+    } else if (state.dirty) {
+      banner("This file was changed elsewhere.", {
+        actions: [["Load the other version", () => openRecord(o.collection, o.id, { force: true })]],
+      });
+    } else {
+      openRecord(o.collection, o.id, { force: true });
+    }
+  } else {
+    // Another record changed: a block this page uses, a base of this block, ...
+    preview();
+  }
+};
+events.onerror = () => banner("Lost the connection to the server; retrying…");
+events.onopen = () => { if ($("#banner").textContent.startsWith("Lost the connection")) banner(""); };
+
+loadLists().catch(e => banner(e.message, { error: true }));
+</script>
+</body>
+</html>

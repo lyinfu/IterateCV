@@ -1,0 +1,165 @@
+// Renders a page (one CV) to a complete HTML document.
+import MarkdownIt from 'markdown-it';
+import { BASE_CSS } from './registry.js';
+import { groupContent } from './filters.js';
+import { parseSort, sortEntries } from './sort.js';
+import { BLOCKS, PAGES, Resolver } from './resolve.js';
+import { AppError } from './errors.js';
+import { PAGE_TYPES, checkCvPage } from './pages.js';
+
+const md = new MarkdownIt({ html: true, linkify: true });
+
+const escapeHtml = s => String(s).replace(/[&<>"']/g, c => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+}[c]));
+
+/** Sorts a section's entries by its `options.sort` (see ./sort.js). A bad rule keeps the written order, with a warning. */
+function sortSection(entries, options, lang, warnings, title) {
+    let keys;
+    try {
+        keys = parseSort(options?.sort);
+    } catch (e) {
+        warnings.push(`section "${title ?? ''}": sort ${JSON.stringify(options.sort)}: ${e.message}; keeping the written order`);
+        return entries;
+    }
+    return sortEntries(entries, keys, lang);
+}
+
+function errorHtml(message) {
+    return `<div class="cv-error">${escapeHtml(message)}</div>`;
+}
+
+/** Renders one resolved block with the theme's template for its type, or else the type's own. */
+export function renderBlock(registry, block, context, warnings, theme = null) {
+    const type = registry.types.get(block.type);
+    const label = block.id ? `"${block.id}"` : `an inline ${block.type} block`;
+    if (!type) {
+        warnings.push(`${label}: unknown type "${block.type}"`);
+        return errorHtml(`${label}: unknown type "${block.type}"`);
+    }
+    for (const problem of registry.validate(block)) {
+        warnings.push(`${label} (${block.type}): ${problem}`);
+    }
+    const view = { ...block, groups: groupContent(block.content) };
+    try {
+        const template = theme?.templates?.get(block.type) ?? type.template;
+        const inner = template.render({
+            ...context,
+            block: view,
+            labels: registry.labels(block.type, context.lang, context.defaultLang),
+        });
+        const idAttr = block.id ? ` data-id="${escapeHtml(block.id)}"` : '';
+        return `<div class="cv-block cv-block--${escapeHtml(block.type)}"${idAttr}>${inner}</div>`;
+    } catch (e) {
+        warnings.push(`${label}: template error: ${e.message}`);
+        return errorHtml(`${label}: template error: ${e.message}`);
+    }
+}
+
+
+/**
+ * Renders a page. `overlay` ({collection, id, data}) previews an unsaved
+ * draft of the page or of a block it uses. Problems never stop the render:
+ * they are listed in `warnings`, and broken blocks show as error boxes.
+ */
+export function renderPage({ store, registry, config = {} }, pageId, { overlay = null } = {}) {
+    const resolver = new Resolver(store, overlay);
+    const record = resolver.record(PAGES, pageId);
+    if (!record) {
+        throw new AppError(`no page "${pageId}"`, 404);
+    }
+    if (record.error) {
+        throw new AppError(`page "${pageId}" cannot be read: ${record.error}`);
+    }
+    return renderPageData({ store, registry, config, resolver }, pageId, record.data);
+}
+
+export function renderPageData({ registry, config = {}, resolver }, pageId, data) {
+    if (data.type !== undefined && !PAGE_TYPES.includes(data.type)) {
+        throw new AppError(`page "${pageId}" is of type "${data.type}", which cannot be rendered; known types: ${PAGE_TYPES.join(', ')}`);
+    }
+    if (data.sections !== undefined && !Array.isArray(data.sections)) {
+        throw new AppError('"sections" must be a list');
+    }
+    const warnings = [
+        ...registry.errors.map(e => `meta: ${e}`),
+        ...checkCvPage(data).map(e => `page ${e}`),
+    ];
+    const pageOptions = data.options && typeof data.options === 'object' ? data.options : {};
+    const defaultLang = config.defaultLang ?? 'en';
+    const lang = typeof data.lang === 'string' && data.lang ? data.lang : defaultLang;
+    const page = { ...data, id: pageId, options: pageOptions };
+    const themeId = pageOptions.theme ?? config.defaultTheme ?? 'default';
+    let theme = registry.themes.get(themeId);
+    if (!theme) {
+        warnings.push(`unknown theme "${themeId}"`);
+        theme = { id: themeId, name: themeId, css: '', layout: registry.fallbackLayout, templates: new Map() };
+    }
+    const context = { page, lang, defaultLang, theme: { id: theme.id, name: theme.name } };
+
+    const sections = (data.sections ?? []).map((section, index) => {
+        const title = section?.title ?? '';
+        const options = section?.options ?? {};
+        let entries = [];
+        if (!section || typeof section !== 'object' || (section.blocks !== undefined && !Array.isArray(section.blocks))) {
+            warnings.push(`section ${index + 1}: must be a mapping whose "blocks" is a list`);
+        } else {
+            entries = (section.blocks ?? []).map(entry => {
+                try {
+                    return resolver.entry(entry, data, warnings);
+                } catch (e) {
+                    warnings.push(`section "${title}": ${e.message}`);
+                    return { kind: 'error', message: e.message };
+                }
+            });
+        }
+        entries = sortSection(entries, options, lang, warnings, title);
+        // Block templates get `options`: the page's, overridden by the section's.
+        const sectionContext = { ...context, section: { title, options, index }, options: { ...pageOptions, ...options } };
+        const blocks = entries.map(entry => {
+            if (entry.kind === 'raw') {
+                return { html: `<div class="cv-block cv-block--raw">${md.render(entry.markdown)}</div>` };
+            }
+            if (entry.kind === 'error') {
+                return { html: errorHtml(entry.message) };
+            }
+            return { html: renderBlock(registry, entry.block, sectionContext, warnings, theme) };
+        });
+        const classes = ['cv-section', `cv-section--${index + 1}`];
+        if (options.compact) {
+            classes.push('cv-section--compact');
+        }
+        if (options.class) {
+            classes.push(String(options.class));
+        }
+        return { title, options, classes: classes.join(' '), blocks };
+    });
+
+    let html;
+    try {
+        html = theme.layout.render({ ...context, options: pageOptions, sections, baseCss: BASE_CSS, style: theme.css });
+    } catch (e) {
+        warnings.push(`theme "${theme.id}" layout: ${e.message}`);
+        html = `<!doctype html><meta charset="utf-8">${errorHtml(`theme "${theme.id}" layout: ${e.message}`)}`;
+    }
+    return { html, warnings: [...new Set(warnings)] };
+}
+
+/**
+ * Previews one block as a page with a single section, using a theme.
+ * Used by the app to show a block, or an unsaved draft of one.
+ */
+export function renderBlockPreview({ store, registry, config = {} }, blockId, { overlay = null, theme, lang } = {}) {
+    const resolver = new Resolver(store, overlay);
+    if (!resolver.record(BLOCKS, blockId)) {
+        throw new AppError(`no block "${blockId}"`, 404);
+    }
+    const data = {
+        type: 'cv',
+        title: blockId,
+        lang: lang ?? resolver.record(BLOCKS, blockId).data?.lang ?? config.defaultLang ?? 'en',
+        options: { theme: theme ?? config.defaultTheme ?? 'default' },
+        sections: [{ blocks: [{ use: `[[${blockId}.yml]]` }], options: { sort: false } }],
+    };
+    return renderPageData({ registry, config, resolver }, `${blockId} (preview)`, data);
+}

@@ -1,0 +1,14 @@
+{#- Shared helpers. In a type template: {% import "macros.njk" as cv %} -#}
+
+{% macro dates(meta, labels) -%}
+{{ meta.StartDate | date(labels.dateFormat, labels.undated) }} – {{ meta.EndDate | date(labels.dateFormat, labels.present) }}
+{%- endmacro %}
+
+{#- Content as lists: an untitled group as a plain list, a titled one under its heading. -#}
+{% macro content(groups, asList=true) -%}
+{% for g in groups %}
+{% if g.heading %}<h4 class="cv-content__heading">{{ g.heading | mdi }}</h4>{% endif %}
+{% if asList %}<ul class="cv-content">{% for item in g.items %}<li>{{ item | mdi }}</li>{% endfor %}</ul>
+{% else %}{% for item in g.items %}<p class="cv-content">{{ item | mdi }}</p>{% endfor %}{% endif %}
+{% endfor %}
+{%- endmacro %}

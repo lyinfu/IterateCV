@@ -1,0 +1,6 @@
+name: Modern
+description: Sans-serif with an accent colour; employment shows the location under the dates.
+layout: ../default/layout.njk   # the same HTML as Default
+style: style.css
+templates:                      # this theme's own HTML for some block types
+  employment: templates/employment.njk

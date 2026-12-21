@@ -1,0 +1,243 @@
+// Turns block records and page entries into complete blocks.
+//
+// A block can `use` another block and extend it:
+//   - `meta` fields override the base's one by one; a field set to nothing
+//     (`EndDate:`) overrides it to empty
+//   - `content` replaces the base's content as a whole
+//   - `type` must match the base's, if both set it
+//   - any other key (e.g. `lang`, `title`) overrides the base's
+//   - `remarks` are notes about one record: never inherited or rendered
+// Chains (variant -> base -> ...) are followed; cycles are errors.
+import { parseLink, toLink } from './links.js';
+
+export const BLOCKS = 'blocks';
+export const PAGES = 'pages';
+
+export class ResolveError extends Error {}
+
+const isMapping = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+
+export function mergeBlock(base, own) {
+    if (own.meta !== undefined && own.meta !== null && !isMapping(own.meta)) {
+        throw new ResolveError('"meta" must be a mapping');
+    }
+    if (own.content !== undefined && own.content !== null && !Array.isArray(own.content)) {
+        throw new ResolveError('"content" must be a list');
+    }
+    if (base.type && own.type && base.type !== own.type) {
+        throw new ResolveError(`type "${own.type}" does not match "${base.type}" of the block it uses`);
+    }
+    const { use, meta, content, remarks, ...rest } = own;
+    return {
+        ...base,
+        ...rest,
+        type: own.type ?? base.type,
+        meta: { ...(base.meta ?? {}), ...(meta ?? {}) },
+        content: content ?? base.content ?? [],
+    };
+}
+
+/**
+ * Whether a page's `settings.hiddenMeta` hides a field of a block type.
+ * Entries are a field name (hidden in every type) or "type.field".
+ */
+export function isHiddenField(settings, type, field) {
+    const hidden = Array.isArray(settings?.hiddenMeta) ? settings.hiddenMeta : [];
+    return hidden.includes(field) || hidden.includes(`${type}.${field}`);
+}
+
+export function isHiddenType(settings, type) {
+    return Array.isArray(settings?.hiddenTypes) && settings.hiddenTypes.includes(type);
+}
+
+/**
+ * The copy a page's `references` keeps of a resolved block: no bookkeeping,
+ * and without the fields the page's settings hide.
+ */
+export function snapshot(block, settings = undefined) {
+    const { id, chain, type, meta, content, ...rest } = block;
+    const kept = Object.fromEntries(Object.entries(meta ?? {}).filter(([k]) => !isHiddenField(settings, type, k)));
+    // Written in the order people read a block: what it is, then its fields, then its content.
+    return { type, ...rest, meta: kept, content };
+}
+
+function stable(value) {
+    if (Array.isArray(value)) {
+        return `[${value.map(stable).join(',')}]`;
+    }
+    if (isMapping(value)) {
+        return `{${Object.keys(value).sort().map(k => `${JSON.stringify(k)}:${stable(value[k])}`).join(',')}}`;
+    }
+    return JSON.stringify(value ?? null);
+}
+
+export function sameData(a, b) {
+    return stable(a) === stable(b);
+}
+
+/** Finds a page's reference entry for a block id, whatever spelling of the link its key uses. */
+export function findReference(references, id) {
+    if (!isMapping(references)) {
+        return undefined;
+    }
+    for (const [key, value] of Object.entries(references)) {
+        if ((parseLink(key) ?? key) === id) {
+            return { key, value };
+        }
+    }
+    return undefined;
+}
+
+export class Resolver {
+    /** `overlay` stands in for one stored record, e.g. an unsaved draft: {collection, id, data}. */
+    constructor(store, overlay = null) {
+        this.store = store;
+        this.overlay = overlay;
+    }
+
+    record(collection, id) {
+        if (this.overlay && this.overlay.collection === collection && this.overlay.id === id) {
+            return { collection, id, data: this.overlay.data, error: null };
+        }
+        return this.store.get(collection, id);
+    }
+
+    /** Resolves a stored block by id, following `use`. Throws ResolveError. */
+    block(id, seen = []) {
+        if (seen.includes(id)) {
+            throw new ResolveError(`"use" goes in a circle: ${[...seen, id].join(' -> ')}`);
+        }
+        const record = this.record(BLOCKS, id);
+        if (!record) {
+            const error = new ResolveError(`block "${id}" not found`);
+            error.missing = id;
+            throw error;
+        }
+        if (record.error) {
+            throw new ResolveError(`block "${id}" cannot be read: ${record.error}`);
+        }
+        const data = record.data;
+        let base = { meta: {}, content: [], chain: [] };
+        if (data.use !== undefined) {
+            const baseId = parseLink(data.use);
+            if (!baseId) {
+                throw new ResolveError(`block "${id}": "use" must be a wikilink such as "[[some-block.yml]]"`);
+            }
+            try {
+                base = this.block(baseId, [...seen, id]);
+            } catch (e) {
+                if (e.missing === baseId) {
+                    e.message = `block "${id}" uses "${baseId}", which is not found`;
+                }
+                throw e;
+            }
+        }
+        let merged;
+        try {
+            merged = mergeBlock(base, data);
+        } catch (e) {
+            throw new ResolveError(`block "${id}": ${e.message}`);
+        }
+        return { ...merged, id, chain: [id, ...base.chain] };
+    }
+
+    /**
+     * Resolves one entry of a page section:
+     *   {raw: "markdown"}                      rendered as is
+     *   {use: "[[id.yml]]", meta?, content?}   a stored block, with overrides
+     *   {type, meta?, content?}                a block written in the page
+     * When a used block is not in the database, the page's `references` copy
+     * is used instead, with a warning.
+     */
+    entry(entry, page, warnings) {
+        if (!isMapping(entry)) {
+            throw new ResolveError('a section entry must be a mapping with "use", "type" or "raw"');
+        }
+        if ('raw' in entry) {
+            if (Object.keys(entry).length > 1) {
+                throw new ResolveError('"raw" cannot be combined with other keys');
+            }
+            return { kind: 'raw', markdown: String(entry.raw ?? '') };
+        }
+        let base = { meta: {}, content: [], chain: [] };
+        let id = null;
+        if (entry.use !== undefined) {
+            id = parseLink(entry.use);
+            if (!id) {
+                throw new ResolveError(`"use" must be a wikilink such as "[[some-block.yml]]", not ${JSON.stringify(entry.use)}`);
+            }
+            const reference = findReference(page.references, id);
+            try {
+                base = this.block(id);
+                if (reference && !sameData(snapshot(base, page.settings), reference.value)) {
+                    warnings.push(`the reference copy of "${id}" is out of date; refresh references to update it`);
+                }
+            } catch (e) {
+                if (!e.missing || !reference) {
+                    throw e;
+                }
+                if (!isMapping(reference.value)) {
+                    throw new ResolveError(`the reference copy of "${id}" must be a mapping`);
+                }
+                warnings.push(`${e.message}; using the page's reference copy of "${id}"`);
+                const { remarks, ...copy } = reference.value;
+                base = { ...copy, chain: [] };
+            }
+        }
+        const block = mergeBlock(base, entry);
+        if (!block.type) {
+            throw new ResolveError('a block needs a "type", or "use" of a block that has one');
+        }
+        return { kind: 'block', block: { ...block, id, chain: base.chain } };
+    }
+
+    /** All block ids a page uses, in order, without duplicates. */
+    static usedIds(pageData) {
+        const ids = [];
+        for (const section of Array.isArray(pageData?.sections) ? pageData.sections : []) {
+            for (const entry of Array.isArray(section?.blocks) ? section.blocks : []) {
+                const id = isMapping(entry) ? parseLink(entry.use) : null;
+                if (id && !ids.includes(id)) {
+                    ids.push(id);
+                }
+            }
+        }
+        return ids;
+    }
+
+    /** Ids of records that reference `id`: pages that use it and blocks built on it. */
+    usedBy(id) {
+        const pages = this.store.list(PAGES)
+            .filter(p => Resolver.usedIds(p.data).includes(id))
+            .map(p => p.id);
+        const blocks = this.store.list(BLOCKS)
+            .filter(b => parseLink(b.data?.use) === id)
+            .map(b => b.id);
+        return { pages, blocks };
+    }
+}
+
+/**
+ * The type of a record about to be created, to name its id after when its
+ * title gives no slug: its own `type`, or for a block that `use`s another,
+ * the type it inherits. Undefined when there is none.
+ */
+export function typeOfNew(store, collection, data) {
+    if (!isMapping(data)) {
+        return undefined;
+    }
+    if (typeof data.type === 'string' && data.type) {
+        return data.type;
+    }
+    const baseId = collection === BLOCKS ? parseLink(data.use) : null;
+    if (baseId) {
+        try {
+            return new Resolver(store).block(baseId).type ?? undefined;
+        } catch {
+            return undefined;
+        }
+    }
+    return undefined;
+}
+
+export { toLink };

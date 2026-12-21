@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["meta"],
+  "properties": {
+    "meta": {
+      "type": "object",
+      "required": ["FormalName"],
+      "properties": {
+        "FormalName": { "type": "string", "minLength": 1 },
+        "Email": { "$ref": "common#/$defs/optionalText" },
+        "Mobile": { "$ref": "common#/$defs/optionalText" },
+        "LinkedIn": { "$ref": "common#/$defs/optionalText" },
+        "Address": { "$ref": "common#/$defs/optionalText" },
+        "Gender": { "$ref": "common#/$defs/optionalText" },
+        "Birth": { "$ref": "common#/$defs/optionalText" },
+        "Avatar": { "$ref": "common#/$defs/optionalText", "description": "An image URL, or /blob/<file> for one in the database" }
+      }
+    },
+    "content": { "$ref": "common#/$defs/content" }
+  }
+}

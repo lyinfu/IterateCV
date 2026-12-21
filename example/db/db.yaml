@@ -1,0 +1,4 @@
+# IterateCV database. `format` is the layout version of this directory; the
+# app refuses to open a newer one and will migrate older ones.
+app: iteratecv
+format: 1

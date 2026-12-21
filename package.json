@@ -1,0 +1,25 @@
+{
+  "name": "iteratecv",
+  "version": "2.0.0-alpha.0",
+  "private": true,
+  "description": "IterateCV v2: CVs from a directory of YAML records, rendered with Nunjucks and themed with CSS",
+  "type": "module",
+  "bin": {
+    "iteratecv": "src/app/cli.js"
+  },
+  "engines": {
+    "node": ">=20.11"
+  },
+  "scripts": {
+    "start": "node src/app/cli.js serve",
+    "doctor": "node src/app/cli.js doctor",
+    "test": "node --test test/*.test.js"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "ajv": "^8.20.0",
+    "js-yaml": "^4.3.3",
+    "markdown-it": "^15.2.0",
+    "nunjucks": "^3.2.4"
+  }
+}

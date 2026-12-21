@@ -1,0 +1,16 @@
+{% import "macros.njk" as cv %}
+{% set m = block.meta %}
+<h1 class="cv-profile__name">{{ m.FormalName }}</h1>
+{% if lang == "zh" %}
+{#- As v1's zh1: gender, birth and LinkedIn; then mobile and email; then the photo. No address. -#}
+{% set line1 = [m.Gender, m.Birth, m.LinkedIn] | compact %}
+{% set line2 = [m.Mobile, m.Email] | compact %}
+{% if line1 | length %}<p class="cv-profile__contacts">{% for c in line1 %}<span>{{ c | mdi }}</span>{% endfor %}</p>{% endif %}
+{% if line2 | length %}<p class="cv-profile__contacts">{% for c in line2 %}<span>{{ c | mdi }}</span>{% endfor %}</p>{% endif %}
+{% if m.Avatar %}<img class="cv-profile__avatar" src="{{ m.Avatar }}" alt="">{% endif %}
+{% else %}
+{% set contacts = [m.LinkedIn, m.Mobile, m.Email] | compact %}
+{% if contacts | length %}<p class="cv-profile__contacts">{% for c in contacts %}<span>{{ c | mdi }}</span>{% endfor %}</p>{% endif %}
+{% if m.Address %}<p class="cv-profile__address">{{ m.Address | mdi }}</p>{% endif %}
+{% endif %}
+{{ cv.content(block.groups) }}

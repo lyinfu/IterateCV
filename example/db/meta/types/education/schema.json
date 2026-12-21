@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["meta"],
+  "properties": {
+    "meta": {
+      "type": "object",
+      "required": ["FormalName", "StartDate"],
+      "properties": {
+        "FormalName": { "type": "string", "minLength": 1 },
+        "Degree": { "$ref": "common#/$defs/optionalText" },
+        "Major": { "$ref": "common#/$defs/optionalText" },
+        "Result": { "$ref": "common#/$defs/optionalText" },
+        "ResultType": { "$ref": "common#/$defs/optionalText" },
+        "StartDate": { "$ref": "common#/$defs/date" },
+        "EndDate": { "$ref": "common#/$defs/optionalDate" },
+        "Location": { "$ref": "common#/$defs/optionalText" }
+      }
+    },
+    "content": { "$ref": "common#/$defs/content" }
+  }
+}

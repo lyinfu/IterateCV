@@ -1,0 +1,93 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { joinRecordText, parseRecordText, splitFrontmatter } from '../src/app/lib/record.js';
+import { generateId, isSafeName, slugify } from '../src/app/lib/ids.js';
+import { parseLink, toLink } from '../src/app/lib/links.js';
+import { formatDate, groupContent } from '../src/app/lib/filters.js';
+import { mergeBlock } from '../src/app/lib/resolve.js';
+import { replaceTopLevelKey } from '../src/app/lib/port.js';
+
+test('records: frontmatter and body round-trip; dates stay strings', () => {
+    const text = '---\n# note\ntype: employment\nmeta:\n  StartDate: 1938-03-01\n---\nbody text\n';
+    const r = parseRecordText(text);
+    assert.equal(r.data.meta.StartDate, '1938-03-01');
+    assert.equal(r.body, 'body text\n');
+    assert.equal(joinRecordText(r.yaml, r.body), text);
+    assert.deepEqual(parseRecordText('---\n---\n').data, {});
+    assert.deepEqual(splitFrontmatter('no frontmatter'), { yaml: '', body: 'no frontmatter' });
+    assert.throws(() => parseRecordText('---\na: 1\n'), /closing/);
+    assert.throws(() => parseRecordText('---\n- a\n---\n'), /mapping/);
+});
+
+test('ids: slugs keep any script', () => {
+    assert.equal(slugify('Hamon Academy (Lisa Lisa’s)'), 'hamon-academy-lisa-lisa-s');
+    assert.equal(slugify('核心技能 / 职位'), '核心技能-职位');
+    assert.equal(slugify('ジョセフ・ジョースター'), 'ジョセフ-ジョースター');
+    assert.equal(slugify('경력 사항'), '경력-사항');
+    assert.equal(slugify('Café Déjà'), 'café-déjà');
+    assert.equal(slugify('हिन्दी अनुभव'), 'हिन्दी-अनुभव', 'combining marks are kept');
+    assert.equal(slugify('خبرة العمل'), 'خبرة-العمل');
+    assert.equal(slugify('Ⅻ Résumé ２０２６'), 'ⅻ-résumé-２０２６');
+    assert.equal(slugify('🚀 !!! ✨'), '', 'no letters or digits: no slug');
+    assert.equal(slugify('Café'), slugify('Café'), 'NFD and NFC give the same slug');
+    assert.equal(slugify('Café'), 'café');
+});
+
+test('ids: slugs are capped in bytes, between whole characters', () => {
+    const cjk = slugify('经'.repeat(30));
+    assert.equal(cjk, '经'.repeat(20), '20 CJK characters are 60 bytes');
+    assert.equal(slugify('a'.repeat(100)).length, 60);
+    const marked = slugify('क्ष'.repeat(10), 20);
+    assert.ok(Buffer.byteLength(marked) <= 20);
+    assert.equal(marked.length % 'क्ष'.length, 0, 'never cuts a character from its marks');
+    assert.equal(slugify('ab cd ef', 6), 'ab-cd', 'no trailing hyphen after the cut');
+});
+
+test('ids: suffix and fallback; unsafe names are rejected', () => {
+    assert.match(generateId('Speedwagon Foundation'), /^speedwagon-foundation-[0-9a-z]{6}$/);
+    assert.match(generateId('职位'), /^职位-[0-9a-z]{6}$/);
+    assert.match(generateId('🚀', 'employment'), /^employment-[0-9a-z]{6}$/);
+    assert.match(generateId(undefined, 'cv'), /^cv-[0-9a-z]{6}$/);
+    for (const bad of ['', '../x', 'a/b', '.hidden', 'a\\b']) {
+        assert.equal(isSafeName(bad), false, bad);
+    }
+    assert.equal(isSafeName('EMPEN1 Speedwagon 1'), true);
+    assert.equal(isSafeName('核心技能-7q2k9d'), true);
+});
+
+test('links: Obsidian spellings resolve to the same id', () => {
+    for (const l of ['[[foo-1a]]', '[[foo-1a.yml]]', '[[foo-1a.yml.md]]', '[[data/blocks/foo-1a.yml|Foo]]', ' [[foo-1a#h]] ']) {
+        assert.equal(parseLink(l), 'foo-1a', l);
+    }
+    assert.equal(parseLink('foo'), null);
+    assert.equal(parseLink(3), null);
+    assert.equal(toLink('foo-1a'), '[[foo-1a.yml]]');
+});
+
+test('blocks: meta merges by field, content replaces, types must match', () => {
+    const base = { type: 'employment', lang: 'en', meta: { A: 1, B: 2 }, content: ['x'] };
+    const merged = mergeBlock(base, { use: '[[b]]', meta: { B: null, C: 3 } });
+    assert.deepEqual(merged, { type: 'employment', lang: 'en', meta: { A: 1, B: null, C: 3 }, content: ['x'] });
+    assert.deepEqual(mergeBlock(base, { content: ['y'] }).content, ['y']);
+    assert.throws(() => mergeBlock(base, { type: 'skill' }), /does not match/);
+    assert.throws(() => mergeBlock(base, { meta: [] }), /mapping/);
+});
+
+test('filters: dates and content groups', () => {
+    assert.equal(formatDate('1938-03-01', 'MMM. yyyy'), 'Mar. 1938');
+    assert.equal(formatDate('2026-01', 'yyyy.MM'), '2026.01');
+    assert.equal(formatDate(null, 'yyyy', 'Present'), 'Present');
+    assert.equal(formatDate('summer', 'yyyy'), 'summer');
+    assert.deepEqual(groupContent(['a', 'b', { H: ['c'] }, { '-Hidden': ['d'] }, 'e']), [
+        { heading: null, items: ['a', 'b'] },
+        { heading: 'H', items: ['c'] },
+        { heading: null, items: ['e'] },
+    ]);
+});
+
+test('port: replacing a top-level key keeps the rest as written', () => {
+    const src = '# top comment\nsections:\n  - title: A # keep\nreferences:\n  old: 1\n# trailing comment\nextra: true\n';
+    const out = replaceTopLevelKey(src, 'references', { '[[a.yml]]': { type: 'x' } });
+    assert.equal(out, '# top comment\nsections:\n  - title: A # keep\nreferences:\n  "[[a.yml]]":\n    type: x\n# trailing comment\nextra: true\n');
+    assert.equal(replaceTopLevelKey('a: 1\n', 'references', {}), 'a: 1\nreferences: {}\n');
+});

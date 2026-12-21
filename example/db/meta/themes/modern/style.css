@@ -1,0 +1,52 @@
+/* Modern theme: the Default layout with a different style. */
+
+@page { size: A4; margin: 14mm 16mm; }
+
+:root { --ink: #1f2328; --muted: #59636e; --accent: #1f6f78; color-scheme: light; }
+
+* { box-sizing: border-box; }
+html { background: #e9eef0; }
+body { margin: 0; color: var(--ink); font: 10pt/1.45 "Helvetica Neue", Helvetica, Arial, "PingFang SC", sans-serif; }
+a { color: var(--accent); text-decoration: none; }
+
+.cv-page {
+  background: #fff; max-width: 210mm; min-height: 297mm; margin: 24px auto; padding: 14mm 16mm;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.12);
+}
+
+.cv-section { margin-top: 1.1em; }
+.cv-section__title {
+  color: var(--accent); font-size: 9.5pt; font-weight: 700; letter-spacing: 0.12em;
+  text-transform: uppercase; margin: 0 0 0.5em; break-after: avoid;
+}
+
+.cv-block { margin-bottom: 0.7em; break-inside: avoid; }
+.cv-section--compact .cv-block { margin-bottom: 0.1em; }
+.cv-block p { margin: 0.1em 0; }
+
+.cv-profile__name { font-size: 24pt; font-weight: 300; margin: 0; }
+.cv-profile__contacts, .cv-profile__address { color: var(--muted); margin: 0.1em 0; }
+.cv-profile__contacts span + span::before { content: "|"; margin: 0 0.6em; color: #c4ccd2; }
+
+.cv-entry__header { display: flex; justify-content: space-between; align-items: flex-start; gap: 1em; }
+.cv-entry__title { font-size: 10.5pt; margin: 0; }
+.cv-entry__subtitle, .cv-entry__degree { color: var(--muted); }
+.cv-entry__aside { text-align: right; white-space: nowrap; color: var(--muted); font-size: 9pt; }
+.cv-entry__aside span { display: block; }
+.cv-entry__dates { color: var(--muted); }
+
+.cv-content { margin: 0.25em 0 0; padding-left: 1.1em; }
+.cv-content li { margin: 0.1em 0; }
+.cv-content li::marker { color: var(--accent); }
+p.cv-content { padding-left: 0; }
+.cv-content__heading { font-size: 9.5pt; margin: 0.3em 0 0; }
+
+/* The photo sits top right, beside the name, as in v1. */
+.cv-block--profile { position: relative; }
+.cv-profile__avatar { position: absolute; top: 0; right: 0; max-width: 28mm; max-height: 32mm; border-radius: 50%; }
+:lang(zh) .cv-entry__dates { font-style: normal; }
+
+@media print {
+  html { background: none; }
+  .cv-page { margin: 0; padding: 0; box-shadow: none; max-width: none; min-height: 0; }
+}

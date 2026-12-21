@@ -1,0 +1,24 @@
+name: Education
+description: A degree or qualification. Content under "Core Modules" is listed on one line.
+labels:
+  en:
+    coreModules: Core Modules
+    moduleSeparator: ", "
+    quoteModules: true    # “quote” module names that contain a comma
+  zh:
+    coreModules: 核心课程
+    moduleSeparator: "、"
+    quoteModules: false
+skeleton:
+  meta:
+    FormalName: ""
+    Degree: ""
+    Major: ""
+    Result: ""
+    ResultType: ""
+    StartDate: ""
+    EndDate: ""
+    Location: ""
+  content:
+    - Core Modules:
+        - ""

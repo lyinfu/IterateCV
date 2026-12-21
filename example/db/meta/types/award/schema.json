@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["content"],
+  "properties": {
+    "meta": {
+      "type": "object",
+      "properties": { "EventDate": { "$ref": "common#/$defs/optionalDate" } }
+    },
+    "content": { "$ref": "common#/$defs/content", "minItems": 1 }
+  }
+}

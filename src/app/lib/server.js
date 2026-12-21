@@ -1,0 +1,335 @@
+// The local server: serves app.html, a JSON API over the database, rendered
+// pages, and a stream of change events. It listens on localhost only.
+import http from 'node:http';
+import fsp from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { Store, publicRecord } from './store.js';
+import { loadRegistry } from './registry.js';
+import { renderBlockPreview, renderPage } from './render.js';
+import { BLOCKS, PAGES, Resolver, typeOfNew } from './resolve.js';
+import { refreshReferencesSource, withReferences } from './port.js';
+import { checkDatabase } from './doctor.js';
+import { dumpYaml, parseYaml } from './record.js';
+import { AppError, NotFoundError } from './errors.js';
+import { isSafeName } from './ids.js';
+import { PAGE_TYPES } from './pages.js';
+import { duplicateRecord } from './duplicate.js';
+
+const APP_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const APP_HTML = path.join(APP_DIR, 'app.html');
+// Scripts app.html loads.
+const APP_FILES = {
+    '/builder.js': path.join(APP_DIR, 'builder.js'),
+    '/vendor/js-yaml.mjs': fileURLToPath(import.meta.resolve('js-yaml')), // its ESM build,
+};
+const MAX_BODY = 2 * 1024 * 1024;
+const MIME = {
+    '.css': 'text/css', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png',
+    '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.svg': 'image/svg+xml', '.woff2': 'font/woff2',
+    '.woff': 'font/woff', '.ttf': 'font/ttf', '.otf': 'font/otf', '.pdf': 'application/pdf',
+};
+
+export async function createApp(config) {
+    const store = await new Store(config.dataDir).load();
+    const app = { config, store, registry: await loadRegistry(config.dataDir), clients: new Set() };
+
+    const broadcast = event => {
+        const line = `data: ${JSON.stringify(event)}\n\n`;
+        for (const res of app.clients) {
+            res.write(line);
+        }
+    };
+    store.on('change', broadcast);
+    store.on('meta', async () => {
+        try {
+            app.registry = await loadRegistry(config.dataDir);
+        } catch (e) {
+            console.error(`reloading meta failed: ${e.message}`);
+        }
+        broadcast({ meta: true });
+    });
+    store.on('error', e => console.error(e));
+    return app;
+}
+
+function send(res, status, body, type = 'application/json; charset=utf-8') {
+    const payload = type.startsWith('application/json') ? JSON.stringify(body) : body;
+    res.writeHead(status, { 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
+    res.end(payload);
+}
+
+async function readJson(req) {
+    if (!/^application\/json\b/.test(req.headers['content-type'] ?? '')) {
+        throw new AppError('send JSON with content-type: application/json', 415);
+    }
+    let size = 0;
+    const chunks = [];
+    for await (const chunk of req) {
+        size += chunk.length;
+        if (size > MAX_BODY) {
+            throw new AppError('request too large', 413);
+        }
+        chunks.push(chunk);
+    }
+    try {
+        return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
+    } catch {
+        throw new AppError('invalid JSON');
+    }
+}
+
+/** A short label for a list: a title, a name, or the start of the first content item. */
+function labelOf(data) {
+    if (data.title || data.meta?.FormalName) {
+        return String(data.title ?? data.meta.FormalName);
+    }
+    let first = Array.isArray(data.content) ? data.content[0] : undefined;
+    if (first && typeof first === 'object') {
+        first = Object.keys(first)[0];
+    }
+    if (first === undefined || first === null || first === '') {
+        return null;
+    }
+    const text = String(first).replace(/[*_~`]/g, '').split(/:\s/)[0].trim();
+    return text.length > 60 ? `${text.slice(0, 57)}…` : text;
+}
+
+function listEntry(record, resolver) {
+    let data = record.data ?? {};
+    if (record.collection === BLOCKS && !record.error) {
+        try {
+            data = { ...resolver.block(record.id), title: data.title };
+        } catch {
+            // Shown as an error when the block is opened.
+        }
+    }
+    return {
+        id: record.id,
+        rev: record.rev,
+        title: labelOf(data),
+        type: data.type ?? null,
+        use: record.data?.use ?? null,
+        lang: data.lang ?? null,
+        error: record.error,
+    };
+}
+
+/** An unsaved draft sent with a preview: {collection, id, yaml}. */
+function overlayFrom(body) {
+    if (!body?.draft) {
+        return null;
+    }
+    const { collection, id, yaml } = body.draft;
+    try {
+        return { collection, id, data: parseYaml(String(yaml ?? '')) };
+    } catch (e) {
+        throw new AppError(`invalid YAML: ${e.message}`);
+    }
+}
+
+export async function handle(app, req, res) {
+    const url = new URL(req.url, 'http://localhost');
+    const parts = url.pathname.split('/').filter(Boolean).map(decodeURIComponent);
+    const { store } = app;
+    const ctx = { store, registry: app.registry, config: app.config };
+    const method = req.method;
+
+    if (method === 'GET' && (url.pathname === '/' || url.pathname === '/app.html')) {
+        return send(res, 200, await fsp.readFile(APP_HTML, 'utf8'), 'text/html; charset=utf-8');
+    }
+
+    if (method === 'GET' && Object.hasOwn(APP_FILES, url.pathname)) {
+        return send(res, 200, await fsp.readFile(APP_FILES[url.pathname], 'utf8'), 'text/javascript; charset=utf-8');
+    }
+
+    if (method === 'GET' && parts[0] === 'blob') {
+        const rel = parts.slice(1);
+        if (!rel.length || !rel.every(isSafeName)) {
+            throw new NotFoundError('not found');
+        }
+        const file = path.join(store.root, 'blob', ...rel);
+        const data = await fsp.readFile(file).catch(() => null);
+        if (!data) {
+            throw new NotFoundError('not found');
+        }
+        return send(res, 200, data, MIME[path.extname(file).toLowerCase()] ?? 'application/octet-stream');
+    }
+
+    // A page as a standalone HTML document, for printing to PDF.
+    if (method === 'GET' && parts[0] === 'render' && parts.length === 2) {
+        const { html } = renderPage(ctx, parts[1]);
+        return send(res, 200, html, 'text/html; charset=utf-8');
+    }
+
+    if (parts[0] !== 'api') {
+        throw new NotFoundError('not found');
+    }
+    const [, area, collection, id, action] = parts;
+
+    if (method === 'GET' && area === 'events') {
+        res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
+        res.write(': connected\n\n');
+        app.clients.add(res);
+        const ping = setInterval(() => res.write(': ping\n\n'), 25000);
+        req.on('close', () => {
+            clearInterval(ping);
+            app.clients.delete(res);
+        });
+        return;
+    }
+
+    if (method === 'GET' && area === 'meta') {
+        const { registry } = app;
+        return send(res, 200, {
+            format: store.dbInfo.format,
+            pageTypes: PAGE_TYPES,
+            collections: [...store.collections.keys()].sort(),
+            defaultTheme: app.config.defaultTheme,
+            defaultLang: app.config.defaultLang,
+            errors: registry.errors,
+            types: [...registry.types.values()].map(t => ({
+                id: t.id, name: t.name, description: t.description, skeleton: t.skeleton, schema: t.schema,
+            })),
+            themes: [...registry.themes.values()].map(t => ({ id: t.id, name: t.name, description: t.description })),
+        });
+    }
+
+    if (method === 'GET' && area === 'doctor') {
+        return send(res, 200, { issues: checkDatabase(ctx) });
+    }
+
+    if (area === 'preview' && method === 'POST') {
+        const body = await readJson(req);
+        const overlay = overlayFrom(body);
+        if (body.page) {
+            return send(res, 200, renderPage(ctx, body.page, { overlay }));
+        }
+        if (body.block) {
+            return send(res, 200, renderBlockPreview(ctx, body.block, { overlay, theme: body.theme, lang: body.lang }));
+        }
+        throw new AppError('send "page" or "block"');
+    }
+
+    if (area !== 'data' || !collection) {
+        throw new NotFoundError('not found');
+    }
+
+    if (!id) {
+        if (method === 'GET') {
+            const resolver = new Resolver(store);
+            return send(res, 200, store.list(collection).map(r => listEntry(r, resolver)));
+        }
+        if (method === 'POST') {
+            const body = await readJson(req);
+            let data = body.data;
+            if (data === undefined && typeof body.yaml === 'string') {
+                try {
+                    data = parseYaml(body.yaml);
+                } catch {
+                    // The store reports invalid YAML.
+                }
+            }
+            const record = await store.create(collection, body, {
+                idHint: body.idHint ?? data?.title,
+                fallback: typeOfNew(store, collection, data),
+            });
+            return send(res, 201, publicRecord(record));
+        }
+    }
+
+    if (id && !action) {
+        if (method === 'GET') {
+            const record = store.require(collection, id);
+            const resolver = new Resolver(store);
+            const extra = {};
+            if (collection === BLOCKS) {
+                extra.usedBy = resolver.usedBy(id);
+                try {
+                    const resolved = resolver.block(id);
+                    extra.resolved = resolved;
+                    extra.problems = app.registry.validate(resolved);
+                } catch (e) {
+                    extra.problems = [e.message];
+                }
+            }
+            return send(res, 200, { ...publicRecord(record), ...extra });
+        }
+        if (method === 'PUT') {
+            const body = await readJson(req);
+            return send(res, 200, publicRecord(await store.update(collection, id, body, { rev: body.rev })));
+        }
+        if (method === 'DELETE') {
+            await store.remove(collection, id, { rev: url.searchParams.get('rev') });
+            return send(res, 200, { ok: true });
+        }
+    }
+
+    if (id && action === 'duplicate' && method === 'POST') {
+        const body = await readJson(req);
+        const record = store.require(collection, id);
+        if (record.error) {
+            throw new AppError(`"${id}" cannot be read, so it cannot be duplicated: ${record.error}`);
+        }
+        const copy = await duplicateRecord(store, record, { title: body.title });
+        return send(res, 201, publicRecord(copy));
+    }
+
+    // Pages: rebuild `references` in place, or save a standalone copy as a new page.
+    if (collection === PAGES && id && action === 'port' && method === 'POST') {
+        const body = await readJson(req);
+        const record = store.require(PAGES, id);
+        if (record.error) {
+            throw new AppError(`page "${id}" cannot be read: ${record.error}`);
+        }
+        if (body.mode === 'refresh') {
+            const { yaml, warnings } = refreshReferencesSource(store, record);
+            const saved = await store.update(PAGES, id, { yaml }, { rev: body.rev });
+            return send(res, 200, { record: publicRecord(saved), warnings });
+        }
+        if (body.mode === 'copy') {
+            const { data, warnings } = withReferences(store, record.data);
+            data.title = `${data.title ?? id} (standalone)`;
+            const saved = await store.create(PAGES, { yaml: dumpYaml(data) }, { idHint: data.title, fallback: typeOfNew(store, PAGES, data) });
+            return send(res, 201, { record: publicRecord(saved), warnings });
+        }
+        throw new AppError('"mode" must be "refresh" or "copy"');
+    }
+
+    throw new NotFoundError('not found');
+}
+
+/** Only requests addressed to this machine by name are served, which blocks DNS-rebinding pages. */
+function hostAllowed(req, port) {
+    const host = (req.headers.host ?? '').toLowerCase();
+    return [`127.0.0.1:${port}`, `localhost:${port}`, `[::1]:${port}`].includes(host);
+}
+
+export async function startServer(config) {
+    const app = await createApp(config);
+    app.store.watch();
+    let port = config.port;
+    const server = http.createServer((req, res) => {
+        if (!hostAllowed(req, port)) {
+            return send(res, 403, { error: 'forbidden host' });
+        }
+        handle(app, req, res).catch(e => {
+            const status = e.status ?? 500;
+            if (status >= 500) {
+                console.error(e);
+            }
+            if (!res.headersSent) {
+                send(res, status, { error: e.message, details: e.details });
+            } else {
+                res.end();
+            }
+        });
+    });
+    await new Promise((resolve, reject) => {
+        server.once('error', reject);
+        server.listen(config.port, config.host, resolve);
+    });
+    port = server.address().port;
+    server.on('close', () => app.store.close());
+    return { app, server, port };
+}

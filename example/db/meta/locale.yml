@@ -1,0 +1,10 @@
+# Labels every type template gets as `labels`, per language. A type's own
+# `labels` in its type.yml override these.
+en:
+  dateFormat: "MMM. yyyy"
+  present: Present
+  undated: n.d.
+zh:
+  dateFormat: "yyyy.MM"
+  present: 至今
+  undated: 未注明

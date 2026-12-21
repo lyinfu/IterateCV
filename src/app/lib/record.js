@@ -1,0 +1,68 @@
+// A record is one `<id>.yml.md` file: YAML frontmatter holding the data,
+// followed by a Markdown body that the app keeps but does not interpret.
+import * as yaml from 'js-yaml';
+
+export const EXT = '.yml.md';
+export const DEFAULT_BODY = '%% Managed by IterateCV: edit the properties above. %%\n';
+
+// CORE_SCHEMA keeps dates as strings ("1938-03-01"), so JSON Schema can check
+// them and writing a record back does not turn them into timestamps.
+const YAML_OPTIONS = { schema: yaml.CORE_SCHEMA };
+
+export function isRecordFile(name) {
+    return name.endsWith(EXT) && !name.startsWith('.');
+}
+
+export function idFromFile(name) {
+    return name.slice(0, -EXT.length);
+}
+
+export function fileFromId(id) {
+    return id + EXT;
+}
+
+/** Parses YAML source into a record's data object. Throws on invalid YAML or a non-mapping. */
+export function parseYaml(source) {
+    const data = yaml.load(source, YAML_OPTIONS);
+    if (data === undefined || data === null) {
+        return {};
+    }
+    if (typeof data !== 'object' || Array.isArray(data)) {
+        throw new Error('the frontmatter must be a mapping of keys to values');
+    }
+    return data;
+}
+
+export function dumpYaml(data) {
+    return yaml.dump(data, { ...YAML_OPTIONS, lineWidth: -1, noRefs: true, quotingType: '"' });
+}
+
+/** Splits a file into its frontmatter source and body. A file without frontmatter has empty data. */
+export function splitFrontmatter(text) {
+    if (text.charCodeAt(0) === 0xfeff) {
+        text = text.slice(1);
+    }
+    const lines = text.split(/\r?\n/);
+    if (!/^---[ \t]*$/.test(lines[0] ?? '')) {
+        return { yaml: '', body: text };
+    }
+    const end = lines.findIndex((line, i) => i > 0 && /^---[ \t]*$/.test(line));
+    if (end < 0) {
+        throw new Error('the frontmatter has no closing "---" line');
+    }
+    return {
+        yaml: lines.slice(1, end).join('\n'),
+        body: lines.slice(end + 1).join('\n'),
+    };
+}
+
+export function parseRecordText(text) {
+    const { yaml: source, body } = splitFrontmatter(text);
+    return { yaml: source, body, data: parseYaml(source) };
+}
+
+/** Builds file text from frontmatter source and a body. */
+export function joinRecordText(source, body = DEFAULT_BODY) {
+    const fm = source.replace(/\s+$/, '');
+    return `---\n${fm ? fm + '\n' : ''}---\n${body}`;
+}

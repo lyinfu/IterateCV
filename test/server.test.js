@@ -1,0 +1,116 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import { tempDb } from './helpers.js';
+import { startServer } from '../src/app/lib/server.js';
+
+async function serve(t) {
+    const db = await tempDb();
+    const { server, port } = await startServer({ dataDir: db.dir, host: '127.0.0.1', port: 0, defaultTheme: 'default', defaultLang: 'fr' });
+    t.after(async () => {
+        server.closeAllConnections();
+        await new Promise(r => server.close(r));
+        await db.cleanup();
+    });
+    const base = `http://127.0.0.1:${port}`;
+    const call = async (path, { method = 'GET', body } = {}) => {
+        const res = await fetch(base + path, {
+            method,
+            headers: body ? { 'content-type': 'application/json' } : {},
+            body: body ? JSON.stringify(body) : undefined,
+        });
+        const type = res.headers.get('content-type') ?? '';
+        return { status: res.status, body: type.includes('json') ? await res.json() : await res.text() };
+    };
+    return { db, port, call };
+}
+
+test('API: list, read, preview, create, update with conflicts, port, render', async t => {
+    const { call } = await serve(t);
+
+    assert.match((await call('/')).body, /<title>IterateCV<\/title>/);
+    assert.match((await call('/builder.js')).body, /export function mountBuilder/);
+    assert.match((await call('/vendor/js-yaml.mjs')).body, /export \{|export default/);
+    const meta = (await call('/api/meta')).body;
+    assert.deepEqual(meta.types.map(x => x.id), ['award', 'education', 'employment', 'profile', 'skill', 'statement']);
+    assert.equal(meta.defaultLang, 'fr');
+
+    const blocks = (await call('/api/data/blocks')).body;
+    const variant = blocks.find(b => b.id === 'speedwagon-parody-5mz1rk');
+    assert.equal(variant.type, 'employment', 'variants list the type they inherit');
+
+    const base = (await call('/api/data/blocks/speedwagon-anti-vampire-programme-2hx8c5')).body;
+    assert.deepEqual(base.usedBy.blocks.sort(), ['speedwagon-hamon-focus-7bqd3n', 'speedwagon-parody-5mz1rk']);
+
+    // An unsaved draft of a block changes the page preview.
+    const draft = base.yaml.replace('Mexico', 'Mexico').replace('Speedwagon Anti-Vampire Programme', 'Draft Name');
+    const preview = (await call('/api/preview', {
+        method: 'POST',
+        body: { page: 'default-en-3fr8ws', draft: { collection: 'blocks', id: base.id, yaml: draft } },
+    })).body;
+    assert.match(preview.html, /Draft Name/);
+
+    const created = await call('/api/data/blocks', { method: 'POST', body: { data: { type: 'skill', content: ['a'] }, idHint: 'New Skill' } });
+    assert.equal(created.status, 201);
+    const id = created.body.id;
+    const ok = await call(`/api/data/blocks/${id}`, { method: 'PUT', body: { yaml: 'type: skill\ncontent: [b]', rev: created.body.rev } });
+    assert.equal(ok.status, 200);
+    const stale = await call(`/api/data/blocks/${id}`, { method: 'PUT', body: { yaml: 'type: skill', rev: created.body.rev } });
+    assert.equal(stale.status, 409);
+    assert.equal(stale.body.details.rev, ok.body.rev);
+
+    const copy = await call('/api/data/pages/default-en-3fr8ws/port', { method: 'POST', body: { mode: 'copy' } });
+    assert.equal(copy.status, 201);
+    assert.match(copy.body.record.yaml, /references:/);
+
+    const cv = await call('/api/data/pages', { method: 'POST', body: { data: { type: 'cv', title: 'New CV', sections: [] } } });
+    assert.equal(cv.status, 201);
+
+    // Ids from titles in any script, else from the record's type.
+    const zh = await call('/api/data/pages', { method: 'POST', body: { data: { type: 'cv', title: '约瑟夫·乔斯达 简历', sections: [] } } });
+    assert.match(zh.body.id, /^约瑟夫-乔斯达-简历-[0-9a-z]{6}$/);
+    assert.match((await call(`/api/data/pages/${encodeURIComponent(zh.body.id)}`)).body.data.title, /简历/);
+    assert.match((await call(`/render/${encodeURIComponent(zh.body.id)}`)).body, /<title>约瑟夫·乔斯达 简历<\/title>/);
+    const untitledPage = await call('/api/data/pages', { method: 'POST', body: { data: { type: 'cv', sections: [] } } });
+    assert.match(untitledPage.body.id, /^cv-[0-9a-z]{6}$/);
+    const skill = await call('/api/data/blocks', { method: 'POST', body: { yaml: 'type: skill\ncontent: ["🚀"]' } });
+    assert.match(skill.body.id, /^skill-[0-9a-z]{6}$/);
+    const inherited = await call('/api/data/blocks', { method: 'POST', body: { data: { use: '[[stardust-crusaders-expedition-8wd4ph.yml]]' } } });
+    assert.match(inherited.body.id, /^employment-[0-9a-z]{6}$/, 'a variant is named after the type it inherits');
+    const dupZh = await call(`/api/data/pages/${encodeURIComponent(zh.body.id)}/duplicate`, { method: 'POST', body: { title: '✨' } });
+    assert.match(dupZh.body.id, /^cv-[0-9a-z]{6}$/);
+
+    // Duplicate: same file under a new id, only the title changes.
+    const page = (await call('/api/data/pages/default-en-3fr8ws')).body;
+    const dupPage = await call('/api/data/pages/default-en-3fr8ws/duplicate', { method: 'POST', body: {} });
+    assert.equal(dupPage.status, 201);
+    assert.match(dupPage.body.id, /^joseph-joestar-default-en-copy-[0-9a-z]{6}$/);
+    assert.equal(dupPage.body.data.title, 'Joseph Joestar — Default (EN) (copy)');
+    assert.equal(dupPage.body.yaml, page.yaml.replace('title: Joseph Joestar — Default (EN)', 'title: Joseph Joestar — Default (EN) (copy)'));
+    // A block without a title gets one, at the top; the body is kept.
+    const dupBlock = await call('/api/data/blocks/speedwagon-anti-vampire-programme-2hx8c5/duplicate', { method: 'POST', body: { title: 'Speedwagon, again' } });
+    assert.match(dupBlock.body.yaml, /^title: Speedwagon, again\nremarks: /);
+    assert.equal(dupBlock.body.data.meta.StartDate, '1938-03-01');
+    assert.equal((await call('/api/data/blocks/nothing/duplicate', { method: 'POST', body: {} })).status, 404);
+
+    const html = await call('/render/default-en-3fr8ws');
+    assert.match(html.body, /^<!doctype html>/);
+
+    assert.equal((await call('/api/data/blocks/..%2Fdb')).status, 404);
+    assert.equal((await call('/api/data/..%2F..')).status, 400);
+    assert.deepEqual((await call('/api/doctor')).body.issues, []);
+});
+
+test('API: writes need JSON, and other hosts are refused', async t => {
+    const { call, port } = await serve(t);
+    const res = await fetch(`http://127.0.0.1:${port}/api/data/blocks`, { method: 'POST', body: '{}', headers: { 'content-type': 'text/plain' } });
+    assert.equal(res.status, 415);
+    const status = await new Promise((resolve, reject) => {
+        http.get({ host: '127.0.0.1', port, path: '/api/meta', headers: { host: 'evil.example' } }, r => {
+            r.resume();
+            resolve(r.statusCode);
+        }).on('error', reject);
+    });
+    assert.equal(status, 403);
+    assert.equal((await call('/api/nothing')).status, 404);
+});

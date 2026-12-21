@@ -1,0 +1,6 @@
+name: Statement
+description: A personal statement, written as paragraphs.
+skeleton:
+  meta: {}
+  content:
+    - ""

@@ -1,0 +1,10 @@
+name: Profile
+description: Name and contact details, shown at the top of a CV. In Chinese CVs, Gender, Birth and Avatar are shown too, and Address is not.
+skeleton:
+  meta:
+    FormalName: ""
+    Email: ""
+    Mobile: ""
+    LinkedIn: ""
+    Address: ""
+  content: []

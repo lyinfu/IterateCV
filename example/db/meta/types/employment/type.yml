@@ -1,0 +1,16 @@
+name: Employment
+description: A job or role. Keep one base block per role, and variants that `use` it.
+labels:
+  en:
+    position: Position
+  zh:
+    position: 职位
+skeleton:
+  meta:
+    FormalName: ""
+    Position: ""
+    StartDate: ""
+    EndDate: null
+    Location: ""
+  content:
+    - ""

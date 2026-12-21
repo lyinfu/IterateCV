@@ -1,0 +1,7 @@
+name: Award
+description: An award or achievement, one paragraph each.
+skeleton:
+  meta:
+    EventDate: ""
+  content:
+    - "**Award name**: what it was for"

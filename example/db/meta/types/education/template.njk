@@ -1,0 +1,17 @@
+{% import "macros.njk" as cv %}
+{% set m = block.meta %}
+<header class="cv-entry__header">
+  <h3 class="cv-entry__title">{{ m.FormalName | mdi }}</h3>
+  <span class="cv-entry__dates">{{ cv.dates(m, labels) }}</span>
+</header>
+{% if m.Degree %}<p class="cv-entry__degree">{{ m.Degree | mdi }}</p>{% endif %}
+<ul class="cv-content">
+{% if m.Result %}<li>{% if m.ResultType %}<strong>{{ m.ResultType }}</strong>: {% endif %}{{ m.Result | mdi }}</li>{% endif %}
+{% for g in block.groups %}
+  {% if g.heading == "Core Modules" %}
+  <li><strong>{{ labels.coreModules }}</strong>: {% for item in g.items %}{{ (item | quoteComma if labels.quoteModules else item) | mdi }}{% if not loop.last %}{{ labels.moduleSeparator }}{% endif %}{% endfor %}</li>
+  {% else %}
+  {% for item in g.items %}<li>{% if g.heading %}<strong>{{ g.heading }}</strong>: {% endif %}{{ item | mdi }}</li>{% endfor %}
+  {% endif %}
+{% endfor %}
+</ul>

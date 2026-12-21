@@ -1,0 +1,13 @@
+{% import "macros.njk" as cv %}
+{% set m = block.meta %}
+<header class="cv-entry__header">
+  <div>
+    <h3 class="cv-entry__title">{{ m.FormalName | mdi }}</h3>
+    {% if m.Position %}<p class="cv-entry__subtitle">{{ m.Position | mdi }}</p>{% endif %}
+  </div>
+  <div class="cv-entry__aside">
+    <span class="cv-entry__dates">{{ cv.dates(m, labels) }}</span>
+    {% if m.Location %}<span class="cv-entry__location">{{ m.Location }}</span>{% endif %}
+  </div>
+</header>
+{{ cv.content(block.groups) }}

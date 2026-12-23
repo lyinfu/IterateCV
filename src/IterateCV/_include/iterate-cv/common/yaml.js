@@ -5,38 +5,103 @@ const { DVHelper: dh } = require('./dvAdaptor');
 // bundled, as the `obsidian` module cannot be required from dataview scripts
 const jsyaml = require('../vendor/js-yaml/js-yaml');
 
-const TOP_KEYS = ['sections', 'references', 'settings'];
+const CV_TYPE = 'cv';
 const SETTING_KEYS = ['hiddenMeta', 'hiddenTypes'];
 const BLOCK_KEYS = ['use', 'type', 'meta', 'content', 'raw'];
 const REFERENCE_KEYS = ['type', 'meta', 'content'];
 const DATE_PATTERN = /^\d{4}-\d{2}(-\d{2})?(T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/;
 const WIKILINK_PATTERN = /^!?\[\[[^\]]+\]\]$/;
-
+const FRONTMATTER_PATTERN = /^---\r?\n([\s\S]*?)\r?\n---(\r?\n|$)/;
 function isPlainObject(value) {
     return value !== null && typeof value === 'object' && !Array.isArray(value) && !(value instanceof Date);
 }
 
-function stripFrontmatter(text) {
-    return text.replace(/^---\r?\n[\s\S]*?\r?\n---(\r?\n|$)/, '');
+function isCVTypeLine(line) {
+    // the first non-empty line of a YAML CV body, read as YAML: `type: cv`, `"type": 'cv'`, `type: cv # note`...
+    if (!line || /^\s/.test(line)) {
+        return false;
+    }
+    try {
+        const data = jsyaml.load(line);
+        return isPlainObject(data) && Object.keys(data).length === 1 && data.type === CV_TYPE;
+    } catch (error) {
+        return false;
+    }
+}
+
+function warnUnknownKeys(obj, known, where, warnings) {
+    const unknown = Object.keys(obj).filter(k => !known.includes(k));
+    if (unknown.length > 0) {
+        warnings.push(`${where}: ignoring unknown keys ${unknown.join(', ')}`);
+    }
+}
+
+function splitNote(text) {
+    // the frontmatter's inner text and where it is, and the body after it
+    const m = FRONTMATTER_PATTERN.exec(text);
+    if (!m) {
+        return {frontmatter: null, fmStart: 0, fmEnd: 0, body: text, bodyStart: 0};
+    }
+    const fmStart = m[0].indexOf('\n') + 1;
+    return {
+        frontmatter: m[1],
+        fmStart,
+        fmEnd: fmStart + m[1].length,
+        body: text.slice(m[0].length),
+        bodyStart: m[0].length,
+    };
+}
+
+function frontmatterIsCV(frontmatter) {
+    if (frontmatter == null) {
+        return false;
+    }
+    try {
+        const data = jsyaml.load(frontmatter);
+        return isPlainObject(data) && data.type === CV_TYPE;
+    } catch (error) {
+        return false;
+    }
+}
+
+function locateCV(text) {
+    // the YAML holding the CV: the body when it starts with `type: cv`, otherwise frontmatter with `type: cv`
+    const note = splitNote(text);
+    const firstLine = note.body.split(/\r?\n/).find(l => l.trim() !== '');
+    if (isCVTypeLine(firstLine)) {
+        return {
+            yamlText: note.body,
+            replace: yamlText => text.slice(0, note.bodyStart) + yamlText,
+        };
+    }
+    if (frontmatterIsCV(note.frontmatter)) {
+        return {
+            yamlText: note.frontmatter,
+            replace: yamlText => text.slice(0, note.fmStart) + yamlText.replace(/\r?\n$/, '') + text.slice(note.fmEnd),
+        };
+    }
+    return null;
 }
 
 function isYamlCV(text) {
-    // a YAML CV is a note whose body starts with the `sections` key
-    const firstLine = stripFrontmatter(text).split(/\r?\n/).find(l => l.trim() !== '');
-    return /^sections\s*:/.test(firstLine ?? '');
+    return locateCV(text) !== null;
 }
 
-function parseCV(text) {
-    const data = jsyaml.load(stripFrontmatter(text));
+function parseCV(text, warnings = []) {
+    const cv = locateCV(text);
+    if (!cv) {
+        throw new Error('not a YAML CV (needs `type: cv`)');
+    }
+    const data = jsyaml.load(cv.yamlText);
     if (!isPlainObject(data) || !Array.isArray(data.sections)) {
         throw new Error('A YAML CV needs a top-level `sections` list');
     }
-    const unknown = Object.keys(data).filter(k => !TOP_KEYS.includes(k));
-    if (unknown.length > 0) {
-        const hint = unknown.some(k => SETTING_KEYS.includes(k)) ? ' (move hiddenMeta/hiddenTypes under `settings`)' : '';
-        throw new Error(`unknown top-level keys ${unknown.join(', ')}${hint}`);
+    // other top-level keys are left alone, e.g. tags or aliases in frontmatter
+    const misplaced = Object.keys(data).filter(k => SETTING_KEYS.includes(k));
+    if (misplaced.length > 0) {
+        warnings.push(`ignoring top-level ${misplaced.join(', ')}; move them under \`settings\``);
     }
-    data.settings = parseSettings(data.settings);
+    data.settings = parseSettings(data.settings, warnings);
     if (data.references != null && !isPlainObject(data.references)) {
         throw new Error('`references` must be a mapping of "[[element]]" to its block');
     }
@@ -47,7 +112,7 @@ function isNameList(value) {
     return Array.isArray(value) && value.every(v => typeof v === 'string');
 }
 
-function parseSettings(settings) {
+function parseSettings(settings, warnings = []) {
     // porting settings recorded in the CV, so refreshing references follows them
     if (settings == null) {
         return {hiddenMeta: [], hiddenTypes: []};
@@ -55,10 +120,7 @@ function parseSettings(settings) {
     if (!isPlainObject(settings)) {
         throw new Error('`settings` must be a mapping');
     }
-    const unknown = Object.keys(settings).filter(k => !SETTING_KEYS.includes(k));
-    if (unknown.length > 0) {
-        throw new Error(`settings: unknown keys ${unknown.join(', ')}`);
-    }
+    warnUnknownKeys(settings, SETTING_KEYS, 'settings', warnings);
     const {hiddenMeta = [], hiddenTypes = []} = settings;
     if (hiddenMeta != null && !isNameList(hiddenMeta)) {
         throw new Error('settings.hiddenMeta must be a list of field names, e.g. `Mobile` or `PRFEN.Email`');
@@ -168,16 +230,13 @@ function nameList(value) {
     return (Array.isArray(value) ? value : [value]).map(String);
 }
 
-function referenceBlock(name, spec) {
+function referenceBlock(name, spec, warnings = []) {
     // a copy of an element as it is in its note, without any section overrides
     const where = `references["[[${name}]]"]`;
     if (!isPlainObject(spec) || spec.type == null) {
         throw new Error(`${where}: expected a mapping with \`type\`, \`meta\` and \`content\``);
     }
-    const unknown = Object.keys(spec).filter(k => !REFERENCE_KEYS.includes(k));
-    if (unknown.length > 0) {
-        throw new Error(`${where}: unknown keys ${unknown.join(', ')}`);
-    }
+    warnUnknownKeys(spec, REFERENCE_KEYS, where, warnings);
     return new base.DataBlock({
         id: util.parseBlockId(name),
         type: String(spec.type),
@@ -201,12 +260,12 @@ function sameBlockData(a, b, isHidden) {
 }
 
 class ResolveContext {
-    constructor(blockFactory, originFile, references = {}, hiddenMeta = []) {
+    constructor(blockFactory, originFile, references = {}, hiddenMeta = [], warnings = []) {
         this.blockFactory = blockFactory;
         this.originFile = originFile;
         // references leave hidden fields out, so they are not compared
         this.isHidden = hiddenMetaFilter(hiddenMeta);
-        this.warnings = [];
+        this.warnings = warnings;
         this.references = new Map(
             Object.entries(references ?? {}).map(([key, spec]) => [util.parseWikiLink(key), spec])
         );
@@ -217,7 +276,7 @@ class ResolveContext {
         // the linked note wins; its reference copy is a fallback and an out-of-date check
         const name = util.parseWikiLink(link);
         const refSpec = this.references.get(name);
-        const reference = refSpec === undefined ? null : referenceBlock(name, refSpec);
+        const reference = refSpec === undefined ? null : referenceBlock(name, refSpec, this.warnings);
         if (reference) {
             this.usedReferences.add(name);
         }
@@ -246,13 +305,10 @@ function resolveBlock(spec, ctx, where) {
     if (!isPlainObject(spec)) {
         throw new Error(`${where}: expected a mapping with \`use\`, \`type\` or \`raw\``);
     }
-    const unknown = Object.keys(spec).filter(k => !BLOCK_KEYS.includes(k));
-    if (unknown.length > 0) {
-        throw new Error(`${where}: unknown keys ${unknown.join(', ')}`);
-    }
+    warnUnknownKeys(spec, BLOCK_KEYS, where, ctx.warnings);
 
     if ('raw' in spec) {
-        if (Object.keys(spec).length > 1) {
+        if (Object.keys(spec).some(k => k !== 'raw' && BLOCK_KEYS.includes(k))) {
             throw new Error(`${where}: \`raw\` cannot be combined with other keys`);
         }
         return new base.DataBlock({
@@ -298,8 +354,8 @@ class YamlPageSpec extends base.PageSpec {
         this.warnings = warnings;
     }
 
-    static fromData(data, blockFactory, originFile = undefined) {
-        const ctx = new ResolveContext(blockFactory, originFile, data.references, data.settings?.hiddenMeta);
+    static fromData(data, blockFactory, originFile = undefined, warnings = []) {
+        const ctx = new ResolveContext(blockFactory, originFile, data.references, data.settings?.hiddenMeta, warnings);
         const sections = data.sections.map(
             (s, i) => resolveSection(s, ctx, `sections[${i}]`)
         );
@@ -313,7 +369,8 @@ class YamlPageSpec extends base.PageSpec {
         const {page, text} = await loadPage(rawLink);
         let spec;
         try {
-            spec = this.fromData(parseCV(text), blockFactory, page.file.path);
+            const warnings = [];
+            spec = this.fromData(parseCV(text, warnings), blockFactory, page.file.path, warnings);
         } catch (error) {
             error.message = `${page.file.path}: ${error.message}`;
             throw error;
@@ -324,6 +381,8 @@ class YamlPageSpec extends base.PageSpec {
 }
 
 function reportWarnings(filePath, warnings) {
+    // a reference used by several blocks would otherwise warn once per use
+    warnings = [...new Set(warnings)];
     if (warnings.length === 0) {
         return;
     }
@@ -417,6 +476,8 @@ function toYamlData(pageSpec, {expand = false, references = false, hiddenMeta = 
     const isHidden = hiddenMetaFilter(hiddenMeta);
     const blocks = pageSpec.data.map(section => section.blocks.map(b => b.toDataBlock()));
     const data = {
+        // marks the note as a YAML CV; must stay the first key
+        type: CV_TYPE,
         sections: pageSpec.data.map((section, i) => {
             const out = {
                 title: section.title ?? null,
@@ -490,11 +551,11 @@ function replaceReferencesText(text, referencesYaml) {
 
 async function refreshReferences(rawLink, {blockFactory = new AnyMdBlockFactory()} = {}) {
     const {page, text} = await loadPage(rawLink);
-    const data = parseCV(text);
+    const warnings = [];
+    const data = parseCV(text, warnings);
     const ctx = new ResolveContext(blockFactory, page.file.path, data.references, data.settings.hiddenMeta);
     const hiddenTypes = data.settings.hiddenTypes;
     const references = {};
-    const warnings = [];
     const hiddenNames = [];
     for (const name of collectUses(data.sections)) {
         let block;
@@ -524,10 +585,12 @@ async function refreshReferences(rawLink, {blockFactory = new AnyMdBlockFactory(
         const reason = hiddenNames.includes(name) ? 'its type is hidden' : 'no section uses it';
         warnings.push(`removed references["[[${name}]]"] as ${reason}`);
     }
+    // only the CV's own YAML is rewritten: the body, or the frontmatter of a frontmatter CV
+    const cv = locateCV(text);
     return {
         file: page.file.path,
-        text: replaceReferencesText(text, dumpYaml({references})),
-        warnings,
+        text: cv.replace(replaceReferencesText(cv.yamlText, dumpYaml({references}))),
+        warnings: [...new Set(warnings)],
     };
 }
 

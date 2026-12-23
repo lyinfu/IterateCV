@@ -7,6 +7,7 @@ See [`YMLEN1.md`](<../src/IterateCV/700 Applications/YMLEN1.md>) for an example.
 ## Structure
 
 ```yaml
+type: cv
 sections:
   - title: "EXPERIENCE"          # optional; empty or missing renders no header
     options:                     # optional; rendering settings, passed to the formatters
@@ -23,7 +24,26 @@ sections:
       - raw: "Some **Markdown**"
 ```
 
-The note may start with a frontmatter block. The body must start with the `sections` key, which is how a YAML CV is told apart from a Markdown one.
+A note is a YAML CV when the first non-empty line of its body is `type: cv`. Any YAML quoting works, e.g. `type: "cv"` or `"type": 'cv'`. The note may start with a frontmatter block before that.
+
+`sections` is required. Other top-level keys are ignored, so the CV can carry your own notes or metadata. Unknown keys inside `settings`, a block or a `references` entry are skipped with a warning, since they are usually typos.
+
+### CV in frontmatter
+
+The CV can live in the frontmatter instead: if the body does not start with `type: cv` but the frontmatter has `type: cv`, the CV (`sections`, `settings`, `references`) is read from the frontmatter. The body is left alone and can hold anything, e.g. a `dataviewjs` block that renders the CV itself.
+
+```yaml
+---
+type: cv
+tags: [cv]            # other properties are ignored
+sections:
+  - title: "EXPERIENCE"
+    blocks:
+      - use: "[[EMPEN1 Speedwagon 1]]"
+---
+```
+
+Obsidian's Properties view does not handle nested values well, and editing them there may rewrite or reformat them. Edit a frontmatter CV in source mode. Refreshing references writes `references` into the frontmatter.
 
 ### Sorting
 
@@ -102,9 +122,10 @@ HiddenTypes:        # block types whose data stays out of the ported file
 
 Blocks are written in the order they are linked, with the section options as they are; sorting is left to the template, as for the original. The ported CV renders the same as the original.
 
-Both lists are recorded under `settings`, so refreshing references follows them. A ported file is laid out as `sections`, then `settings`, then `references` at the end:
+Both lists are recorded under `settings`, so refreshing references follows them. A ported file is laid out as `type: cv`, then `sections`, then `settings`, then `references` at the end:
 
 ```yaml
+type: cv
 sections:
   ...
 settings:
@@ -139,6 +160,7 @@ references:
 A YAML CV may end with `references`: a copy of each element it uses, as the element is in its note, without the section overrides.
 
 ```yaml
+type: cv
 sections:
   - blocks:
       - use: "[[PRFEN1]]"
@@ -162,7 +184,7 @@ This keeps the CV's structure (`use`) while the whole CV's data is tracked in on
 
 ### Refreshing references
 
-`CNVEN2 Refresh References.md` rebuilds `references` from the current notes and saves it with a button. Only the `references` block is rewritten; `sections`, `settings`, comments and frontmatter stay as written. When the file has no `references` yet, they are added at the end.
+`CNVEN2 Refresh References.md` rebuilds `references` from the current notes and saves it with a button. Only the `references` block is rewritten; `sections`, `settings`, comments and frontmatter stay as written. When the file has no `references` yet, they are added at the end. For a frontmatter CV, all of this happens inside the frontmatter and the body is not touched.
 
 ```yaml
 TargetFile: "[[YMLEN2 Ported]]"

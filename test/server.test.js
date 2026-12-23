@@ -1,12 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fsp from 'node:fs/promises';
 import http from 'node:http';
+import path from 'node:path';
 import { tempDb } from './helpers.js';
 import { startServer } from '../src/app/lib/server.js';
 
 async function serve(t) {
     const db = await tempDb();
-    const { server, port } = await startServer({ dataDir: db.dir, host: '127.0.0.1', port: 0, defaultTheme: 'default', defaultLang: 'fr' });
+    const { server, port } = await startServer({ dataDir: db.dir, port: 0, defaultTheme: 'default', defaultLang: 'fr' });
     t.after(async () => {
         server.closeAllConnections();
         await new Promise(r => server.close(r));
@@ -142,4 +144,17 @@ test('the app sandboxes the preview: no scripts, but the page can still reach in
     // Exactly this token: wirePreview needs contentDocument, and adding
     // allow-scripts would let a record's HTML out of the sandbox.
     assert.equal(frames[0][1].match(/sandbox: "([^"]*)"/)?.[1], 'allow-same-origin');
+});
+
+test('blob: SVGs are served with a policy that blocks scripts', async t => {
+    const { db, port } = await serve(t);
+    await fsp.mkdir(path.join(db.dir, 'blob'), { recursive: true });
+    await db.write('blob/x.svg', '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>');
+    await db.write('blob/x.png', 'png');
+    const svg = await fetch(`http://127.0.0.1:${port}/blob/x.svg`);
+    assert.equal(svg.headers.get('content-type'), 'image/svg+xml');
+    assert.match(svg.headers.get('content-security-policy'), /sandbox/);
+    assert.match(svg.headers.get('content-security-policy'), /default-src 'none'/);
+    const png = await fetch(`http://127.0.0.1:${port}/blob/x.png`);
+    assert.equal(png.headers.get('content-security-policy'), null);
 });

@@ -344,3 +344,30 @@ test('--all: an old CV without headings, its links to blocks divided by ---, get
     assert.match(warnings, /not blocks are left out: \[\[Some Note\]\]/);
     assert.match(warnings, /its blocks are in en \(2\), zh \(1\); lang is en, the most used/);
 });
+
+test('attachments: links by path find the right file, and files with the same name get different blob names', async t => {
+    const vault = await tempDir(t, 'iteratecv-vault-');
+    await writeVault(vault, {
+        'files/company/logo.png': 'company',
+        'files/university/logo.png': 'university',
+        '600 Elements/EDUEN1 Uni.md': '# FormalName:: Uni\nLogo:: ![[files/university/logo.png]]\n',
+        '600 Elements/EMPEN1 Co.md': '# FormalName:: Co\nLogo:: ![[files/company/logo.png]]\n',
+        '600 Elements/EMPEN2 Other.md': '# FormalName:: Other\nLogo:: ![[logo.png]]\n',
+        '600 Elements/EMPEN3 Escape.md': '# FormalName:: Escape\nLogo:: ![[../outside/logo.png]]\n',
+        '700 Applications/CV.md': '## Work\n[[EMPEN1 Co]]\n',
+    });
+    const target = await tempDir(t, 'iteratecv-migrated-');
+    const { plan } = await migrate(vault, target);
+    const store = await new Store(target).load();
+    const logo = id => store.get('blocks', id).data.meta.Logo;
+    const blob = url => fs.readFileSync(path.join(target, url), 'utf8');
+    assert.equal(blob(logo('eduen1-uni')), 'university');
+    assert.equal(blob(logo('empen1-co')), 'company');
+    assert.notEqual(logo('eduen1-uni'), logo('empen1-co'));
+    assert.equal(plan.assets.length, 2, 'a file linked twice is copied once');
+    // A bare name is ambiguous: the first match is used, with a warning.
+    assert.equal(blob(logo('empen2-other')), 'company');
+    assert.match(plan.report.warnings.map(w => w.message).join('\n'), /2 files in the vault are named logo\.png/);
+    // A path that leaves the vault falls back to the name, not to a file outside it.
+    assert.equal(blob(logo('empen3-escape')), 'company');
+});

@@ -189,12 +189,29 @@ export async function planMigration(vault, {
     const titleOf = name => (stripCodes ? stripCode(name) : name);
 
     const allFiles = await listNotes(vault);
-    const filesByName = new Map(); // basename (with extension) -> path, for attachments
+    const fileSet = new Set(allFiles);
+    const filesByName = new Map(); // basename (with extension) -> paths, for attachments linked by name only
     for (const f of allFiles) {
-        if (!filesByName.has(path.basename(f))) {
-            filesByName.set(path.basename(f), f);
-        }
+        const name = path.basename(f);
+        filesByName.set(name, [...(filesByName.get(name) ?? []), f]);
     }
+    /** The vault file an attachment link points to: by path (from the vault, then from the note), else by name. */
+    const findAttachment = (link, file) => {
+        if (link.includes('/')) {
+            for (const base of [vault, path.dirname(file)]) {
+                const full = path.resolve(base, link);
+                const r = path.relative(vault, full);
+                if (!r.startsWith('..') && !path.isAbsolute(r) && fileSet.has(full)) {
+                    return full;
+                }
+            }
+        }
+        const found = filesByName.get(path.basename(link)) ?? [];
+        if (found.length > 1) {
+            warn(file, `${found.length} files in the vault are named ${path.basename(link)}; [[${link}]] is taken to be ${rel(found[0])}`);
+        }
+        return found[0];
+    };
 
     const ids = new Set();
     // Kept names are unique per collection, ignoring case, as macOS and Windows file names do.
@@ -283,6 +300,20 @@ export async function planMigration(vault, {
     }
 
     const assets = new Map(); // vault path -> blob name
+    const blobNames = new Set(); // lowercased, as blob/ may be on a case-insensitive file system
+    const blobNameFor = source => {
+        if (!assets.has(source)) {
+            const ext = path.extname(source);
+            const stem = path.basename(source, ext);
+            let name = stem + ext;
+            for (let n = 2; blobNames.has(name.toLowerCase()); n++) {
+                name = `${stem}-${n}${ext}`;
+            }
+            blobNames.add(name.toLowerCase());
+            assets.set(source, name);
+        }
+        return assets.get(source);
+    };
     const migrateValue = (value, file) => {
         if (Array.isArray(value)) {
             return value.map(v => migrateValue(v, file));
@@ -291,15 +322,15 @@ export async function planMigration(vault, {
         if (!m) {
             return value;
         }
-        const target = m[1].split('|')[0].split('#')[0].trim().split('/').pop();
-        if (path.extname(target) && path.extname(target) !== '.md') {
-            const source = filesByName.get(target);
+        const link = m[1].split('|')[0].split('#')[0].trim().replaceAll('\\', '/');
+        const ext = path.extname(link);
+        if (ext && ext !== '.md') {
+            const source = findAttachment(link, file);
             if (!source) {
                 warn(file, `attachment ${value} not found in the vault; kept as written`);
                 return value;
             }
-            assets.set(source, target);
-            return `/blob/${target}`;
+            return `/blob/${blobNameFor(source)}`;
         }
         warn(file, `the field value ${value} links to a note; it is kept as text`);
         return value;

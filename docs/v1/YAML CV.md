@@ -2,7 +2,7 @@
 
 A YAML CV holds the same data as a Markdown backlink CV (e.g. `RSMEN1 Default.md`), but spells out what each block contains. It is still a `.md` note: the YAML is the note body, so Obsidian indexes the `[[...]]` links in it as usual (backlinks, Dataview `file.outlinks`).
 
-See [`YMLEN1.md`](<../src/IterateCV/700 Applications/YMLEN1.md>) for an example.
+See [`YMLEN1.md`](<../../legacy/v1/IterateCV/700 Applications/YMLEN1.md>) for an example.
 
 ## Structure
 

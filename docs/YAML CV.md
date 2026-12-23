@@ -74,6 +74,30 @@ Each block is one of:
 
 Wikilinks must be quoted, since `[` starts a list in YAML.
 
+### Elements that use another element
+
+An element note can itself `use` another element, so variants of an experience don't repeat its fields. Set `use` in the note's frontmatter, e.g. in `EMPEN1 Speedwagon 3.md`:
+
+```md
+---
+use: "[[EMPEN1 Speedwagon]]"
+EndDate:
+---
+
+Position:: Hamon Instructor
+
+- Trained a new generation of Hamon users
+```
+
+- Fields override the base's one by one. A field set to nothing (`EndDate:`) overrides it to empty.
+- List items replace the base's content as a whole. A note without any visible list item keeps the base's content.
+- The types in both file names must match, e.g. `EMPEN`.
+- The base can `use` another element in turn. A circle is an error.
+
+This works for Markdown CVs too. Overrides in a YAML CV's `sections` apply on top of the result. Ported blocks and `references` hold the result, without the element's own `use`; when a base changes, references of the elements built on it are reported as out of date.
+
+The Dataview previews (`preview/`) and `rawStrategy` read each note as written, so they don't show what it takes from its base.
+
 ## Meta
 
 `meta` holds the same fields as an element's frontmatter and inline fields. As with Dataview, values that look like dates (`2026-01-01`, `2026-01`) become dates, and a value that is a single wikilink becomes a link.
@@ -157,7 +181,7 @@ references:
 
 ## References
 
-A YAML CV may end with `references`: a copy of each element it uses, as the element is in its note, without the section overrides.
+A YAML CV may end with `references`: a copy of each element it uses, as the element is in its note (with its own `use` followed), without the section overrides.
 
 ```yaml
 type: cv

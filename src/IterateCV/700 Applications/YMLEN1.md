@@ -1,3 +1,4 @@
+type: cv
 sections:
   - title: ""
     blocks:

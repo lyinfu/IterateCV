@@ -114,3 +114,32 @@ test('API: writes need JSON, and other hosts are refused', async t => {
     assert.equal(status, 403);
     assert.equal((await call('/api/nothing')).status, 404);
 });
+
+test('API: a broken file is returned with its text and error', async t => {
+    const { call, db } = await serve(t);
+    const text = '---\ntype: skill\ncontent: [a\n---\nMy notes\n';
+    await db.write('data/blocks/bad.yml.md', text);
+    // The server picks the file up through its watcher.
+    let res;
+    for (let i = 0; i < 50; i++) {
+        res = await call('/api/data/blocks/bad');
+        if (res.status === 200) {
+            break;
+        }
+        await new Promise(r => setTimeout(r, 50));
+    }
+    assert.equal(res.status, 200);
+    assert.ok(res.body.error);
+    assert.equal(res.body.yaml, text);
+    assert.deepEqual(res.body.data, {});
+});
+
+test('the app sandboxes the preview: no scripts, but the page can still reach into it', async t => {
+    const { call } = await serve(t);
+    const { body } = await call('/');
+    const frames = [...body.matchAll(/el\("iframe", \{([^}]*)\}/g)];
+    assert.equal(frames.length, 1);
+    // Exactly this token: wirePreview needs contentDocument, and adding
+    // allow-scripts would let a record's HTML out of the sandbox.
+    assert.equal(frames[0][1].match(/sandbox: "([^"]*)"/)?.[1], 'allow-same-origin');
+});

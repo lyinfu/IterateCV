@@ -1,5 +1,5 @@
 # IterateCV v2 settings. `dataDir` is relative to this file.
 dataDir: ./example/db
-port: 4317
+port: 4828
 defaultTheme: default   # for pages without options.theme
 defaultLang: en         # for pages and new records without lang; also the fallback for missing labels

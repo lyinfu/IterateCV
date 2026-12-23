@@ -12,7 +12,7 @@ Requires Node 20.11 or later (tested on 22).
 
 ```sh
 npm install
-npm start                        # http://localhost:4317/
+npm start                        # http://localhost:4828/
 npm test
 npm run doctor                   # check the whole database
 node src/app/cli.js render default-en-3fr8ws -o cv.html

@@ -24,11 +24,15 @@ const APP_FILES = {
     '/vendor/js-yaml.mjs': fileURLToPath(import.meta.resolve('js-yaml')), // its ESM build,
 };
 const MAX_BODY = 2 * 1024 * 1024;
+// The server is for this machine only: there is no setting to listen elsewhere.
+const LISTEN_HOST = '127.0.0.1';
 const MIME = {
     '.css': 'text/css', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png',
     '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.svg': 'image/svg+xml', '.woff2': 'font/woff2',
     '.woff': 'font/woff', '.ttf': 'font/ttf', '.otf': 'font/otf', '.pdf': 'application/pdf',
 };
+// An SVG opened as a page could run scripts in the app's origin; this policy blocks them.
+const SVG_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox";
 
 export async function createApp(config) {
     const store = await new Store(config.dataDir).load();
@@ -53,9 +57,9 @@ export async function createApp(config) {
     return app;
 }
 
-function send(res, status, body, type = 'application/json; charset=utf-8') {
+function send(res, status, body, type = 'application/json; charset=utf-8', headers = {}) {
     const payload = type.startsWith('application/json') ? JSON.stringify(body) : body;
-    res.writeHead(status, { 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
+    res.writeHead(status, { 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...headers });
     res.end(payload);
 }
 
@@ -153,7 +157,9 @@ export async function handle(app, req, res) {
         if (!data) {
             throw new NotFoundError('not found');
         }
-        return send(res, 200, data, MIME[path.extname(file).toLowerCase()] ?? 'application/octet-stream');
+        const ext = path.extname(file).toLowerCase();
+        const headers = ext === '.svg' ? { 'content-security-policy': SVG_CSP } : {};
+        return send(res, 200, data, MIME[ext] ?? 'application/octet-stream', headers);
     }
 
     // A page as a standalone HTML document, for printing to PDF.
@@ -327,7 +333,7 @@ export async function startServer(config) {
     });
     await new Promise((resolve, reject) => {
         server.once('error', reject);
-        server.listen(config.port, config.host, resolve);
+        server.listen(config.port, LISTEN_HOST, resolve);
     });
     port = server.address().port;
     server.on('close', () => app.store.close());

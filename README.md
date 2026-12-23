@@ -25,7 +25,7 @@ To export a PDF, open a page with **Open / print** and print it from the browser
 
 ```text
 .
-├── config.yaml           dataDir, host, port, defaultTheme, defaultLang
+├── config.yaml           dataDir, port, defaultTheme, defaultLang
 ├── src/app/
 │   ├── app.html          the management UI
 │   ├── builder.js        the page builder, loaded by app.html

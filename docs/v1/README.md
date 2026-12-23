@@ -1,4 +1,8 @@
-# IterateCV
+# IterateCV v1
+
+> [!IMPORTANT]
+>
+> This documents v1, the Obsidian vault in [`legacy/v1/IterateCV`](<../../legacy/v1/IterateCV>). For the current version, and for migrating a v1 vault to it, see the [main README](<../../README.md>).
 
 An Obsidian-based project that uses bi-directional links to help you manage your Markdown CV/Resume content in a modular way with version control. Connect, update, export and iterate.
 
@@ -20,16 +24,16 @@ Basically, everything is Markdown or inside a Markdown container:
 
 ## At a Glance
 ### Screenshots
-![A glance of main components](<assets/Overview EN.jpg>)
+![A glance of main components](<../../assets/Overview EN.jpg>)
 
 ### Example of Exported PDFs
-[PDF Example #1](<assets/Export Example - Default EN.pdf>)
+[PDF Example #1](<../../assets/Export Example - Default EN.pdf>)
 
 ## Looking into the Formats
 
 ### An Experience
 
-An experience looks like [this](<src/IterateCV/600 Elements/EMPEN2 Stardust 1.md>)
+An experience looks like [this](<../../legacy/v1/IterateCV/600 Elements/EMPEN2 Stardust 1.md>)
 
 ```md
 ---
@@ -52,7 +56,7 @@ Other basic elements, such as skill elements, are similar in format and can be d
 
 ### A CV/Resume
 
-A cv looks like [this](<src/IterateCV/700 Applications/RSMEN1 Default.md>)
+A cv looks like [this](<../../legacy/v1/IterateCV/700 Applications/RSMEN1 Default.md>)
 
 ```md
 ...
@@ -68,7 +72,7 @@ A cv looks like [this](<src/IterateCV/700 Applications/RSMEN1 Default.md>)
 That's about it. It's more for storing file associations, which means it should usually just contain links to other renderable components. If you want to preview your components, you may add a dataview query to the file, which won't take up too much space if you use a standard template.
 
 #### A CV in YAML Format
-A CV can also be written in YAML, like [this](<src/IterateCV/700 Applications/YMLEN1.md>). It holds the same data, but spells out what each block contains, which suits machines better:
+A CV can also be written in YAML, like [this](<../../legacy/v1/IterateCV/700 Applications/YMLEN1.md>). It holds the same data, but spells out what each block contains, which suits machines better:
 
 ```yaml
 sections:
@@ -88,11 +92,11 @@ sections:
       - raw: "This is **me**"            # raw Markdown
 ```
 
-It is still a `.md` note, so the `[[...]]` links work as backlinks. A Markdown CV can be ported to YAML, keeping the links or expanding everything into YAML blocks, and both formats render with the same layout files. Refer to [the doc](<docs/YAML CV.md>) for more information.
+It is still a `.md` note, so the `[[...]]` links work as backlinks. A Markdown CV can be ported to YAML, keeping the links or expanding everything into YAML blocks, and both formats render with the same layout files. Refer to [the doc](<YAML CV.md>) for more information.
 
 ### Layouts(Rendering/Composing/Exporting)
 
-When you want to export your CV to other people, you use a layout describing file, like [this one](<src/IterateCV/700 Applications/XPTEN1 Default Layout.md>)
+When you want to export your CV to other people, you use a layout describing file, like [this one](<../../legacy/v1/IterateCV/700 Applications/XPTEN1 Default Layout.md>)
 
 ````md
 ---
@@ -190,7 +194,7 @@ For example, `EMPEN1 Speedwagon 1.md`
 - Re-export happens more often
 
 ## Installation
-1. Download the archive from the release page (alternatively, download [the project source subdirectory](<src/IterateCV>) directly)
+1. Download the archive from the release page (alternatively, download [the project source subdirectory](<../../legacy/v1/IterateCV>) directly)
 2. Open the folder in Obsidian
 3. Install the plugins: Dataview and Templater
 4. Enable JavaScript queries (DataviewJS) in the Dataview settings

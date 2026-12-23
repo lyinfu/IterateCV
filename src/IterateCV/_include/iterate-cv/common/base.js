@@ -4,6 +4,9 @@ const util = require('../common/util');
 // block type of `raw` blocks, whose content is rendered as Markdown as is
 const RAW_TYPE = '@raw';
 
+// `use` of an element is written wrongly, as opposed to pointing to a missing note
+class UseError extends Error {}
+
 class Block {
     constructor(data) {
         this.data = data;
@@ -85,6 +88,45 @@ class MdBlock extends Block {
     }
 
     toDataBlock() {
+        return this.resolveUse([]);
+    }
+
+    resolveUse(seen) {
+        // an element can `use` another one: its own fields override the base's one by one,
+        // and its own content, if any, replaces the base's as a whole
+        const {path, name} = this.data.file;
+        if (seen.includes(path)) {
+            throw new UseError(`\`use\` goes in a circle: ${[...seen, path].join(' -> ')}`);
+        }
+        const own = this.toOwnDataBlock();
+        const {use, ...meta} = own.meta;
+        if (use == null) {
+            return new DataBlock({...own.data, meta});
+        }
+        const dv = dh.dv;
+        const link = typeof use === 'string' ? dv.parse(use) : use;
+        if (!dv.value.isLink(link)) {
+            throw new UseError(`${name}: \`use\` must be a quoted wikilink, e.g. "[[EMPEN1 Speedwagon]]"`);
+        }
+        const page = dv.page(link.path);
+        if (!page) {
+            throw new Error(`${name} uses ${link.path}, which cannot be found`);
+        }
+        const baseType = util.parseBlockType(util.parseBlockId(page.file.name));
+        if (baseType && own.type && baseType !== own.type) {
+            throw new UseError(`${name}: type ${own.type} does not match ${baseType} of ${page.file.name} it uses`);
+        }
+        const base = this.constructor.fromPage(page).resolveUse([...seen, path]);
+        return new DataBlock({
+            ...own.data,
+            type: own.type ?? base.type,
+            meta: {...base.meta, ...meta},
+            content: own.content.length > 0 ? own.content : base.content,
+        });
+    }
+
+    toOwnDataBlock() {
+        // the element as written in its note, before following `use`
         const meta = util.pageFields(this.data);
         // only inline fields can be written as headings
         const frontmatterKeys = Object.keys(this.data.file.frontmatter ?? {});
@@ -343,6 +385,7 @@ class Template {
 
 module.exports = {
     RAW_TYPE,
+    UseError,
     Template,
     PageSpec,
     MdPageSpec,

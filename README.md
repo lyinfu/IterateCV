@@ -48,6 +48,8 @@ Position:: Paranormal Investigator
 
 ```
 
+To make a variant without repeating every field, let it build on another element with `use: "[[EMPEN2 Stardust]]"` in its front matter. Fields it sets override the other element's, and its list items, if any, replace the other's. See [the doc](<docs/YAML CV.md#elements-that-use-another-element>).
+
 Other basic elements, such as skill elements, are similar in format and can be defined by you.
 
 ### A CV/Resume

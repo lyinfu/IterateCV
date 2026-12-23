@@ -284,7 +284,8 @@ class ResolveContext {
         try {
             block = this.blockFactory.fromLink(name).toDataBlock();
         } catch (error) {
-            if (!reference) {
+            // a copy stands in for a missing note, not for a note whose own `use` is wrong
+            if (!reference || error instanceof base.UseError) {
                 throw new Error(`${where}.use: ${error.message}`);
             }
             this.warnings.push(`${where}.use: ${error.message}; using its copy in references`);
@@ -562,7 +563,7 @@ async function refreshReferences(rawLink, {blockFactory = new AnyMdBlockFactory(
         try {
             block = blockFactory.fromLink(name, page.file.path).toDataBlock();
         } catch (error) {
-            if (!ctx.references.has(name)) {
+            if (!ctx.references.has(name) || error instanceof base.UseError) {
                 throw error;
             }
             const copy = ctx.references.get(name);

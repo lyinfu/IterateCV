@@ -1,7 +1,6 @@
 const base = require('../common/base');
 const util = require('../common/util');
 const nr = require('../render/native');
-const { DVHelper: dh } = require('../common/dvAdaptor');
 
 console.warn('IterateCV: Module legacy.render is for backwards compatibility only. Please migrate to the new template format.');
 
@@ -28,16 +27,17 @@ class LegacyRenderer {
             filterByPrefix= true
         } = args;
 
-        if (sort) {
-            links = links.sort((a, b) => util.sortBlockDate(dh.dv.page(a), dh.dv.page(b)));
-        }
         if (prefix != null) {
             if (filterByPrefix) {
                 links = links.filter(l => matchLinkNamePrefix(l, prefix));
             }
         }
-        const blocks = links.map(l => this.template.blockFactory.fromLink(l));
-        // links are already sorted above when asked to
+        // sorted as data blocks, so dates inherited through `use` count
+        let blocks = links.map(l => this.template.blockFactory.fromLink(l).toDataBlock());
+        if (sort) {
+            blocks = blocks.sort((a, b) => util.sortBlockDate(a.meta, b.meta));
+        }
+        // blocks are already sorted above when asked to
         const section = new base.Section(sectionName, blocks, {...options, sort: false});
         const pageSpec = new base.PageSpec([section]);
         this.template.process(pageSpec, options);

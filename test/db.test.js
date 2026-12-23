@@ -153,6 +153,74 @@ test('a broken file loads with an error instead of stopping the database', async
     assert.equal(store.list('blocks').length, db.store.list('blocks').length + 1);
 });
 
+test('a broken file keeps its whole text as the source, so it can be seen and repaired', async t => {
+    const db = await tempDb();
+    t.after(db.cleanup);
+    const broken = {
+        'bad-yaml': '---\nmeta: [unclosed\n---\nMy notes\n',
+        'no-closing-line': '---\ntype: skill\ncontent: [a]\n',
+        'not-a-mapping': '---\n- a\n- b\n---\n',
+    };
+    for (const [id, text] of Object.entries(broken)) {
+        await db.write(`data/blocks/${id}.yml.md`, text);
+    }
+    const store = await new Store(db.dir).load();
+    for (const [id, text] of Object.entries(broken)) {
+        const record = store.get('blocks', id);
+        assert.ok(record.error, id);
+        assert.equal(record.yaml, text, id);
+        assert.deepEqual(record.data, {}, id);
+    }
+
+    // Once the file is fixed on disk, the source is the frontmatter alone again.
+    await db.write('data/blocks/bad-yaml.yml.md', '---\nmeta: [closed]\n---\nMy notes\n');
+    await store.load();
+    const fixed = store.get('blocks', 'bad-yaml');
+    assert.equal(fixed.error, null);
+    assert.equal(fixed.yaml, 'meta: [closed]');
+    assert.equal(fixed.body, 'My notes\n');
+});
+
+// The source of a broken file includes the "---" lines and the body.
+test('a broken file can be repaired by saving its corrected source', async t => {
+    const db = await tempDb();
+    t.after(db.cleanup);
+    await db.write('data/blocks/bad-yaml.yml.md', '---\ntype: skill\ncontent: [a\n---\nMy notes\n');
+    await db.write('data/blocks/no-closing-line.yml.md', '---\ntype: skill\ncontent: [a]\n');
+    const store = await new Store(db.dir).load();
+    const repair = async (id, fix) => {
+        const { yaml, rev } = store.get('blocks', id);
+        return store.update('blocks', id, { yaml: fix(yaml) }, { rev });
+    };
+    await t.test('correcting the YAML keeps the data and the body', async () => {
+        const saved = await repair('bad-yaml', yaml => yaml.replace('[a', '[a]'));
+        assert.deepEqual(saved.data, { type: 'skill', content: ['a'] });
+        assert.equal(saved.body, 'My notes\n');
+    });
+    await t.test('saving without a closing line does not lose the data', async () => {
+        const saved = await repair('no-closing-line', yaml => yaml);
+        assert.deepEqual(saved.data, { type: 'skill', content: ['a'] });
+    });
+    await t.test('bare frontmatter keeps the body of the broken file', async () => {
+        await db.write('data/blocks/bare.yml.md', '---\ntype: [\n---\nMy notes\n');
+        await store.load();
+        const saved = await repair('bare', () => 'type: skill');
+        assert.equal(saved.text, '---\ntype: skill\n---\nMy notes\n');
+    });
+    await t.test('text that is still broken is refused and the file is left alone', async () => {
+        await db.write('data/blocks/still-bad.yml.md', '---\ntype: [\n---\nMy notes\n');
+        await store.load();
+        await assert.rejects(repair('still-bad', yaml => yaml), /invalid YAML/);
+        assert.equal(await fsp.readFile(store.filePath('blocks', 'still-bad'), 'utf8'), '---\ntype: [\n---\nMy notes\n');
+    });
+    await t.test('an opening line typed into a healthy record does not lose its body', async () => {
+        await db.write('data/blocks/healthy.yml.md', '---\ntype: skill\n---\nMy notes\n');
+        await store.load();
+        const saved = await repair('healthy', yaml => `---\n${yaml}`);
+        assert.equal(saved.text, '---\ntype: skill\n---\nMy notes\n');
+    });
+});
+
 test('db.yaml format is checked', async t => {
     const db = await tempDb();
     t.after(db.cleanup);

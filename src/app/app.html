@@ -303,7 +303,7 @@ function renderWork() {
       textarea.dispatchEvent(new Event("input"));
     }
   });
-  const iframe = el("iframe", { title: "Preview" });
+  const iframe = el("iframe", { title: "Preview", sandbox: "allow-same-origin" });
   iframe.addEventListener("load", () => wirePreview(iframe));
   const textView = el("div", { className: "view", id: "text-view" }, textarea);
   const builderView = el("div", { className: "view builder", id: "builder-view", hidden: true });

@@ -8,6 +8,7 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import {
     DEFAULT_BODY, dumpYaml, fileFromId, idFromFile, isRecordFile, joinRecordText, parseRecordText, parseYaml,
+    splitFrontmatter,
 } from './record.js';
 import { generateId, isSafeName, randomSuffix } from './ids.js';
 import { AppError, ConflictError, NotFoundError } from './errors.js';
@@ -17,6 +18,33 @@ export const DEFAULT_COLLECTIONS = ['blocks', 'pages'];
 
 function revOf(text) {
     return crypto.createHash('sha1').update(text).digest('hex').slice(0, 16);
+}
+
+/** The body of a file, also when its YAML is broken; empty when the frontmatter never closes. */
+function bodyOf(text) {
+    try {
+        return splitFrontmatter(text).body;
+    } catch {
+        return '';
+    }
+}
+
+/**
+ * A broken file is shown whole, so its repaired source comes back with the
+ * "---" lines and the body. Splits such text into `{yaml, body}`; bare
+ * frontmatter, which never starts with "---", is returned as it is.
+ */
+function unwrapInput(input) {
+    const opening = typeof input.yaml === 'string' && input.yaml.match(/^\uFEFF?---[ \t]*(\r?\n|$)/);
+    if (!opening) {
+        return input;
+    }
+    try {
+        return { ...splitFrontmatter(input.yaml), ...(input.body === undefined ? {} : { body: input.body }) };
+    } catch {
+        // No closing line: everything after the opening one is frontmatter.
+        return { ...input, yaml: input.yaml.slice(opening[0].length) };
+    }
 }
 
 export class Store extends EventEmitter {
@@ -104,7 +132,7 @@ export class Store extends EventEmitter {
         try {
             Object.assign(record, parseRecordText(text), { error: null });
         } catch (e) {
-            Object.assign(record, { yaml: '', body: '', data: {}, error: e.message });
+            Object.assign(record, { yaml: text, body: '', data: {}, error: e.message });
         }
         return record;
     }
@@ -232,6 +260,7 @@ export class Store extends EventEmitter {
     /**
      * Replaces a record's frontmatter, keeping its body. `rev` must match the
      * file as it is on disk now, so an edit made elsewhere is never overwritten.
+     * `yaml` may also be the text of a whole file, which replaces the body too.
      */
     async update(collection, id, input, { rev } = {}) {
         this.require(collection, id);
@@ -245,7 +274,8 @@ export class Store extends EventEmitter {
                 await this.#refresh(collection, id);
                 throw new ConflictError(`"${id}" changed since it was read`, publicRecord(current));
             }
-            const text = joinRecordText(Store.#toSource(input), input.body ?? current.body);
+            const source = unwrapInput(input);
+            const text = joinRecordText(Store.#toSource(source), source.body ?? bodyOf(current.text));
             const file = this.filePath(collection, id);
             const tmp = await this.#writeTemp(path.dirname(file), fileFromId(id), text);
             try {

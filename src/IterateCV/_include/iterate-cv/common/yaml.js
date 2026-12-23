@@ -1,6 +1,7 @@
 const pathlib = require('path');
 const base = require('./base');
 const util = require('./util');
+const { isPlainObject, normalizeMeta, normalizeContent, toText } = require('./normalize');
 const { DVHelper: dh } = require('./dvAdaptor');
 // bundled, as the `obsidian` module cannot be required from dataview scripts
 const jsyaml = require('../vendor/js-yaml/js-yaml');
@@ -9,12 +10,7 @@ const CV_TYPE = 'cv';
 const SETTING_KEYS = ['hiddenMeta', 'hiddenTypes'];
 const BLOCK_KEYS = ['use', 'type', 'meta', 'content', 'raw'];
 const REFERENCE_KEYS = ['type', 'meta', 'content'];
-const DATE_PATTERN = /^\d{4}-\d{2}(-\d{2})?(T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/;
-const WIKILINK_PATTERN = /^!?\[\[[^\]]+\]\]$/;
 const FRONTMATTER_PATTERN = /^---\r?\n([\s\S]*?)\r?\n---(\r?\n|$)/;
-function isPlainObject(value) {
-    return value !== null && typeof value === 'object' && !Array.isArray(value) && !(value instanceof Date);
-}
 
 function isCVTypeLine(line) {
     // the first non-empty line of a YAML CV body, read as YAML: `type: cv`, `"type": 'cv'`, `type: cv # note`...
@@ -142,80 +138,6 @@ async function loadPage(rawLink) {
 
 // YAML -> data blocks
 
-function normalizeMetaValue(value) {
-    const dv = dh.dv;
-    if (value instanceof Date) {
-        // YAML parsers read unquoted dates as UTC midnight; keep the calendar date like dataview does
-        return dv.luxon.DateTime.fromObject({
-            year: value.getUTCFullYear(), month: value.getUTCMonth() + 1, day: value.getUTCDate()
-        });
-    }
-    if (typeof value === 'string') {
-        if (DATE_PATTERN.test(value)) {
-            return dv.luxon.DateTime.fromISO(value);
-        }
-        if (WIKILINK_PATTERN.test(value)) {
-            return dv.parse(value);
-        }
-        return value;
-    }
-    if (Array.isArray(value)) {
-        return value.map(normalizeMetaValue);
-    }
-    if (isPlainObject(value)) {
-        return normalizeMeta(value);
-    }
-    return value;
-}
-
-function normalizeMeta(meta, where = 'meta') {
-    if (meta == null) {
-        return {};
-    }
-    if (!isPlainObject(meta)) {
-        throw new Error(`${where}: expected a mapping of fields`);
-    }
-    return Object.fromEntries(Object.entries(meta).map(([k, v]) => [k, normalizeMetaValue(v)]));
-}
-
-function toText(value, where) {
-    if (value instanceof Date) {
-        return value.toISOString().slice(0, 10);
-    }
-    if (value === null || typeof value === 'object') {
-        throw new Error(`${where}: expected text, got ${JSON.stringify(value)}`);
-    }
-    return String(value);
-}
-
-function normalizeContent(content, where = 'content') {
-    // items are either text, or a single-key mapping of a heading to its list of texts
-    if (content == null) {
-        return [];
-    }
-    if (!Array.isArray(content)) {
-        content = [content];
-    }
-    const items = [];
-    content.forEach((entry, i) => {
-        const at = `${where}[${i}]`;
-        if (isPlainObject(entry)) {
-            const keys = Object.keys(entry);
-            if (keys.length !== 1 || !Array.isArray(entry[keys[0]])) {
-                throw new Error(
-                    `${at}: expected text, or one heading with a list of items. ` +
-                    `If this item contains ": ", wrap it in quotes.`
-                );
-            }
-            const heading = keys[0];
-            entry[heading].forEach((text, j) => items.push({heading, text: toText(text, `${at}.${heading}[${j}]`)}));
-        } else {
-            items.push({heading: null, text: toText(entry, at)});
-        }
-    });
-    return items.filter(i => !util.isHidden(i.heading));
-}
-
 function hiddenMetaFilter(hiddenMeta = []) {
     // entries are a field name for every type (`Mobile`) or one type's field (`PRFEN.Mobile`)
     const hidden = new Set(hiddenMeta);
@@ -284,8 +206,8 @@ class ResolveContext {
         try {
             block = this.blockFactory.fromLink(name).toDataBlock();
         } catch (error) {
-            // a copy stands in for a missing note, not for a note whose own `use` is wrong
-            if (!reference || error instanceof base.UseError) {
+            // a copy stands in for a missing note, not for a note that is written wrongly
+            if (!reference || error instanceof base.ElementError) {
                 throw new Error(`${where}.use: ${error.message}`);
             }
             this.warnings.push(`${where}.use: ${error.message}; using its copy in references`);
@@ -563,7 +485,7 @@ async function refreshReferences(rawLink, {blockFactory = new AnyMdBlockFactory(
         try {
             block = blockFactory.fromLink(name, page.file.path).toDataBlock();
         } catch (error) {
-            if (!ctx.references.has(name) || error instanceof base.UseError) {
+            if (!ctx.references.has(name) || error instanceof base.ElementError) {
                 throw error;
             }
             const copy = ctx.references.get(name);

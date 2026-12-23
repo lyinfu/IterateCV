@@ -1,11 +1,60 @@
 const { DVHelper: dh } = require('../common/dvAdaptor');
 const util = require('../common/util');
+const { isPlainObject, normalizeMeta, normalizeContent } = require('./normalize');
 
 // block type of `raw` blocks, whose content is rendered as Markdown as is
 const RAW_TYPE = '@raw';
 
-// `use` of an element is written wrongly, as opposed to pointing to a missing note
-class UseError extends Error {}
+// an element note is written wrongly, as opposed to missing
+class ElementError extends Error {}
+
+function isV2Note(page) {
+    // v2 keeps a block in frontmatter as `type`, `use`, `meta` and `content`, in notes named `<id>.yml.md`;
+    // in v1 notes every frontmatter key is a field
+    const fm = page.file.frontmatter ?? {};
+    return page.file.name.endsWith('.yml') || isPlainObject(fm.meta) || Array.isArray(fm.content);
+}
+
+function usedPage(page) {
+    // the page an element's own `use` points to, or null when it has none
+    const use = isV2Note(page) ? page.file.frontmatter?.use : util.pageFields(page).use;
+    if (use == null) {
+        return null;
+    }
+    const dv = dh.dv;
+    const link = typeof use === 'string' ? dv.parse(use) : use;
+    if (!dv.value.isLink(link)) {
+        throw new ElementError(`${page.file.name}: \`use\` must be a quoted wikilink, e.g. "[[EMPEN1 Speedwagon]]"`);
+    }
+    const target = dv.page(link.path);
+    if (!target) {
+        throw new Error(`${page.file.name} uses ${link.path}, which cannot be found`);
+    }
+    return target;
+}
+
+function checkCircle(page, seen) {
+    if (seen.includes(page.file.path)) {
+        throw new ElementError(`\`use\` goes in a circle: ${[...seen, page.file.path].join(' -> ')}`);
+    }
+}
+
+function pageType(page, seen = []) {
+    // v2 notes write their type or inherit it; otherwise it comes from the file name
+    if (isV2Note(page)) {
+        const type = page.file.frontmatter?.type;
+        if (type != null) {
+            return String(type);
+        }
+        if (page.file.name.endsWith('.yml')) {
+            // a v2 id says nothing about the type
+            checkCircle(page, seen);
+            const target = usedPage(page);
+            return target ? pageType(target, [...seen, page.file.path]) : null;
+        }
+    }
+    return util.parseBlockType(util.parseBlockId(page.file.name));
+}
 
 class Block {
     constructor(data) {
@@ -75,7 +124,7 @@ class MdBlock extends Block {
     }
 
     get type() {
-        return this.constructor.type ?? util.parseBlockType(this.id);
+        return this.constructor.type ?? pageType(this.data);
     }
 
     get meta() {
@@ -94,52 +143,48 @@ class MdBlock extends Block {
     resolveUse(seen) {
         // an element can `use` another one: its own fields override the base's one by one,
         // and its own content, if any, replaces the base's as a whole
-        const {path, name} = this.data.file;
-        if (seen.includes(path)) {
-            throw new UseError(`\`use\` goes in a circle: ${[...seen, path].join(' -> ')}`);
-        }
-        const own = this.toOwnDataBlock();
-        const {use, ...meta} = own.meta;
-        if (use == null) {
-            return new DataBlock({...own.data, meta});
-        }
-        const dv = dh.dv;
-        const link = typeof use === 'string' ? dv.parse(use) : use;
-        if (!dv.value.isLink(link)) {
-            throw new UseError(`${name}: \`use\` must be a quoted wikilink, e.g. "[[EMPEN1 Speedwagon]]"`);
-        }
-        const page = dv.page(link.path);
+        const {path, name, link} = this.data.file;
+        checkCircle(this.data, seen);
+        const {meta, content} = isV2Note(this.data) ? this.readV2() : this.readV1();
+        const own = {id: this.id, type: this.type, meta, content: content ?? [], source: link};
+        const page = usedPage(this.data);
         if (!page) {
-            throw new Error(`${name} uses ${link.path}, which cannot be found`);
+            return new DataBlock(own);
         }
-        const baseType = util.parseBlockType(util.parseBlockId(page.file.name));
+        const baseType = pageType(page);
         if (baseType && own.type && baseType !== own.type) {
-            throw new UseError(`${name}: type ${own.type} does not match ${baseType} of ${page.file.name} it uses`);
+            throw new ElementError(`${name}: type ${own.type} does not match ${baseType} of ${page.file.name} it uses`);
         }
         const base = this.constructor.fromPage(page).resolveUse([...seen, path]);
         return new DataBlock({
-            ...own.data,
+            ...own,
             type: own.type ?? base.type,
             meta: {...base.meta, ...meta},
-            content: own.content.length > 0 ? own.content : base.content,
+            content: content ?? base.content,
         });
     }
 
-    toOwnDataBlock() {
-        // the element as written in its note, before following `use`
-        const meta = util.pageFields(this.data);
+    // the note's own data, before following `use`; content is null when it has none
+
+    readV1() {
+        const {use, ...meta} = util.pageFields(this.data);
         // only inline fields can be written as headings
         const frontmatterKeys = Object.keys(this.data.file.frontmatter ?? {});
         const isFieldHeading = util.fieldHeadingFilter(
             Object.keys(meta).filter(k => !frontmatterKeys.includes(k))
         );
-        return new DataBlock({
-            id: this.id,
-            type: this.type,
-            meta,
-            content: Array.from(this.content, l => ({heading: util.listHeading(l, isFieldHeading), text: l.text})),
-            source: this.data.file.link,
-        });
+        const content = Array.from(this.content, l => ({heading: util.listHeading(l, isFieldHeading), text: l.text}));
+        return {meta, content: content.length > 0 ? content : null};
+    }
+
+    readV2() {
+        // read from the raw frontmatter, as dataview would turn text that looks like a date into one
+        const {meta, content} = this.data.file.frontmatter ?? {};
+        try {
+            return {meta: normalizeMeta(meta), content: content == null ? null : normalizeContent(content)};
+        } catch (error) {
+            throw new ElementError(`${this.data.file.name}: ${error.message}`);
+        }
     }
 
     static fromPage(page) {
@@ -165,8 +210,7 @@ class BlockClassRegistry {
     }
 
     resolveByPage(page, fallback = undefined) {
-        const id = util.parseBlockId(page.file.name);
-        const type = util.parseBlockType(id);
+        const type = pageType(page);
         let blockClass = this.registry.get(type);
         if (!blockClass) {
             if (fallback) {
@@ -385,7 +429,7 @@ class Template {
 
 module.exports = {
     RAW_TYPE,
-    UseError,
+    ElementError,
     Template,
     PageSpec,
     MdPageSpec,

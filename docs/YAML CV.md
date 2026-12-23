@@ -94,6 +94,24 @@ Position:: Hamon Instructor
 - The types in both file names must match, e.g. `EMPEN`.
 - The base can `use` another element in turn. A circle is an error.
 
+An element note can also be written in the v2 block format, with everything in frontmatter:
+
+```md
+---
+type: EMPEN
+use: "[[EMPEN1 Speedwagon]]"
+meta:
+  Position: Hamon Instructor
+content:
+  - "Trained a new generation of Hamon users"
+---
+```
+
+- A note is read this way when its frontmatter has a `meta` mapping or a `content` list, or when it is named `<id>.yml.md`. The note body and other keys (`title`, `lang`, `remarks`) are then ignored.
+- `type` is optional when the file name gives it (`EMPEN5 ...`) or, for `<id>.yml.md` notes, when the base has one. It must be a type the template knows: v2 types such as `employment` are not translated to `EMPEN`.
+- `content: []` overrides the base's content to empty.
+- Both formats can `use` each other.
+
 This works for Markdown CVs too. Overrides in a YAML CV's `sections` apply on top of the result. Ported blocks and `references` hold the result, without the element's own `use`; when a base changes, references of the elements built on it are reported as out of date.
 
 The Dataview previews (`preview/`) and `rawStrategy` read each note as written, so they don't show what it takes from its base.

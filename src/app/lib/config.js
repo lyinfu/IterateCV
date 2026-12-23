@@ -2,7 +2,7 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { parseYaml } from './record.js';
 
-export const DEFAULTS = { dataDir: './db', port: 4317, defaultTheme: 'default', defaultLang: 'en' };
+export const DEFAULTS = { dataDir: './db', port: 4828, defaultTheme: 'default', defaultLang: 'en' };
 
 /** Reads config.yaml. `dataDir` is relative to the config file. */
 export async function loadConfig(file) {

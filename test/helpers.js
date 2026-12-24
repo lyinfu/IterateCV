@@ -1,11 +1,32 @@
 import fsp from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Store } from '../src/app/lib/store.js';
 import { loadRegistry } from '../src/app/lib/registry.js';
 
 export const EXAMPLE_DB = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'example', 'db');
+const APP_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'app');
+
+/**
+ * The app's browser modules, which import each other and their dependencies by
+ * the URLs the server gives them: loads copies whose imports point at files.
+ */
+export async function loadAppModules() {
+    const dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'iteratecv-app-'));
+    const urls = {
+        '/vendor/js-yaml.mjs': import.meta.resolve('js-yaml'),
+        '/top-level-key.js': pathToFileURL(path.join(APP_DIR, 'lib', 'top-level-key.js')).href,
+        '/builder.js': pathToFileURL(path.join(dir, 'builder.mjs')).href,
+        '/writer.js': pathToFileURL(path.join(dir, 'writer.mjs')).href,
+    };
+    for (const name of ['builder', 'writer']) {
+        const source = await fsp.readFile(path.join(APP_DIR, `${name}.js`), 'utf8');
+        const linked = source.replace(/from '(\/[^']+)'/g, (match, url) => `from ${JSON.stringify(urls[url] ?? url)}`);
+        await fsp.writeFile(path.join(dir, `${name}.mjs`), linked);
+    }
+    return { builder: await import(urls['/builder.js']), writer: await import(urls['/writer.js']) };
+}
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 

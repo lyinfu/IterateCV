@@ -213,6 +213,23 @@ Unknown types, broken links, cycles, schema violations and template errors becom
   - remove a block from the page (the block itself is kept) or a whole section, and **Undo**.
 
   Other fields, overrides and remarks are edited as text: each section and block has a **Text** button that switches to the text view at its line. Builder changes rewrite the page's YAML in the server's format and are unsaved until you **Save**, like typing; just switching views changes nothing. If the YAML cannot be read, the builder says so and points to the text view. A block dropped on the text view inserts its link.
+- **Blocks open in a Write view or a Text view**, with the same kind of switch; the choice is remembered, and Write is the default. The Write view shows `content` as a Markdown list in a prose font, with spellcheck:
+
+  ```markdown
+  - An item, in **Markdown**
+  - Core Modules
+    - Breathing Fundamentals
+  - -Notes
+    - Old wording, hidden
+  ```
+
+  - A bullet with indented bullets under it is a heading, so the list maps to `content` both ways, order included. Deeper bullets join the heading above them; an empty bullet under a heading keeps a heading with no items yet. Lines that are not bullets continue the bullet above them, and blank lines and empty bullets are dropped. `*` and `+` bullets are read too, for pasting.
+  - Enter starts a bullet at the same level, and on an empty bullet moves it out a level or ends the list; Shift-Enter continues a bullet on a new line; Tab and Shift-Tab nest and un-nest the selected lines. Edits go through the browser's own undo.
+  - Typing rewrites only the `content` key of the YAML, in the server's format, leaving the other keys as written, and only when the content changed: a blank line or a re-typed bullet changes nothing. Numbers in `content` are written back as text, and an entry with several headings is split into one per heading, which renders the same.
+  - A status line counts the bullets the CV shows and the characters of the bullet at the caret, or the items of a heading.
+  - A variant with no `content` of its own shows the bullets it inherits, read-only, from its base's saved file: **Override** copies them into the variant to change them. A variant with its own bullets has **Use inherited**, which removes them.
+  - Content the view cannot show without changing it (items nested deeper, values other than text, a multi-line item that looks like a list) is left to the text view, and the Write view says so.
+  - Saving, here or in the text view, keeps the caret where it was.
 - The editor previews unsaved changes live: editing a block updates the preview of that block, and editing a page updates the whole CV.
 - Double-click a block in the preview to open it.
 - **All variants:** for a block, a toggle button above the preview shows it alone (off), or its whole family (on): the base at the top of its `use` chain and every variant below it, one section each, the open block marked and the others dimmed (not in print) to `preview.otherVariantsOpacity` in `config.yaml`, 0.65 by default. The family is built as a page in memory, never saved, so it follows unsaved edits, including a changed `use`. The notes list each member and the pages that use it. The choice is remembered. If the open block's file was deleted elsewhere, it belongs to no family, so it is shown alone with a warning; **Duplicate** then saves the editor's text under a new id.
@@ -238,7 +255,7 @@ Unknown types, broken links, cycles, schema violations and template errors becom
 | `GET /api/doctor` | all issues |
 | `GET /api/events` | server-sent events when records or meta change |
 | `GET /render/:page` | the page as an HTML document; `?pages` lays it out with Paged.js, and `&print` then opens the print dialog |
-| `GET /builder.js`, `GET /paged-preview.js`, `GET /vendor/js-yaml.mjs`, `GET /vendor/paged.polyfill.js` | scripts the app loads |
+| `GET /builder.js`, `GET /writer.js`, `GET /top-level-key.js`, `GET /paged-preview.js`, `GET /vendor/js-yaml.mjs`, `GET /vendor/paged.polyfill.js` | scripts the app loads |
 
 ## Not done yet
 

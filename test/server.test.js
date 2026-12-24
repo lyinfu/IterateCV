@@ -32,6 +32,8 @@ test('API: list, read, preview, create, update with conflicts, port, render', as
 
     assert.match((await call('/')).body, /<title>IterateCV<\/title>/);
     assert.match((await call('/builder.js')).body, /export function mountBuilder/);
+    assert.match((await call('/writer.js')).body, /export function mountWriter/);
+    assert.match((await call('/top-level-key.js')).body, /export function spliceTopLevelKey/);
     assert.match((await call('/vendor/js-yaml.mjs')).body, /export \{|export default/);
     const paged = await call('/vendor/paged.polyfill.js');
     assert.equal(paged.status, 200);

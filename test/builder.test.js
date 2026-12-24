@@ -1,26 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fsp from 'node:fs/promises';
-import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dumpYaml, parseRecordText, parseYaml } from '../src/app/lib/record.js';
 import { parseLink as serverParseLink } from '../src/app/lib/links.js';
-import { EXAMPLE_DB } from './helpers.js';
+import { EXAMPLE_DB, loadAppModules } from './helpers.js';
 
-const HERE = path.dirname(fileURLToPath(import.meta.url));
-
-/** builder.js imports js-yaml by its browser URL; load a copy that imports the local package. */
-async function loadBuilder() {
-    const source = await fsp.readFile(path.join(HERE, '..', 'src', 'app', 'builder.js'), 'utf8');
-    const jsYaml = import.meta.resolve('js-yaml');
-    const dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'iteratecv-builder-'));
-    const file = path.join(dir, 'builder.mjs');
-    await fsp.writeFile(file, source.replace("'/vendor/js-yaml.mjs'", JSON.stringify(jsYaml)));
-    return import(pathToFileURL(file).href);
-}
-
-const builder = await loadBuilder();
+const { builder } = await loadAppModules();
 const pageText = parseRecordText(await fsp.readFile(path.join(EXAMPLE_DB, 'data/pages/default-en-3fr8ws.yml.md'), 'utf8')).yaml;
 
 test('builder: writes YAML exactly as the server does', () => {

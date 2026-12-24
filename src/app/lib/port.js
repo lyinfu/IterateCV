@@ -5,29 +5,14 @@
 import { Resolver, findReference, isHiddenType, snapshot } from './resolve.js';
 import { toLink } from './links.js';
 import { dumpYaml } from './record.js';
+import { spliceTopLevelKey } from './top-level-key.js';
 
 /**
  * Replaces one top-level key in YAML source, leaving everything else (comments
  * included) as written. The key is appended when it is not there.
  */
 export function replaceTopLevelKey(source, key, value) {
-    const lines = source.replace(/\s+$/, '').split('\n');
-    const isTopKey = line => /^[^\s#-][^:]*:/.test(line);
-    const keyLine = new RegExp(`^(["']?)${key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\1\\s*:`);
-    const start = lines.findIndex(line => keyLine.test(line));
-    const replacement = dumpYaml({ [key]: value }).replace(/\s+$/, '').split('\n');
-    if (start < 0) {
-        return [...lines.filter((l, i) => l || i < lines.length - 1), ...replacement].join('\n') + '\n';
-    }
-    let end = start + 1;
-    while (end < lines.length && !isTopKey(lines[end])) {
-        end++;
-    }
-    // Comments right before the next key belong to it.
-    while (end - 1 > start && /^\s*(#.*)?$/.test(lines[end - 1]) && end < lines.length) {
-        end--;
-    }
-    return [...lines.slice(0, start), ...replacement, ...lines.slice(end)].join('\n') + '\n';
+    return spliceTopLevelKey(source, key, dumpYaml({ [key]: value }).replace(/\s+$/, '').split('\n'));
 }
 
 /**

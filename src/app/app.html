@@ -105,7 +105,15 @@
   .notes li.error { color: var(--err); }
   .notes a { color: var(--accent); cursor: pointer; }
   .preview { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-  .preview iframe { flex: 1; width: 100%; border: 0; background: #e9e9e6; }
+  .preview .viewbar { align-items: center; }
+  .preview .viewbar > div { display: flex; gap: 2px; }
+  .preview .push { margin-left: auto; }
+  .preview .gap { margin-left: 8px; }
+  #zoom-level { min-width: 58px; padding: 2px 6px; font-variant-numeric: tabular-nums; }
+  /* Zoom scales the whole frame, so it works without reaching into the preview's document. */
+  .preview-frame { flex: 1; position: relative; overflow: hidden; background: #e9e9e6; --zoom: 1; }
+  .preview-frame iframe { position: absolute; top: 0; left: 0; border: 0; transform-origin: 0 0; transform: scale(var(--zoom));
+                          width: calc(100% / var(--zoom)); height: calc(100% / var(--zoom)); }
   .empty { display: grid; place-items: center; color: var(--muted); grid-column: 1 / -1; }
   #doctor { padding: 16px 22px; overflow: auto; grid-column: 1 / -1; }
   #doctor table { border-collapse: collapse; width: 100%; }
@@ -153,6 +161,9 @@ const state = {
   previewTimer: null, previewSeq: 0, lastPreviewHtml: "",
   // The preview shows one long sheet or printed pages; the choice is remembered.
   previewMode: localStorage.getItem("iteratecv.previewMode") === "pages" ? "pages" : "sheet",
+  // Kept until the app is reloaded: one zoom level, and a scroll position per record and mode.
+  previewZoom: 1,
+  previewScroll: new Map(),
   // Pages can be edited as text or in the builder; the choice is remembered.
   pageView: localStorage.getItem("iteratecv.pageView") === "builder" ? "builder" : "text",
   builder: null,
@@ -282,7 +293,6 @@ function renderToolbar() {
     bar.append(btn("New variant", newVariant, { title: "A new block that uses this one" }));
     bar.append(btn("Copy link", () => navigator.clipboard.writeText(link(o.id)).then(() => banner(`Copied ${link(o.id)}`))));
   } else if (o.collection === "pages") {
-    bar.append(btn("Open / print", () => window.open(`/render/${encodeURIComponent(o.id)}`, "_blank")));
     bar.append(btn("Refresh references", () => port("refresh"), { title: "Rewrite this page's references with current copies of its blocks" }));
     bar.append(btn("Standalone copy", () => port("copy"), { title: "Save a new page that carries every block it uses" }));
   }
@@ -308,13 +318,7 @@ function renderWork() {
   });
   const iframe = el("iframe", { title: "Preview", sandbox: PREVIEW_SANDBOX[state.previewMode] });
   iframe.addEventListener("load", () => wirePreview(iframe));
-  const previewbar = el("div", { className: "viewbar", id: "previewbar", role: "group", ariaLabel: "Preview mode" });
-  for (const [mode, label, title] of [["sheet", "Sheet", "One long sheet"], ["pages", "Pages", "Split into pages as printed"]]) {
-    const b = el("button", { textContent: label, title, onclick: () => setPreviewMode(mode) });
-    b.dataset.mode = mode;
-    b.setAttribute("aria-pressed", String(mode === state.previewMode));
-    previewbar.append(b);
-  }
+  const previewFrame = el("div", { className: "preview-frame", id: "preview-frame" }, iframe);
   const textView = el("div", { className: "view", id: "text-view" }, textarea);
   const builderView = el("div", { className: "view builder", id: "builder-view", hidden: true });
   const viewbar = el("div", { className: "viewbar", id: "viewbar", role: "group", ariaLabel: "Editor view" });
@@ -329,8 +333,9 @@ function renderWork() {
   state.lastPreviewHtml = "";
   work.replaceChildren(
     el("div", { className: "editor" }, viewbar, textView, builderView, el("div", { className: "notes", id: "notes" })),
-    el("div", { className: "preview" }, previewbar, iframe),
+    el("div", { className: "preview" }, renderPreviewbar(), previewFrame),
   );
+  applyZoom();
   showView(o.collection === "pages" ? state.pageView : "text");
 }
 
@@ -392,10 +397,70 @@ function showInText(line) {
   textarea.scrollTop = Math.max(0, line * lineHeight - textarea.clientHeight / 3);
 }
 
-/** Double-clicking a block in the preview opens it. */
+function renderPreviewbar() {
+  const o = state.open;
+  const bar = el("div", { className: "viewbar", id: "previewbar" });
+  const modes = el("div", { role: "group", ariaLabel: "Preview mode" });
+  for (const [mode, label, title] of [["sheet", "Sheet", "One long sheet"], ["pages", "Pages", "Split into pages as printed"]]) {
+    const b = el("button", { textContent: label, title, onclick: () => setPreviewMode(mode) });
+    b.dataset.mode = mode;
+    b.setAttribute("aria-pressed", String(mode === state.previewMode));
+    modes.append(b);
+  }
+  const zoom = el("div", { className: "push", role: "group", ariaLabel: "Zoom" },
+    el("button", { textContent: "−", title: "Zoom out", onclick: () => stepZoom(-1) }),
+    el("button", { id: "zoom-level", title: "Reset to 100%", onclick: () => setZoom(1) }),
+    el("button", { textContent: "+", title: "Zoom in", onclick: () => stepZoom(1) }),
+  );
+  bar.append(modes, zoom);
+  if (o.collection === "pages") {
+    bar.append(el("button", {
+      className: "gap", textContent: "Open / print", title: "Open the saved page on its own, to print or save as PDF",
+      onclick: () => window.open(`/render/${encodeURIComponent(o.id)}`, "_blank"),
+    }));
+  }
+  return bar;
+}
+
+const ZOOM_LEVELS = [0.5, 0.67, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
+
+function stepZoom(direction) {
+  const index = ZOOM_LEVELS.findIndex(level => level >= state.previewZoom);
+  const next = ZOOM_LEVELS[(index < 0 ? ZOOM_LEVELS.length - 1 : index) + direction];
+  if (next) setZoom(next);
+}
+
+function setZoom(level) {
+  state.previewZoom = level;
+  applyZoom();
+}
+
+function applyZoom() {
+  $("#preview-frame")?.style.setProperty("--zoom", state.previewZoom);
+  const label = $("#zoom-level");
+  if (label) label.textContent = `${Math.round(state.previewZoom * 100)}%`;
+}
+
+function previewScrollKey() {
+  return `${state.previewMode}:${state.open.collection}/${state.open.id}`;
+}
+
+function rememberScroll(position, key = state.open && previewScrollKey()) {
+  if (key) state.previewScroll.set(key, position);
+}
+
+function rememberedScroll() {
+  return state.previewScroll.get(previewScrollKey()) ?? { x: 0, y: 0 };
+}
+
+/** In Sheet mode: restores the scroll position and keeps track of it; double-clicking a block opens it. */
 function wirePreview(iframe) {
   const doc = iframe.contentDocument;
   if (!doc) return;
+  const win = iframe.contentWindow;
+  const { x, y } = rememberedScroll();
+  win.scrollTo(x, y);
+  win.addEventListener("scroll", () => rememberScroll({ x: win.scrollX, y: win.scrollY }), { passive: true });
   doc.head.append(Object.assign(doc.createElement("style"), {
     textContent: "[data-id]{cursor:pointer}[data-id]:hover{outline:1px dashed #2f5d8a80;outline-offset:2px}",
   }));
@@ -427,7 +492,7 @@ async function preview() {
 function setPreviewMode(mode) {
   state.previewMode = mode;
   localStorage.setItem("iteratecv.previewMode", mode);
-  for (const b of document.querySelectorAll("#previewbar button")) {
+  for (const b of document.querySelectorAll("#previewbar [data-mode]")) {
     b.setAttribute("aria-pressed", String(b.dataset.mode === mode));
   }
   if (state.lastPreviewHtml) showPreview(state.lastPreviewHtml);
@@ -442,7 +507,8 @@ const PAGED_HEAD = `
 <style data-pagedjs-ignore>
   @media screen {
     html, body { background: #e9e9e6; margin: 0; }
-    .pagedjs_pages { display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 24px 0; }
+    /* Centred by margins, so a page wider than the frame can still be scrolled to its left edge. */
+    .pagedjs_pages { display: flex; flex-direction: column; gap: 16px; width: max-content; margin: 0 auto; padding: 24px; }
     .pagedjs_page { background: #fff; box-shadow: 0 1px 6px rgba(0, 0, 0, .12); }
   }
   [data-id] { cursor: pointer; }
@@ -451,6 +517,12 @@ const PAGED_HEAD = `
 <script src="/paged-preview.js"><\/script>
 <script src="/vendor/paged.polyfill.js"><\/script>
 `;
+
+function pagedHead() {
+  // The frame sends its position back with this key, so a late message can't land on another record or mode.
+  const { x, y } = rememberedScroll();
+  return `<script>window.previewScroll = ${JSON.stringify({ x, y, key: previewScrollKey() }).replace(/</g, "\\u003c")};<\/script>${PAGED_HEAD}`;
+}
 
 function showPreview(html) {
   const iframe = $("#work iframe");
@@ -461,14 +533,19 @@ function showPreview(html) {
 }
 
 function withPagedHead(html) {
+  const head = pagedHead();
   const at = html.search(/<\/head>/i);
-  return at < 0 ? PAGED_HEAD + html : html.slice(0, at) + PAGED_HEAD + html.slice(at);
+  return at < 0 ? head + html : html.slice(0, at) + head + html.slice(at);
 }
 
 window.addEventListener("message", e => {
   const iframe = $("#work iframe");
   if (!iframe || e.source !== iframe.contentWindow) return;
   if (typeof e.data?.openBlock === "string") openRecord("blocks", e.data.openBlock);
+  const position = e.data?.previewScroll;
+  if (Number.isFinite(position?.x) && Number.isFinite(position?.y) && typeof position.key === "string") {
+    rememberScroll({ x: position.x, y: position.y }, position.key);
+  }
 });
 
 function renderNotes(errors, warnings) {

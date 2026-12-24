@@ -79,7 +79,7 @@ node src/app/cli.js port <page-id> -o standalone.yml.md
 
 Each command reads `config.yaml`. Add `-c config.example.yaml` to run it against the example database instead, e.g. `node src/app/cli.js render default-en-3fr8ws -c config.example.yaml -o cv.html`.
 
-To see where the pages break before printing, switch the preview from **Sheet** to **Pages**. To export a PDF, open a page using **Open / print** and print it from the browser. The theme's stylesheet sets the paper size and margins using `@page`.
+To see where the pages break before printing, switch the preview from **Sheet** to **Pages**; you can zoom it from the same bar. To export a PDF, open a page using **Open / print** and print it from the browser. The theme's stylesheet sets the paper size and margins using `@page`.
 
 ## Technical Design
 

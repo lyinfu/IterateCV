@@ -115,6 +115,17 @@
   aside li button[draggable="true"] { cursor: grab; }
   textarea { display: block; width: 100%; height: 100%; resize: none; border: 0; outline: none; padding: 12px 14px; tab-size: 2;
              font: 12.5px/1.5 var(--mono); background: var(--panel); color: var(--ink); }
+  /* Write view */
+  .view.write:not([hidden]) { display: flex; flex-direction: column; overflow: hidden; }
+  .w-bar { display: flex; gap: 8px; align-items: center; min-height: 32px; padding: 4px 14px; border-bottom: 1px solid var(--line); }
+  .w-status { flex: 1; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .w-actions { display: flex; gap: 4px; }
+  .w-notice { padding: 8px 14px; color: var(--muted); border-bottom: 1px solid var(--line); background: var(--bg); }
+  .w-notice[hidden] { display: none; }
+  textarea.w-text { flex: 1; height: auto; min-height: 0; padding: 14px 18px; font: 15px/1.65 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  textarea.w-text[readonly] { color: var(--muted); }
+  textarea.w-text[hidden] { display: none; }
+  .w-help { padding: 5px 14px; border-top: 1px solid var(--line); color: var(--muted); font-size: 11px; }
   .notes { flex: none; height: var(--notes-height, auto); max-height: var(--notes-height, 38vh); overflow: auto; border-top: 1px solid var(--line); padding: 6px 14px 10px; }
   .notes:empty { display: none; }
   .notes h4 { margin: 8px 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
@@ -187,9 +198,10 @@ const state = {
   // Kept until the app is reloaded: one zoom level, and a scroll position per record and mode.
   previewZoom: 1,
   previewScroll: new Map(),
-  // Pages can be edited as text or in the builder; the choice is remembered.
-  pageView: localStorage.getItem("iteratecv.pageView") === "builder" ? "builder" : "text",
-  builder: null,
+  // Each collection's editor view (see EDITOR_VIEWS); the choice is remembered.
+  editorView: {},
+  // The open record's builder or Write view, once mounted.
+  structuredView: null,
 };
 
 async function api(path, { method = "GET", body } = {}) {
@@ -377,6 +389,54 @@ window.addEventListener("resize", describeDividers);
 
 // ---------- opening and editing
 
+// Pages can be edited in the builder, blocks in the Write view, and both as text.
+const EDITOR_VIEWS = {
+  pages: { storageKey: "iteratecv.pageView", fallback: "text", views: [["builder", "Builder"], ["text", "Text"]] },
+  blocks: { storageKey: "iteratecv.blockView", fallback: "write", views: [["write", "Write"], ["text", "Text"]] },
+};
+for (const [collection, { storageKey, fallback, views }] of Object.entries(EDITOR_VIEWS)) {
+  const saved = localStorage.getItem(storageKey);
+  state.editorView[collection] = views.some(([view]) => view === saved) ? saved : fallback;
+}
+
+// Views other than text: a module mounted on the editor's text, which it edits through `ctx`.
+const STRUCTURED_VIEWS = {
+  builder: {
+    module: "/builder.js",
+    mount: (mod, container) => mod.mountBuilder(container, {
+      getText: editorText,
+      setText: setEditorText,
+      blockInfo: id => state.blocks.find(b => b.id === id) || null,
+      typeName: id => state.meta.types.find(t => t.id === id)?.name || id,
+      openBlock: id => openRecord("blocks", id),
+      showInText,
+    }),
+  },
+  write: {
+    module: "/writer.js",
+    mount: (mod, container) => mod.mountWriter(container, {
+      getText: editorText,
+      setText: setEditorText,
+      loadBlock,
+      showInText,
+    }),
+  },
+};
+
+function recordTitle(data, id) {
+  return data?.title || data?.meta?.FormalName || id;
+}
+
+/** A stored block's title and resolved content, or null when it is missing or cannot be resolved. */
+async function loadBlock(id) {
+  try {
+    const record = await api(`/api/data/blocks/${encodeURIComponent(id)}`);
+    return record.resolved ? { title: recordTitle(record.data, id), content: record.resolved.content } : null;
+  } catch {
+    return null;
+  }
+}
+
 function confirmDiscard() {
   return !state.dirty || confirm("Discard unsaved changes?");
 }
@@ -390,20 +450,37 @@ async function openRecord(collection, id, { force = false } = {}) {
     banner(e.message, { error: true });
     return;
   }
+  const caret = state.open?.collection === collection && state.open.id === id ? editorCaret() : null;
   state.open = { collection, id, rev: record.rev, yaml: record.yaml, record };
   state.dirty = false;
   banner(record.error ? `This file cannot be read: ${record.error}` : "", { error: !!record.error });
   renderToolbar();
-  renderWork();
+  const viewShown = renderWork();
   renderLists();
   preview();
+  if (caret) viewShown.then(() => restoreCaret(caret));
+}
+
+/** The caret in the open record's editor, so reopening the record (after a save, say) keeps your place. */
+function editorCaret() {
+  const area = document.activeElement;
+  if (area?.tagName !== "TEXTAREA" || !$("#work").contains(area)) return null;
+  return { inText: !!area.closest("#text-view"), start: area.selectionStart, end: area.selectionEnd, scrollTop: area.scrollTop };
+}
+
+function restoreCaret({ inText, start, end, scrollTop }) {
+  const area = $(inText ? "#text-view textarea" : "#structured-view textarea");
+  if (!area || area.hidden || area.readOnly) return;
+  area.focus();
+  area.setSelectionRange(start, end);
+  area.scrollTop = scrollTop;
 }
 
 function renderToolbar() {
   const o = state.open;
   const bar = $("#toolbar");
   bar.replaceChildren();
-  const title = o.record.data?.title || o.record.data?.meta?.FormalName || o.id;
+  const title = recordTitle(o.record.data, o.id);
   const file = `${o.collection}/${o.id}.yml.md`;
   bar.append(el("div", { className: "title" }, title, el("small", { textContent: file })));
   const btn = (label, fn, extra = {}) => el("button", { textContent: label, onclick: fn, ...extra });
@@ -441,26 +518,25 @@ function renderWork() {
   iframe.addEventListener("load", () => wirePreview(iframe));
   const previewFrame = el("div", { className: "preview-frame", id: "preview-frame" }, iframe);
   const textView = el("div", { className: "view", id: "text-view" }, textarea);
-  const builderView = el("div", { className: "view builder", id: "builder-view", hidden: true });
+  const structuredView = el("div", { className: "view", id: "structured-view", hidden: true });
   const viewbar = el("div", { className: "viewbar", id: "viewbar", role: "group", ariaLabel: "Editor view" });
-  if (o.collection === "pages") {
-    for (const [view, label] of [["builder", "Builder"], ["text", "Text"]]) {
-      const b = el("button", { textContent: label, onclick: () => showView(view) });
-      b.dataset.view = view;
-      viewbar.append(b);
-    }
+  for (const [view, label] of EDITOR_VIEWS[o.collection].views) {
+    const b = el("button", { textContent: label, onclick: () => showView(view) });
+    b.dataset.view = view;
+    viewbar.append(b);
   }
-  state.builder = null;
+  state.structuredView = null;
   state.lastPreviewHtml = "";
   work.replaceChildren(
-    el("div", { className: "editor" }, viewbar, textView, builderView,
+    el("div", { className: "editor" }, viewbar, textView, structuredView,
       divider("notes", "Resize the warnings and notes"), el("div", { className: "notes", id: "notes" })),
     divider("editor", "Resize the editor and the preview"),
     el("div", { className: "preview" }, renderPreviewbar(), previewFrame),
   );
   applyZoom();
-  showView(o.collection === "pages" ? state.pageView : "text");
+  const viewShown = showView(state.editorView[o.collection]);
   describeDividers();
+  return viewShown;
 }
 
 function editorText() {
@@ -475,37 +551,35 @@ function setEditorText(text) {
 }
 
 async function showView(view) {
-  if (state.open?.collection === "pages") {
-    state.pageView = view;
-    localStorage.setItem("iteratecv.pageView", view);
-  }
+  const { collection } = state.open;
+  state.editorView[collection] = view;
+  localStorage.setItem(EDITOR_VIEWS[collection].storageKey, view);
   for (const b of document.querySelectorAll("#viewbar button")) {
     b.setAttribute("aria-pressed", String(b.dataset.view === view));
   }
+  const container = $("#structured-view");
   $("#text-view").hidden = view !== "text";
-  $("#builder-view").hidden = view !== "builder";
-  if (view !== "builder") return;
-  const container = $("#builder-view");
-  if (!state.builder) {
-    let mod;
-    try {
-      mod = await import("/builder.js");
-    } catch (e) {
-      container.textContent = `The builder could not load: ${e.message}`;
-      return;
-    }
-    if (container !== $("#builder-view")) return; // another record was opened meanwhile
-    state.builder = mod.mountBuilder(container, {
-      getText: editorText,
-      setText: setEditorText,
-      blockInfo: id => state.blocks.find(b => b.id === id) || null,
-      typeName: id => state.meta.types.find(t => t.id === id)?.name || id,
-      openBlock: id => openRecord("blocks", id),
-      showInText,
-    });
-  } else {
-    state.builder.render(); // the text may have changed in the text view
+  container.hidden = view === "text";
+  container.className = `view ${view}`;
+  if (view === "text") return;
+  if (state.structuredView) {
+    state.structuredView.render(); // the text may have changed in the text view
+    return;
   }
+  const { module, mount } = STRUCTURED_VIEWS[view];
+  let mod;
+  try {
+    mod = await import(module);
+  } catch (e) {
+    container.textContent = `This view could not load: ${e.message}`;
+    return;
+  }
+  if (container !== $("#structured-view")) return; // another record was opened meanwhile
+  state.structuredView = mount(mod, container);
+}
+
+function isStructuredViewShown() {
+  return state.open && state.editorView[state.open.collection] !== "text" && !$("#structured-view")?.hidden;
 }
 
 /** Switches to the text view with `line` (0-based) selected; -1 just switches. */
@@ -882,7 +956,7 @@ async function saveEditorTextAsNew(o) {
 async function newVariant() {
   const o = state.open;
   if (!confirmDiscard()) return;
-  const base = o.record.data?.title || o.record.data?.meta?.FormalName || o.id;
+  const base = recordTitle(o.record.data, o.id);
   createAndOpen("blocks", { title: `${base} (variant)`, use: link(o.id) }, `${base} variant`);
 }
 
@@ -917,7 +991,7 @@ events.onmessage = async msg => {
   const event = JSON.parse(msg.data);
   clearTimeout(listTimer);
   listTimer = setTimeout(() => loadLists().then(() => {
-    if (state.pageView === "builder" && !$("#builder-view")?.hidden) state.builder?.render();
+    if (isStructuredViewShown()) state.structuredView?.render();
   }).catch(() => {}), 150);
   const o = state.open;
   if (!o) return;

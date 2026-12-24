@@ -6,6 +6,7 @@ import { parseLink, toLink } from '../src/app/lib/links.js';
 import { formatDate, groupContent } from '../src/app/lib/filters.js';
 import { mergeBlock } from '../src/app/lib/resolve.js';
 import { replaceTopLevelKey } from '../src/app/lib/port.js';
+import { spliceTopLevelKey } from '../src/app/lib/top-level-key.js';
 
 test('records: frontmatter and body round-trip; dates stay strings', () => {
     const text = '---\n# note\ntype: employment\nmeta:\n  StartDate: 1938-03-01\n---\nbody text\n';
@@ -90,4 +91,10 @@ test('port: replacing a top-level key keeps the rest as written', () => {
     const out = replaceTopLevelKey(src, 'references', { '[[a.yml]]': { type: 'x' } });
     assert.equal(out, '# top comment\nsections:\n  - title: A # keep\nreferences:\n  "[[a.yml]]":\n    type: x\n# trailing comment\nextra: true\n');
     assert.equal(replaceTopLevelKey('a: 1\n', 'references', {}), 'a: 1\nreferences: {}\n');
+});
+
+test('top-level key: no replacement lines remove the key', () => {
+    const src = 'title: T\ncontent:\n  - a\n# about meta\nmeta: {}\n';
+    assert.equal(spliceTopLevelKey(src, 'content', []), 'title: T\n# about meta\nmeta: {}\n');
+    assert.equal(spliceTopLevelKey('title: T\n', 'content', []), 'title: T\n');
 });

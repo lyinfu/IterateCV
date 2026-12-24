@@ -143,6 +143,11 @@ test('API: a block previews with its whole family, the open one marked, drafts i
     assert.match(savedFamily.body, /deployed Hamon techniques/);
     assert.match(savedFamily.body, /<script src="\/paged-preview\.js"><\/script>/);
     assert.equal((await call('/render/block/no-such-block')).status, 404);
+
+    const gone = await preview('deleted-elsewhere-1abc23', 'title: Gone\nuse: "[[speedwagon-anti-vampire-programme-2hx8c5.yml]]"\ncontent: [Only in the editor]\n');
+    assert.equal(gone.variants, undefined, 'a block whose file is gone has no family to show');
+    assert.match(gone.warnings[0], /file no longer exists/);
+    assert.match(gone.html, /Only in the editor/);
 });
 
 test('API: writes need JSON, and other hosts are refused', async t => {

@@ -19,7 +19,7 @@
   }
   * { box-sizing: border-box; }
   html, body { height: 100%; margin: 0; }
-  body { display: grid; grid-template-columns: var(--sidebar-width, 270px) 0 1fr; background: var(--bg); color: var(--ink);
+  body { display: grid; grid-template-columns: max(180px, min(var(--sidebar-width, 270px), 100vw - 680px)) 0 1fr; background: var(--bg); color: var(--ink);
          font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
   button { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line);
            border-radius: 5px; padding: 4px 10px; cursor: pointer; }
@@ -58,10 +58,16 @@
   /* A divider takes no room: its handle reaches over the border next to it. */
   .divider { position: relative; z-index: 3; cursor: col-resize; touch-action: none; outline: none; flex: none; }
   .divider::after { content: ""; position: absolute; }
-  .divider:hover::after, .divider:focus-visible::after, .divider.dragging::after { background: var(--accent); opacity: .5; }
-  .divider--x::after { inset: 0 -3px; }
-  .divider--y { cursor: row-resize; }
-  .divider--y::after { inset: -3px 0; }
+  .divider:hover::after, .divider:focus-visible::after, .divider.dragging::after {
+    background: linear-gradient(var(--accent), var(--accent)) center / var(--divider-line) no-repeat; opacity: .6; }
+  .divider--x { --divider-line: 3px 100%; }
+  .divider--x::after { inset: 0 -5px; }
+  .divider--y { cursor: row-resize; --divider-line: 100% 3px; }
+  .divider--y::after { inset: -5px 0; }
+  @media (pointer: coarse) {
+    .divider--x::after { inset: 0 -12px; }
+    .divider--y::after { inset: -12px 0; }
+  }
   .divider:has(+ .notes:empty) { display: none; }
   body[data-resizing] { user-select: none; }
   body[data-resizing="x"] { cursor: col-resize; }
@@ -299,15 +305,35 @@ function setPanelSize(name, size) {
   if (size === null) {
     document.documentElement.style.removeProperty(panel.variable);
     localStorage.removeItem(panel.storageKey);
-    return;
+  } else {
+    const clamped = Math.round(Math.max(panel.min, Math.min(size, panel.max())));
+    document.documentElement.style.setProperty(panel.variable, `${clamped}px`);
+    localStorage.setItem(panel.storageKey, String(clamped));
   }
-  const clamped = Math.round(Math.max(panel.min, Math.min(size, panel.max())));
-  document.documentElement.style.setProperty(panel.variable, `${clamped}px`);
-  localStorage.setItem(panel.storageKey, String(clamped));
+  describeDivider(name);
+}
+
+const dividers = new Map();
+
+/** Gives a divider its range and current size, so assistive technology can announce them. */
+function describeDivider(name) {
+  const node = dividers.get(name);
+  const panel = PANELS[name];
+  if (!node?.isConnected || !panel.element()) return;
+  const size = Math.round(panelSize(name));
+  node.setAttribute("aria-valuemin", String(panel.min));
+  node.setAttribute("aria-valuemax", String(Math.max(panel.min, Math.round(panel.max()))));
+  node.setAttribute("aria-valuenow", String(size));
+  node.setAttribute("aria-valuetext", `${size} pixels`);
+}
+
+function describeDividers() {
+  for (const name of dividers.keys()) describeDivider(name);
 }
 
 function divider(name, label, node = el("div")) {
   const { axis } = PANELS[name];
+  dividers.set(name, node);
   Object.assign(node, { className: `divider divider--${axis}`, tabIndex: 0, title: "Drag to resize; double-click to reset" });
   node.setAttribute("role", "separator");
   node.setAttribute("aria-orientation", axis === "x" ? "vertical" : "horizontal");
@@ -346,6 +372,8 @@ for (const panel of Object.values(PANELS)) {
   if (saved) document.documentElement.style.setProperty(panel.variable, `${saved}px`);
 }
 divider("sidebar", "Resize the sidebar", $("#sidebar-divider"));
+describeDivider("sidebar");
+window.addEventListener("resize", describeDividers);
 
 // ---------- opening and editing
 
@@ -432,6 +460,7 @@ function renderWork() {
   );
   applyZoom();
   showView(o.collection === "pages" ? state.pageView : "text");
+  describeDividers();
 }
 
 function editorText() {
@@ -705,6 +734,7 @@ function renderNotes(errors, warnings) {
       el("small", { textContent: v.pages.length ? ` — in ${v.pages.map(p => p.title).join(", ")}` : " — in no page" }),
     ))));
   }
+  describeDivider("notes");
 }
 
 async function save({ overwriteRev } = {}) {
@@ -824,16 +854,29 @@ $("#new-page").onclick = async () => {
 
 async function duplicate() {
   const o = state.open;
-  if (state.dirty && !confirm("Duplicate copies the saved file, without your unsaved changes. Continue?")) return;
+  if (!o.deleted && state.dirty && !confirm("Duplicate copies the saved file, without your unsaved changes. Continue?")) return;
   try {
-    const record = await api(`/api/data/${o.collection}/${encodeURIComponent(o.id)}/duplicate`, { method: "POST", body: {} });
+    const { record, fromEditor } = await duplicateSavedFile(o).catch(e => {
+      if (e.status !== 404) throw e;
+      return saveEditorTextAsNew(o);
+    });
     state.dirty = false;
     await loadLists();
     await openRecord(o.collection, record.id, { force: true });
-    banner(`Duplicated ${o.id} as ${record.id}.`);
+    banner(fromEditor ? `The file was gone, so your text was saved as ${record.id}.` : `Duplicated ${o.id} as ${record.id}.`);
   } catch (e) {
     banner(e.message, { error: true });
   }
+}
+
+async function duplicateSavedFile(o) {
+  const record = await api(`/api/data/${o.collection}/${encodeURIComponent(o.id)}/duplicate`, { method: "POST", body: {} });
+  return { record, fromEditor: false };
+}
+
+async function saveEditorTextAsNew(o) {
+  const record = await api(`/api/data/${o.collection}`, { method: "POST", body: { yaml: editorText() } });
+  return { record, fromEditor: true };
 }
 
 async function newVariant() {
@@ -881,7 +924,8 @@ events.onmessage = async msg => {
   if (event.meta) { preview(); return; }
   if (event.collection === o.collection && event.id === o.id && event.rev !== o.rev) {
     if (event.deleted) {
-      banner("This file was deleted elsewhere.", { error: true });
+      o.deleted = true;
+      banner("This file was deleted elsewhere. Duplicate saves your text under a new id.", { error: true });
     } else if (state.dirty) {
       banner("This file was changed elsewhere.", {
         actions: [["Load the other version", () => openRecord(o.collection, o.id, { force: true })]],

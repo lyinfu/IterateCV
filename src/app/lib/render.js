@@ -169,8 +169,14 @@ function variantsCss(otherVariantsOpacity) {
  * Previews a block's whole family (see Resolver#family) as a page that is
  * never saved: one section per variant, titled with its name, the open block
  * marked. `variants` lists the family and the pages that use each member.
+ * A draft whose file is gone belongs to no family, so it is shown alone, with a warning.
  */
 export function renderVariantsPreview({ store, registry, config = {} }, blockId, { overlay = null, theme, lang } = {}) {
+    if (overlay && !store.get(BLOCKS, blockId)) {
+        const alone = renderBlockPreview({ store, registry, config }, blockId, { overlay, theme, lang });
+        const gone = "This block's file no longer exists, so its variants can't be shown; Duplicate saves your text under a new id";
+        return { ...alone, warnings: [gone, ...alone.warnings] };
+    }
     const resolver = resolverWithBlock(store, overlay, blockId);
     const pages = store.list(PAGES).map(p => ({ id: p.id, title: p.data?.title ?? p.id, uses: Resolver.usedIds(p.data) }));
     const variants = resolver.family(blockId).map(({ id, depth }) => ({

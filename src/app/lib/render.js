@@ -150,16 +150,72 @@ export function renderPageData({ registry, config = {}, resolver }, pageId, data
  * Used by the app to show a block, or an unsaved draft of one.
  */
 export function renderBlockPreview({ store, registry, config = {} }, blockId, { overlay = null, theme, lang } = {}) {
+    const resolver = resolverWithBlock(store, overlay, blockId);
+    const sections = [{ blocks: [{ use: `[[${blockId}.yml]]` }], options: { sort: false } }];
+    return renderPageData({ registry, config, resolver }, `${blockId} (preview)`, previewPageData(resolver, config, blockId, sections, { theme, lang }));
+}
+
+// Marks the open block among its variants; any theme gets it, since the page is never saved.
+const VARIANTS_CSS = `<style>
+.cv-variant { opacity: .65; }
+.cv-variant--open { opacity: 1; box-shadow: -6px 0 0 #2f5d8a; }
+@media print { .cv-variant { opacity: 1; box-shadow: none; } }
+</style>`;
+
+/**
+ * Previews a block's whole family (see Resolver#family) as a page that is
+ * never saved: one section per variant, titled with its name, the open block
+ * marked. `variants` lists the family and the pages that use each member.
+ */
+export function renderVariantsPreview({ store, registry, config = {} }, blockId, { overlay = null, theme, lang } = {}) {
+    const resolver = resolverWithBlock(store, overlay, blockId);
+    const pages = store.list(PAGES).map(p => ({ id: p.id, title: p.data?.title ?? p.id, uses: Resolver.usedIds(p.data) }));
+    const variants = resolver.family(blockId).map(({ id, depth }) => ({
+        id,
+        depth,
+        title: blockName(resolver, id),
+        pages: pages.filter(p => p.uses.includes(id)).map(({ id: pageId, title }) => ({ id: pageId, title })),
+    }));
+    const sections = variants.map(v => ({
+        title: `${'↳ '.repeat(v.depth)}${v.title}`,
+        options: { sort: false, class: v.id === blockId ? 'cv-variant cv-variant--open' : 'cv-variant' },
+        blocks: [{ use: `[[${v.id}.yml]]` }],
+    }));
+    const { html, warnings } = renderPageData({ registry, config, resolver }, `${blockId} (variants)`, previewPageData(resolver, config, blockId, sections, { theme, lang }));
+    return { html: withStyle(html, VARIANTS_CSS), warnings, variants };
+}
+
+function resolverWithBlock(store, overlay, blockId) {
     const resolver = new Resolver(store, overlay);
     if (!resolver.record(BLOCKS, blockId)) {
         throw new AppError(`no block "${blockId}"`, 404);
     }
-    const data = {
+    return resolver;
+}
+
+function previewPageData(resolver, config, blockId, sections, { theme, lang }) {
+    return {
         type: 'cv',
         title: blockId,
         lang: lang ?? resolver.record(BLOCKS, blockId).data?.lang ?? config.general?.defaultLang ?? 'en',
         options: { theme: theme ?? config.general?.defaultTheme ?? 'default' },
-        sections: [{ blocks: [{ use: `[[${blockId}.yml]]` }], options: { sort: false } }],
+        sections,
     };
-    return renderPageData({ registry, config, resolver }, `${blockId} (preview)`, data);
+}
+
+function blockName(resolver, id) {
+    const data = resolver.record(BLOCKS, id)?.data;
+    if (data?.title) {
+        return String(data.title);
+    }
+    try {
+        return String(resolver.block(id).meta?.FormalName ?? id);
+    } catch {
+        return id;
+    }
+}
+
+function withStyle(html, style) {
+    const at = html.search(/<\/head>/i);
+    return at < 0 ? style + html : html.slice(0, at) + style + html.slice(at);
 }

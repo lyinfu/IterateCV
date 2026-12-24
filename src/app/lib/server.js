@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Store, publicRecord } from './store.js';
 import { loadRegistry } from './registry.js';
-import { renderBlockPreview, renderPage } from './render.js';
+import { renderBlockPreview, renderPage, renderVariantsPreview } from './render.js';
 import { BLOCKS, PAGES, Resolver, typeOfNew } from './resolve.js';
 import { refreshReferencesSource, withReferences } from './port.js';
 import { checkDatabase } from './doctor.js';
@@ -223,7 +223,8 @@ export async function handle(app, req, res) {
             return send(res, 200, renderPage(ctx, body.page, { overlay }));
         }
         if (body.block) {
-            return send(res, 200, renderBlockPreview(ctx, body.block, { overlay, theme: body.theme, lang: body.lang }));
+            const renderBlock = body.variants ? renderVariantsPreview : renderBlockPreview;
+            return send(res, 200, renderBlock(ctx, body.block, { overlay, theme: body.theme, lang: body.lang }));
         }
         throw new AppError('send "page" or "block"');
     }

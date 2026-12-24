@@ -110,6 +110,32 @@ test('API: list, read, preview, create, update with conflicts, port, render', as
     assert.deepEqual((await call('/api/doctor')).body.issues, []);
 });
 
+test('API: a block previews with its whole family, the open one marked, drafts included', async t => {
+    const { call } = await serve(t);
+    const preview = async (block, draft) => (await call('/api/preview', {
+        method: 'POST',
+        body: { block, variants: true, ...(draft ? { draft: { collection: 'blocks', id: block, yaml: draft } } : {}) },
+    })).body;
+
+    const family = await preview('speedwagon-parody-5mz1rk');
+    assert.deepEqual(family.variants.map(v => [v.id, v.depth]), [
+        ['speedwagon-anti-vampire-programme-2hx8c5', 0],
+        ['speedwagon-hamon-focus-7bqd3n', 1],
+        ['speedwagon-parody-5mz1rk', 1],
+    ]);
+    assert.deepEqual(family.variants[1].pages.map(p => p.id), ['default-en-3fr8ws']);
+    assert.equal((family.html.match(/class="cv-section [^"]*cv-variant--open/g) ?? []).length, 1);
+    assert.match(family.html, /Ultimate Evil Scheme Coordinator/);
+    assert.match(family.html, /deployed Hamon techniques/);
+
+    const moved = await preview('speedwagon-parody-5mz1rk', 'title: Moved\nuse: "[[stardust-crusaders-expedition-8wd4ph.yml]]"\n');
+    assert.ok(moved.variants.some(v => v.id === 'stardust-crusaders-expedition-8wd4ph' && v.depth === 0));
+    assert.ok(!moved.variants.some(v => v.id === 'speedwagon-hamon-focus-7bqd3n'));
+
+    const alone = await call('/api/preview', { method: 'POST', body: { block: 'speedwagon-parody-5mz1rk' } });
+    assert.equal(alone.body.variants, undefined);
+});
+
 test('API: writes need JSON, and other hosts are refused', async t => {
     const { call, port } = await serve(t);
     const res = await fetch(`http://127.0.0.1:${port}/api/data/blocks`, { method: 'POST', body: '{}', headers: { 'content-type': 'text/plain' } });

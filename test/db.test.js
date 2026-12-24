@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fsp from 'node:fs/promises';
-import { tempDb } from './helpers.js';
+import { tempDb, writeUntilSeen } from './helpers.js';
 import { Store } from '../src/app/lib/store.js';
 import { Resolver } from '../src/app/lib/resolve.js';
 import { renderPage } from '../src/app/lib/render.js';
@@ -137,9 +137,10 @@ test('the watcher picks up edits made outside the app', async t => {
     const db = await tempDb();
     t.after(db.cleanup);
     db.store.watch();
-    const changed = new Promise(resolve => db.store.on('change', e => e.id === 'outside' && resolve(e)));
-    await db.write('data/blocks/outside.yml.md', `---\n${dumpYaml({ type: 'skill', content: ['hi'] })}---\n`);
-    const event = await changed;
+    let event;
+    db.store.on('change', e => e.id === 'outside' && (event = e));
+    const text = `---\n${dumpYaml({ type: 'skill', content: ['hi'] })}---\n`;
+    await writeUntilSeen(() => db.write('data/blocks/outside.yml.md', text), () => event);
     assert.equal(event.deleted, false);
     assert.deepEqual(db.store.get('blocks', 'outside').data.content, ['hi']);
 });

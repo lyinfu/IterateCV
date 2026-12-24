@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fsp from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
-import { tempDb } from './helpers.js';
+import { tempDb, writeUntilSeen } from './helpers.js';
 import { startServer } from '../src/app/lib/server.js';
 
 async function serve(t) {
@@ -127,17 +127,11 @@ test('API: writes need JSON, and other hosts are refused', async t => {
 test('API: a broken file is returned with its text and error', async t => {
     const { call, db } = await serve(t);
     const text = '---\ntype: skill\ncontent: [a\n---\nMy notes\n';
-    await db.write('data/blocks/bad.yml.md', text);
-    // The server picks the file up through its watcher.
     let res;
-    for (let i = 0; i < 50; i++) {
+    await writeUntilSeen(() => db.write('data/blocks/bad.yml.md', text), async () => {
         res = await call('/api/data/blocks/bad');
-        if (res.status === 200) {
-            break;
-        }
-        await new Promise(r => setTimeout(r, 50));
-    }
-    assert.equal(res.status, 200);
+        return res.status === 200;
+    });
     assert.ok(res.body.error);
     assert.equal(res.body.yaml, text);
     assert.deepEqual(res.body.data, {});

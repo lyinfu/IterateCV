@@ -18,10 +18,14 @@ import { duplicateRecord } from './duplicate.js';
 
 const APP_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const APP_HTML = path.join(APP_DIR, 'app.html');
+// Paged.js's `exports` hide its dist files, so they are found from its entry point.
+const PAGEDJS_DIST = path.join(path.dirname(fileURLToPath(import.meta.resolve('pagedjs'))), '..', 'dist');
 // Scripts app.html loads.
 const APP_FILES = {
     '/builder.js': path.join(APP_DIR, 'builder.js'),
+    '/paged-preview.js': path.join(APP_DIR, 'paged-preview.js'),
     '/vendor/js-yaml.mjs': fileURLToPath(import.meta.resolve('js-yaml')), // its ESM build,
+    '/vendor/paged.polyfill.js': path.join(PAGEDJS_DIST, 'paged.polyfill.js'),
 };
 const MAX_BODY = 2 * 1024 * 1024;
 // The server is for this machine only: there is no setting to listen elsewhere.

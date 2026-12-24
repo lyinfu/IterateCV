@@ -21,6 +21,7 @@
     "ajv": "^8.20.0",
     "js-yaml": "^4.3.3",
     "markdown-it": "^15.2.0",
-    "nunjucks": "^3.2.4"
+    "nunjucks": "^3.2.4",
+    "pagedjs": "^0.5.0"
   }
 }

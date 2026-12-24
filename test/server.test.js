@@ -33,6 +33,10 @@ test('API: list, read, preview, create, update with conflicts, port, render', as
     assert.match((await call('/')).body, /<title>IterateCV<\/title>/);
     assert.match((await call('/builder.js')).body, /export function mountBuilder/);
     assert.match((await call('/vendor/js-yaml.mjs')).body, /export \{|export default/);
+    const paged = await call('/vendor/paged.polyfill.js');
+    assert.equal(paged.status, 200);
+    assert.match(paged.body, /PagedPolyfill/);
+    assert.match((await call('/paged-preview.js')).body, /window\.PagedConfig/);
     const meta = (await call('/api/meta')).body;
     assert.deepEqual(meta.types.map(x => x.id), ['award', 'education', 'employment', 'profile', 'skill', 'statement']);
     assert.equal(meta.defaultLang, 'fr');
@@ -136,14 +140,17 @@ test('API: a broken file is returned with its text and error', async t => {
     assert.deepEqual(res.body.data, {});
 });
 
-test('the app sandboxes the preview: no scripts, but the page can still reach into it', async t => {
+test('the app sandboxes the preview: never scripts together with same-origin access', async t => {
     const { call } = await serve(t);
     const { body } = await call('/');
     const frames = [...body.matchAll(/el\("iframe", \{([^}]*)\}/g)];
     assert.equal(frames.length, 1);
-    // Exactly this token: wirePreview needs contentDocument, and adding
-    // allow-scripts would let a record's HTML out of the sandbox.
-    assert.equal(frames[0][1].match(/sandbox: "([^"]*)"/)?.[1], 'allow-same-origin');
+    assert.match(frames[0][1], /sandbox: PREVIEW_SANDBOX\[state\.previewMode\]/);
+    const sandboxes = JSON.parse(body.match(/const PREVIEW_SANDBOX = (\{[^}]*\});/)[1].replace(/(\w+):/g, '"$1":'));
+    // Sheet: wirePreview needs contentDocument. Pages: Paged.js needs scripts.
+    assert.deepEqual(sandboxes, { sheet: 'allow-same-origin', pages: 'allow-scripts' });
+    assert.equal((body.match(/\.sandbox = /g) ?? []).length, 1);
+    assert.match(body, /\.sandbox = PREVIEW_SANDBOX\[state\.previewMode\];/);
 });
 
 test('blob: SVGs are served with a policy that blocks scripts', async t => {

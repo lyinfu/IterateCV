@@ -509,14 +509,13 @@ function renderPreviewbar() {
   );
   bar.append(modes);
   if (o.collection === "blocks") {
-    const scopes = el("div", { className: "gap", role: "group", ariaLabel: "Preview scope" });
-    for (const [scope, label, title] of [["block", "This block", "Only the open block"], ["variants", "All variants", "The block's base and every variant, the open one marked"]]) {
-      const b = el("button", { textContent: label, title, onclick: () => setBlockScope(scope) });
-      b.dataset.scope = scope;
-      b.setAttribute("aria-pressed", String(scope === state.blockScope));
-      scopes.append(b);
-    }
-    bar.append(scopes);
+    const variantsToggle = el("button", {
+      id: "variants-toggle", className: "gap", textContent: "All variants",
+      title: "Show the block's base and every variant, the open one marked; press again for this block only",
+      onclick: () => setBlockScope(state.blockScope === "variants" ? "block" : "variants"),
+    });
+    variantsToggle.setAttribute("aria-pressed", String(state.blockScope === "variants"));
+    bar.append(variantsToggle);
   }
   bar.append(zoom);
   const saved = o.collection === "pages" ? "page" : "block";
@@ -630,9 +629,7 @@ function setPreviewMode(mode) {
 function setBlockScope(scope) {
   state.blockScope = scope;
   localStorage.setItem("iteratecv.blockScope", scope);
-  for (const b of document.querySelectorAll("#previewbar [data-scope]")) {
-    b.setAttribute("aria-pressed", String(b.dataset.scope === scope));
-  }
+  $("#variants-toggle").setAttribute("aria-pressed", String(scope === "variants"));
   preview();
 }
 

@@ -6,6 +6,7 @@ import { parseSort, sortEntries } from './sort.js';
 import { BLOCKS, PAGES, Resolver } from './resolve.js';
 import { AppError } from './errors.js';
 import { PAGE_TYPES, checkCvPage } from './pages.js';
+import { DEFAULTS } from './config.js';
 
 const md = new MarkdownIt({ html: true, linkify: true });
 
@@ -156,11 +157,13 @@ export function renderBlockPreview({ store, registry, config = {} }, blockId, { 
 }
 
 // Marks the open block among its variants; any theme gets it, since the page is never saved.
-const VARIANTS_CSS = `<style>
-.cv-variant { opacity: .65; }
+function variantsCss(otherVariantsOpacity) {
+    return `<style>
+.cv-variant { opacity: ${otherVariantsOpacity}; }
 .cv-variant--open { opacity: 1; box-shadow: -6px 0 0 #2f5d8a; }
 @media print { .cv-variant { opacity: 1; box-shadow: none; } }
 </style>`;
+}
 
 /**
  * Previews a block's whole family (see Resolver#family) as a page that is
@@ -182,7 +185,8 @@ export function renderVariantsPreview({ store, registry, config = {} }, blockId,
         blocks: [{ use: `[[${v.id}.yml]]` }],
     }));
     const { html, warnings } = renderPageData({ registry, config, resolver }, `${blockId} (variants)`, previewPageData(resolver, config, blockId, sections, { theme, lang }));
-    return { html: withStyle(html, VARIANTS_CSS), warnings, variants };
+    const otherVariantsOpacity = config.preview?.otherVariantsOpacity ?? DEFAULTS.preview.otherVariantsOpacity;
+    return { html: withStyle(html, variantsCss(otherVariantsOpacity)), warnings, variants };
 }
 
 function resolverWithBlock(store, overlay, blockId) {

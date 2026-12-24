@@ -25,7 +25,13 @@ test('config: settings are read and kept in their groups', async t => {
     const config = await load();
     assert.deepEqual(config, {
         general: { dataDir: path.join(dir, 'mydb'), port: 5000, defaultTheme: 'default', defaultLang: 'zh' },
+        preview: { otherVariantsOpacity: 0.65 },
     });
+});
+
+test('config: preview.otherVariantsOpacity is read as a number', async t => {
+    const { load } = await configFrom(t, 'preview:\n  otherVariantsOpacity: "0.4"\n');
+    assert.equal((await load()).preview.otherVariantsOpacity, 0.4);
 });
 
 test('config: a missing file is an error', async t => {
@@ -47,6 +53,9 @@ test('config: settings outside a group, unknown groups and malformed groups are 
         ['editor:\n  x: 1\n', /unknown settings group `editor`/],
         ['general: [1]\n', /`general` must be a mapping/],
         ['- a\n', /must be a mapping/],
+        ['preview:\n  otherVariantsOpacity: 1.5\n', /`preview.otherVariantsOpacity` must be a number from 0 to 1, not 1.5/],
+        ['preview:\n  otherVariantsOpacity: dim\n', /must be a number from 0 to 1, not "dim"/],
+        ['preview:\n  otherVariantsOpacity:\n', /must be a number from 0 to 1, not null/],
     ];
     for (const [text, message] of cases) {
         const { load } = await configFrom(t, text);

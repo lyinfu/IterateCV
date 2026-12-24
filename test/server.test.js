@@ -125,6 +125,7 @@ test('API: a block previews with its whole family, the open one marked, drafts i
     ]);
     assert.deepEqual(family.variants[1].pages.map(p => p.id), ['default-en-3fr8ws']);
     assert.equal((family.html.match(/class="cv-section [^"]*cv-variant--open/g) ?? []).length, 1);
+    assert.match(family.html, /\.cv-variant \{ opacity: 0\.65; \}/, 'the config default applies when the setting is left out');
     assert.match(family.html, /Ultimate Evil Scheme Coordinator/);
     assert.match(family.html, /deployed Hamon techniques/);
 

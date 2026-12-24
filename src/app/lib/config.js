@@ -5,6 +5,7 @@ import { parseYaml } from './record.js';
 /** The settings groups of config.yaml, each with its defaults. A new group is a new key here. */
 export const DEFAULTS = {
     general: { dataDir: './db', port: 4828, defaultTheme: 'default', defaultLang: 'en' },
+    preview: { otherVariantsOpacity: 0.65 },
 };
 
 /**
@@ -45,7 +46,16 @@ export async function loadConfig(file) {
     }
     config.general.dataDir = path.resolve(path.dirname(configPath), String(config.general.dataDir));
     config.general.port = Number(config.general.port);
+    config.preview.otherVariantsOpacity = opacityFrom(config.preview.otherVariantsOpacity, `${configPath}: \`preview.otherVariantsOpacity\``);
     return config;
+}
+
+function opacityFrom(value, name) {
+    const opacity = Number(value);
+    if (value === null || value === '' || !Number.isFinite(opacity) || opacity < 0 || opacity > 1) {
+        throw new Error(`${name} must be a number from 0 to 1, not ${JSON.stringify(value)}`);
+    }
+    return opacity;
 }
 
 function isMapping(value) {

@@ -8,6 +8,7 @@
 ├── src/app/
 │   ├── app.html          the management UI
 │   ├── builder.js        the page builder, loaded by app.html
+│   ├── paged-preview.js  sets up Paged.js in the preview's Pages mode
 │   ├── cli.js            serve | doctor | render | port | migrate
 │   └── lib/              the server and the database code
 ├── test/                 the test suites (npm test)
@@ -214,6 +215,7 @@ Unknown types, broken links, cycles, schema violations and template errors becom
   Other fields, overrides and remarks are edited as text: each section and block has a **Text** button that switches to the text view at its line. Builder changes rewrite the page's YAML in the server's format and are unsaved until you **Save**, like typing; just switching views changes nothing. If the YAML cannot be read, the builder says so and points to the text view. A block dropped on the text view inserts its link.
 - The editor previews unsaved changes live: editing a block updates the preview of that block, and editing a page updates the whole CV.
 - Double-click a block in the preview to open it.
+- **Sheet or Pages:** a switch above the preview shows the CV as one long sheet, or split into pages as printed; the choice is remembered. Pages mode runs [Paged.js](https://pagedjs.org/) inside the preview, so the theme's `@page`, `@media print` and `break-*` rules apply. Scripts there run in a sandbox without same-origin access (Sheet mode is the reverse: no scripts, same-origin access); `paged-preview.js` prepares Paged.js and sends double-clicks to the app as messages. It also keeps rules like `span + span::before` as written, because Paged.js would drop their pseudo-element.
 - **Duplicate** saves a copy of the open block or page under a new id. Only `title` changes, to "… (copy)", or is added at the top if there was none. Everything else is copied as written, including the body. It copies the saved file, not unsaved edits. Blocks that `use` the original, and pages that reference it, keep pointing at the original.
 - The app follows changes made outside it, in Obsidian or a text editor: the lists and preview update, and an open record reloads unless it has unsaved edits.
 - The server listens on 127.0.0.1 only, accepts only `localhost` Host headers, and takes writes as JSON only, so web pages can't drive it.
@@ -232,7 +234,7 @@ Unknown types, broken links, cycles, schema violations and template errors becom
 | `GET /api/doctor` | all issues |
 | `GET /api/events` | server-sent events when records or meta change |
 | `GET /render/:page` | the page as an HTML document |
-| `GET /builder.js`, `GET /vendor/js-yaml.mjs` | scripts the app loads |
+| `GET /builder.js`, `GET /paged-preview.js`, `GET /vendor/js-yaml.mjs`, `GET /vendor/paged.polyfill.js` | scripts the app loads |
 
 ## Not done yet
 

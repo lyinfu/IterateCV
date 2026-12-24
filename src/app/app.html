@@ -104,7 +104,8 @@
   .notes li.warning { color: var(--warn); }
   .notes li.error { color: var(--err); }
   .notes a { color: var(--accent); cursor: pointer; }
-  iframe { width: 100%; height: 100%; border: 0; background: #e9e9e6; }
+  .preview { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  .preview iframe { flex: 1; width: 100%; border: 0; background: #e9e9e6; }
   .empty { display: grid; place-items: center; color: var(--muted); grid-column: 1 / -1; }
   #doctor { padding: 16px 22px; overflow: auto; grid-column: 1 / -1; }
   #doctor table { border-collapse: collapse; width: 100%; }
@@ -149,7 +150,9 @@ const state = {
   meta: null, pages: [], blocks: [],
   open: null,      // {collection, id, rev, yaml}
   dirty: false,
-  previewTimer: null, previewSeq: 0,
+  previewTimer: null, previewSeq: 0, lastPreviewHtml: "",
+  // The preview shows one long sheet or printed pages; the choice is remembered.
+  previewMode: localStorage.getItem("iteratecv.previewMode") === "pages" ? "pages" : "sheet",
   // Pages can be edited as text or in the builder; the choice is remembered.
   pageView: localStorage.getItem("iteratecv.pageView") === "builder" ? "builder" : "text",
   builder: null,
@@ -303,8 +306,15 @@ function renderWork() {
       textarea.dispatchEvent(new Event("input"));
     }
   });
-  const iframe = el("iframe", { title: "Preview", sandbox: "allow-same-origin" });
+  const iframe = el("iframe", { title: "Preview", sandbox: PREVIEW_SANDBOX[state.previewMode] });
   iframe.addEventListener("load", () => wirePreview(iframe));
+  const previewbar = el("div", { className: "viewbar", id: "previewbar", role: "group", ariaLabel: "Preview mode" });
+  for (const [mode, label, title] of [["sheet", "Sheet", "One long sheet"], ["pages", "Pages", "Split into pages as printed"]]) {
+    const b = el("button", { textContent: label, title, onclick: () => setPreviewMode(mode) });
+    b.dataset.mode = mode;
+    b.setAttribute("aria-pressed", String(mode === state.previewMode));
+    previewbar.append(b);
+  }
   const textView = el("div", { className: "view", id: "text-view" }, textarea);
   const builderView = el("div", { className: "view builder", id: "builder-view", hidden: true });
   const viewbar = el("div", { className: "viewbar", id: "viewbar", role: "group", ariaLabel: "Editor view" });
@@ -316,9 +326,10 @@ function renderWork() {
     }
   }
   state.builder = null;
+  state.lastPreviewHtml = "";
   work.replaceChildren(
     el("div", { className: "editor" }, viewbar, textView, builderView, el("div", { className: "notes", id: "notes" })),
-    iframe,
+    el("div", { className: "preview" }, previewbar, iframe),
   );
   showView(o.collection === "pages" ? state.pageView : "text");
 }
@@ -408,10 +419,57 @@ async function preview() {
     return;
   }
   if (seq !== state.previewSeq) return;
-  const iframe = $("#work iframe");
-  if (iframe) iframe.srcdoc = result.html;
+  state.lastPreviewHtml = result.html;
+  showPreview(result.html);
   renderNotes([], result.warnings);
 }
+
+function setPreviewMode(mode) {
+  state.previewMode = mode;
+  localStorage.setItem("iteratecv.previewMode", mode);
+  for (const b of document.querySelectorAll("#previewbar button")) {
+    b.setAttribute("aria-pressed", String(b.dataset.mode === mode));
+  }
+  if (state.lastPreviewHtml) showPreview(state.lastPreviewHtml);
+}
+
+// Never both tokens: scripts with same-origin access would let a record's HTML out of the sandbox.
+// Sheet needs same-origin for wirePreview; Pages needs scripts for Paged.js, and double-clicks come back as messages.
+const PREVIEW_SANDBOX = { sheet: "allow-same-origin", pages: "allow-scripts" };
+
+// Paged.js lays the page out as printed sheets; /paged-preview.js prepares it.
+const PAGED_HEAD = `
+<style data-pagedjs-ignore>
+  @media screen {
+    html, body { background: #e9e9e6; margin: 0; }
+    .pagedjs_pages { display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 24px 0; }
+    .pagedjs_page { background: #fff; box-shadow: 0 1px 6px rgba(0, 0, 0, .12); }
+  }
+  [data-id] { cursor: pointer; }
+  [data-id]:hover { outline: 1px dashed #2f5d8a80; outline-offset: 2px; }
+</style>
+<script src="/paged-preview.js"><\/script>
+<script src="/vendor/paged.polyfill.js"><\/script>
+`;
+
+function showPreview(html) {
+  const iframe = $("#work iframe");
+  if (!iframe) return;
+  // The sandbox applies from the next load, which setting srcdoc starts.
+  iframe.sandbox = PREVIEW_SANDBOX[state.previewMode];
+  iframe.srcdoc = state.previewMode === "pages" ? withPagedHead(html) : html;
+}
+
+function withPagedHead(html) {
+  const at = html.search(/<\/head>/i);
+  return at < 0 ? PAGED_HEAD + html : html.slice(0, at) + PAGED_HEAD + html.slice(at);
+}
+
+window.addEventListener("message", e => {
+  const iframe = $("#work iframe");
+  if (!iframe || e.source !== iframe.contentWindow) return;
+  if (typeof e.data?.openBlock === "string") openRecord("blocks", e.data.openBlock);
+});
 
 function renderNotes(errors, warnings) {
   const notes = $("#notes");

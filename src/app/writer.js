@@ -1,140 +1,13 @@
-// The Write view: a block's `content` as a Markdown list, for writing bullets
-// as prose instead of YAML strings. A bullet with indented bullets under it is
-// a heading, so the list maps to `content` both ways, order included:
-//
-//   - An item, in **Markdown**
-//   - Core Modules            ->  {Core Modules: [Breathing Fundamentals]}
-//     - Breathing Fundamentals
-//
-// Like the builder, it works on the editor's text: typing rewrites only the
-// `content` key of the YAML, so Save, Revert and the preview work as usual.
+// The Write view: a block's `content` as a Markdown list (see
+// lib/content-markdown.js), for writing bullets as prose instead of YAML
+// strings. Like the builder, it works on the editor's text: typing rewrites
+// only the `content` key of the YAML, so Save, Revert and the preview work as
+// usual.
 import { dumpYaml, parseLink, parseYaml } from '/builder.js';
 import { spliceTopLevelKey } from '/top-level-key.js';
-
-const BULLET = /^(\s*)[-*+](?:\s+(.*))?$/;
-const INDENT = '  ';
-
-const isMapping = v => v !== null && typeof v === 'object' && !Array.isArray(v);
-const isText = v => typeof v === 'string' || typeof v === 'number';
-const widthOf = indent => indent.replace(/\t/g, INDENT).length;
-const sameContent = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-
-// ---------- Markdown <-> content
-
-function bulletLines(text, indent) {
-    return String(text).split('\n').map((line, i) => (i ? `${indent}${INDENT}${line}` : `${indent}- ${line}`));
-}
-
-export function contentToMarkdown(content) {
-    const lines = [];
-    for (const item of content) {
-        if (!isMapping(item)) {
-            lines.push(...bulletLines(item, ''));
-            continue;
-        }
-        for (const [heading, items] of Object.entries(item)) {
-            lines.push(...bulletLines(heading, ''));
-            // An empty bullet keeps a heading that has no items yet.
-            lines.push(...(items.length ? items.flatMap(text => bulletLines(text, INDENT)) : [`${INDENT}- `]));
-        }
-    }
-    return lines.join('\n');
-}
-
-/**
- * Reads the Write view's Markdown as `content`. Any bullet indented further
- * than the first one belongs to the bullet above it, which becomes a heading.
- * Other lines continue the bullet above them; blank lines are ignored.
- */
-export function markdownToContent(markdown) {
-    const entries = [];
-    let topWidth = null;
-    let current = null;
-    for (const line of markdown.split(/\r?\n/)) {
-        if (!line.trim()) {
-            continue;
-        }
-        const bullet = BULLET.exec(line);
-        if (!bullet && current) {
-            current.lines.push(line.trim());
-            continue;
-        }
-        const width = bullet ? widthOf(bullet[1]) : 0;
-        const text = (bullet ? bullet[2] ?? '' : line).trim();
-        if (topWidth === null || width <= topWidth || !entries.length) {
-            topWidth = topWidth === null ? width : Math.min(topWidth, width);
-            current = { lines: [text], children: [] };
-            entries.push(current);
-        } else {
-            current = { lines: [text] };
-            entries[entries.length - 1].children.push(current);
-        }
-    }
-    const textOf = entry => entry.lines.filter(Boolean).join('\n');
-    return entries.flatMap(entry => {
-        const text = textOf(entry);
-        const items = entry.children.map(textOf).filter(Boolean);
-        if (!entry.children.length) {
-            return text ? [text] : [];
-        }
-        // Items under an empty bullet have no heading to go under.
-        return text ? [{ [text]: items }] : items;
-    });
-}
-
-/**
- * `content` as the Write view writes it back: text items, trimmed, and one
- * heading per entry. Null when the view cannot show it without changing it.
- */
-export function writableContent(content) {
-    if (!Array.isArray(content)) {
-        return null;
-    }
-    const normal = [];
-    for (const item of content) {
-        if (isText(item)) {
-            normal.push(String(item).trim());
-        } else if (isMapping(item) && Object.values(item).every(items => Array.isArray(items) && items.every(isText))) {
-            // Several headings in one entry render as consecutive groups, so they are split.
-            normal.push(...Object.entries(item).map(([heading, items]) => ({ [heading.trim()]: items.map(i => String(i).trim()).filter(Boolean) })));
-        } else {
-            return null;
-        }
-    }
-    const kept = normal.filter(item => item !== '');
-    return sameContent(markdownToContent(contentToMarkdown(kept)), kept) ? kept : null;
-}
-
-/** The bullet at `offset` in the view's Markdown, for the status line: {text, items}, or null on a blank line. */
-export function bulletAt(markdown, offset) {
-    const lines = markdown.split('\n');
-    let at = markdown.slice(0, offset).split('\n').length - 1;
-    if (!lines[at]?.trim()) {
-        return null;
-    }
-    while (at > 0 && !BULLET.test(lines[at])) {
-        at--;
-    }
-    const bullet = BULLET.exec(lines[at]);
-    const parts = [bullet ? bullet[2] ?? '' : lines[at]];
-    let next = at + 1;
-    for (; next < lines.length && !BULLET.test(lines[next]); next++) {
-        parts.push(lines[next]);
-    }
-    const width = bullet ? widthOf(bullet[1]) : 0;
-    let items = 0;
-    for (; next < lines.length; next++) {
-        const child = BULLET.exec(lines[next]);
-        if (!child) {
-            continue;
-        }
-        if (widthOf(child[1]) <= width) {
-            break;
-        }
-        items++;
-    }
-    return { text: parts.map(p => p.trim()).filter(Boolean).join(' '), items };
-}
+import {
+    BULLET, INDENT, bulletAt, contentToMarkdown, indentWidth, markdownToContent, sameContent, shownItemCount, writableContent,
+} from '/content-markdown.js';
 
 // ---------- editing keys
 
@@ -168,7 +41,7 @@ function onEnter(area, e) {
     if (e.shiftKey) {
         typeText(area, `\n${indent}${INDENT}`);
     } else if (!text.trim()) {
-        typeText(area, widthOf(indent) >= INDENT.length ? `${indent.slice(INDENT.length)}- ` : '', line.start, line.end);
+        typeText(area, indentWidth(indent) >= INDENT.length ? `${indent.slice(INDENT.length)}- ` : '', line.start, line.end);
     } else if (area.selectionStart < line.end - text.length) {
         // Before the bullet's text: a new bullet above it.
         typeText(area, `${indent}- \n`, line.start, line.start);
@@ -217,14 +90,7 @@ function withoutContent(text) {
 }
 
 function statusOf(markdown, offset, focused) {
-    const shownCount = item => {
-        if (!isMapping(item)) {
-            return 1;
-        }
-        const [heading, items] = Object.entries(item)[0];
-        return heading.startsWith('-') ? 0 : items.length;
-    };
-    const count = markdownToContent(markdown).reduce((n, item) => n + shownCount(item), 0);
+    const count = shownItemCount(markdownToContent(markdown));
     const total = `${count} ${count === 1 ? 'bullet' : 'bullets'} in the CV`;
     const bullet = focused ? bulletAt(markdown, offset) : null;
     if (!bullet) {

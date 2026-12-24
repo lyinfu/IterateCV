@@ -17,6 +17,7 @@ export async function loadAppModules() {
     const urls = {
         '/vendor/js-yaml.mjs': import.meta.resolve('js-yaml'),
         '/top-level-key.js': pathToFileURL(path.join(APP_DIR, 'lib', 'top-level-key.js')).href,
+        '/content-markdown.js': pathToFileURL(path.join(APP_DIR, 'lib', 'content-markdown.js')).href,
         '/builder.js': pathToFileURL(path.join(dir, 'builder.mjs')).href,
         '/writer.js': pathToFileURL(path.join(dir, 'writer.mjs')).href,
     };

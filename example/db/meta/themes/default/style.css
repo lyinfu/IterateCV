@@ -1,74 +1,82 @@
-/* Default theme. Templates emit these classes:
+/* Default theme, after LapisCV (YiNN, BingyanStudio: https://github.com/BingyanStudio/LapisCV) as v1 used it.
+   Templates emit these classes:
    .cv-page  .cv-section(--compact)  .cv-section__title
    .cv-block  .cv-block--<type>  .cv-block--raw
    .cv-entry__header  .cv-entry__title  .cv-entry__dates  .cv-entry__subtitle  .cv-entry__degree
    .cv-content  .cv-content__heading
-   .cv-profile__name  .cv-profile__contacts  .cv-profile__address */
+   .cv-profile__name  .cv-profile__contacts  .cv-profile__address  .cv-profile__avatar */
 
-@page { size: A4; margin: 14mm 16mm; }
+@page { size: A4; margin: 13mm 15mm 12mm; }
 
 :root {
-  --ink: #1a1a1a;
-  --muted: #555;
-  --rule: #1a1a1a;
-  --gap: 0.55em;
+  --font-text: "Cambria", "Times New Roman", serif;
+  --font-text-zh: "Source Han Sans CN", "Microsoft YaHei", "PingFang SC", "STXihei", sans-serif;
+  --ink: #353a42;
+  --accent: hsl(258, 88%, 66%);
+  --marker: #a0a6ae;
+  --sheet-shadow: #dae3eac9;
+  --line-height: 1.25;
   color-scheme: light;
 }
 
 * { box-sizing: border-box; }
 
-html { background: #e9e9e6; }
+html { background: #f4f6f8; }
 
 body {
   margin: 0;
   color: var(--ink);
-  font: 10.5pt/1.4 "Georgia", "Times New Roman", "Songti SC", serif;
+  font: 10pt/var(--line-height) var(--font-text);
+  text-align: justify;
 }
+
+:lang(zh) body { font-family: var(--font-text-zh); text-align: start; }
 
 .cv-page {
   background: #fff;
   max-width: 210mm;
   min-height: 297mm;
   margin: 24px auto;
-  padding: 14mm 16mm;
-  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.12);
+  padding: 13mm 15mm 12mm;
+  box-shadow: 0 0 4mm 0 var(--sheet-shadow);
 }
 
-a { color: inherit; }
+a { color: inherit; text-decoration: none; }
 
-.cv-section { margin-top: 0.9em; }
+h1, h2, h3, h4, p { margin: 0; }
+
 .cv-section__title {
-  font-size: 11pt;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  border-bottom: 1px solid var(--rule);
-  padding-bottom: 2px;
-  margin: 0 0 0.4em;
+  color: var(--accent);
+  font-size: 12.5pt;
+  line-height: 1;
+  border-bottom: 1px solid var(--accent);
+  padding: 1mm 0;
+  margin: 5mm 0 2.3mm;
   break-after: avoid;
 }
 
-.cv-block { margin-bottom: var(--gap); break-inside: avoid; }
+.cv-block { margin-bottom: 2.5mm; break-inside: avoid; }
 .cv-section--compact .cv-block { margin-bottom: 0; }
-.cv-block p { margin: 0.15em 0; }
 
-.cv-profile__name { text-align: center; font-size: 20pt; margin: 0 0 0.15em; letter-spacing: 0.02em; }
-.cv-profile__contacts, .cv-profile__address { text-align: center; color: var(--muted); margin: 0.1em 0; }
-.cv-profile__contacts span + span::before { content: "·"; margin: 0 0.7em; }
+.cv-profile__name { text-align: center; font-size: 20pt; line-height: 1; margin-bottom: 1.4mm; }
+.cv-profile__contacts, .cv-profile__address { text-align: center; }
+.cv-profile__contacts span + span::before { content: ""; margin-left: 1.2em; }
 
 .cv-entry__header { display: flex; justify-content: space-between; align-items: baseline; gap: 1em; }
-.cv-entry__title { font-size: 10.5pt; margin: 0; }
-.cv-entry__dates { white-space: nowrap; color: var(--muted); font-style: italic; }
+.cv-entry__title { font-size: 10.5pt; }
+.cv-entry__dates { white-space: nowrap; font-style: italic; }
+:lang(zh) .cv-entry__dates { font-style: normal; }
 .cv-entry__subtitle { font-weight: bold; }
 
-.cv-content { margin: 0.2em 0 0; padding-left: 1.2em; }
-.cv-content li { margin: 0.1em 0; }
+.cv-content { margin: 0; padding-left: 2em; }
+.cv-content li { padding-left: 1.5mm; }
+.cv-content li::marker { color: var(--marker); }
 p.cv-content { padding-left: 0; }
-.cv-content__heading { font-size: 10pt; margin: 0.3em 0 0; }
+.cv-content__heading { font-size: 10pt; }
 
 /* The photo sits top right, beside the name, as in v1. */
 .cv-block--profile { position: relative; }
-.cv-profile__avatar { position: absolute; top: 0; right: 0; max-width: 28mm; max-height: 32mm; border-radius: 50%; }
-:lang(zh) .cv-entry__dates { font-style: normal; }
+.cv-profile__avatar { position: absolute; top: 0; right: 0; height: 30mm; border-radius: 50%; }
 
 @media print {
   html { background: none; }

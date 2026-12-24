@@ -101,6 +101,9 @@ test('API: list, read, preview, create, update with conflicts, port, render', as
 
     const html = await call('/render/default-en-3fr8ws');
     assert.match(html.body, /^<!doctype html>/);
+    assert.doesNotMatch(html.body, /paged\.polyfill/);
+    const pagedRender = await call('/render/default-en-3fr8ws?pages&print');
+    assert.match(pagedRender.body, /<script src="\/paged-preview\.js"><\/script><script src="\/vendor\/paged\.polyfill\.js"><\/script><\/head>/);
 
     assert.equal((await call('/api/data/blocks/..%2Fdb')).status, 404);
     assert.equal((await call('/api/data/..%2F..')).status, 400);

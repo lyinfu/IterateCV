@@ -8,7 +8,7 @@
 ├── src/app/
 │   ├── app.html          the management UI
 │   ├── builder.js        the page builder, loaded by app.html
-│   ├── paged-preview.js  sets up Paged.js in the preview's Pages mode
+│   ├── paged-preview.js  sets up Paged.js, for the preview's Pages mode and Print pages…
 │   ├── cli.js            serve | doctor | render | port | migrate
 │   └── lib/              the server and the database code
 ├── test/                 the test suites (npm test)
@@ -217,7 +217,7 @@ Unknown types, broken links, cycles, schema violations and template errors becom
 - Double-click a block in the preview to open it.
 - **Sheet or Pages:** a switch above the preview shows the CV as one long sheet, or split into pages as printed; the choice is remembered. Pages mode runs [Paged.js](https://pagedjs.org/) inside the preview, so the theme's `@page`, `@media print` and `break-*` rules apply. Scripts there run in a sandbox without same-origin access (Sheet mode is the reverse: no scripts, same-origin access); `paged-preview.js` prepares Paged.js and sends double-clicks to the app as messages. It also keeps rules like `span + span::before` as written, because Paged.js would drop their pseudo-element.
 - **Zoom** (− / % / +, the % resets to 100%) scales the preview frame from outside, so it needs no access to the preview's document. The zoom level, and the scroll position of each record in each mode, are kept until the app is reloaded, so updates and reopening a record don't lose your place. In Pages mode the frame reports its position by message once laid out, and restores it as pages appear.
-- **Open / print**, in the preview's bar, opens the saved page on its own for printing to PDF.
+- **Open in tab** and **Print pages…**, in the preview's bar, open the saved page on its own. Printed from Open in tab, the page leaves the page breaks to the browser's print engine, which may break pages differently from the Pages view. Print pages… opens `/render/:page?pages&print`: the page laid out by Paged.js as in Pages mode, which opens the print dialog once laid out, so each sheet prints as one page.
 - **Duplicate** saves a copy of the open block or page under a new id. Only `title` changes, to "… (copy)", or is added at the top if there was none. Everything else is copied as written, including the body. It copies the saved file, not unsaved edits. Blocks that `use` the original, and pages that reference it, keep pointing at the original.
 - The app follows changes made outside it, in Obsidian or a text editor: the lists and preview update, and an open record reloads unless it has unsaved edits.
 - The server listens on 127.0.0.1 only, accepts only `localhost` Host headers, and takes writes as JSON only, so web pages can't drive it.
@@ -235,7 +235,7 @@ Unknown types, broken links, cycles, schema violations and template errors becom
 | `POST /api/data/pages/:id/port` | `{mode: "refresh", rev}` or `{mode: "copy"}` |
 | `GET /api/doctor` | all issues |
 | `GET /api/events` | server-sent events when records or meta change |
-| `GET /render/:page` | the page as an HTML document |
+| `GET /render/:page` | the page as an HTML document; `?pages` lays it out with Paged.js, and `&print` then opens the print dialog |
 | `GET /builder.js`, `GET /paged-preview.js`, `GET /vendor/js-yaml.mjs`, `GET /vendor/paged.polyfill.js` | scripts the app loads |
 
 ## Not done yet

@@ -414,12 +414,24 @@ function renderPreviewbar() {
   );
   bar.append(modes, zoom);
   if (o.collection === "pages") {
-    bar.append(el("button", {
-      className: "gap", textContent: "Open / print", title: "Open the saved page on its own, to print or save as PDF",
-      onclick: () => window.open(`/render/${encodeURIComponent(o.id)}`, "_blank"),
-    }));
+    const render = `/render/${encodeURIComponent(o.id)}`;
+    bar.append(
+      el("button", {
+        className: "gap", textContent: "Open in tab", title: "Open the saved page on its own; printed from there, the browser decides where pages break",
+        onclick: () => window.open(render, "_blank"),
+      }),
+      el("button", {
+        className: "gap", textContent: "Print pages…", title: "Print the saved page as laid out in the Pages view; to get a PDF, choose Save as PDF",
+        onclick: () => printPages(render),
+      }),
+    );
   }
   return bar;
+}
+
+function printPages(render) {
+  if (state.dirty && !confirm("Printing uses the saved file, without your unsaved changes. Continue?")) return;
+  window.open(`${render}?pages&print`, "_blank");
 }
 
 const ZOOM_LEVELS = [0.5, 0.67, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
@@ -502,21 +514,8 @@ function setPreviewMode(mode) {
 // Sheet needs same-origin for wirePreview; Pages needs scripts for Paged.js, and double-clicks come back as messages.
 const PREVIEW_SANDBOX = { sheet: "allow-same-origin", pages: "allow-scripts" };
 
-// Paged.js lays the page out as printed sheets; /paged-preview.js prepares it.
-const PAGED_HEAD = `
-<style data-pagedjs-ignore>
-  @media screen {
-    html, body { background: #e9e9e6; margin: 0; }
-    /* Centred by margins, so a page wider than the frame can still be scrolled to its left edge. */
-    .pagedjs_pages { display: flex; flex-direction: column; gap: 16px; width: max-content; margin: 0 auto; padding: 24px; }
-    .pagedjs_page { background: #fff; box-shadow: 0 1px 6px rgba(0, 0, 0, .12); }
-  }
-  [data-id] { cursor: pointer; }
-  [data-id]:hover { outline: 1px dashed #2f5d8a80; outline-offset: 2px; }
-</style>
-<script src="/paged-preview.js"><\/script>
-<script src="/vendor/paged.polyfill.js"><\/script>
-`;
+// Paged.js lays the page out as printed sheets; /paged-preview.js prepares it. The server's PAGED_HEAD matches.
+const PAGED_HEAD = `<script src="/paged-preview.js"><\/script><script src="/vendor/paged.polyfill.js"><\/script>`;
 
 function pagedHead() {
   // The frame sends its position back with this key, so a late message can't land on another record or mode.

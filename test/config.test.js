@@ -15,6 +15,11 @@ async function configFrom(t, text) {
     return { dir, load: () => loadConfig(file) };
 }
 
+test('config: config.example.yaml is a valid config for the demo database', async () => {
+    const config = await loadConfig(path.join(import.meta.dirname, '..', 'config.example.yaml'));
+    assert.equal(config.general.dataDir, path.join(import.meta.dirname, '..', 'example', 'db'));
+});
+
 test('config: settings are read and kept in their groups', async t => {
     const { dir, load } = await configFrom(t, 'general:\n  dataDir: ./mydb\n  port: "5000"\n  defaultLang: zh\n');
     const config = await load();
@@ -23,8 +28,13 @@ test('config: settings are read and kept in their groups', async t => {
     });
 });
 
-test('config: a missing or empty file gives the defaults', async t => {
-    for (const text of [null, '', 'general:\n']) {
+test('config: a missing file is an error', async t => {
+    const { load } = await configFrom(t, null);
+    await assert.rejects(load, e => e.code === 'ENOENT' && /no such file/.test(e.message));
+});
+
+test('config: an empty file or group gives the defaults', async t => {
+    for (const text of ['', 'general:\n']) {
         const { dir, load } = await configFrom(t, text);
         const config = await load();
         assert.deepEqual(config.general, { dataDir: path.join(dir, 'db'), port: 4828, defaultTheme: 'default', defaultLang: 'en' });

@@ -12,6 +12,7 @@
   },
   "scripts": {
     "start": "node src/app/cli.js serve",
+    "demo": "node src/app/cli.js serve -c config.example.yaml",
     "doctor": "node src/app/cli.js doctor",
     "test": "node --test test/*.test.js"
   },

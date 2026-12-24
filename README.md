@@ -44,20 +44,40 @@ If stored in an Obsidian vault, you can build custom queries using Obsidian Base
 
 Requires Node 20.11 or later (tested on 22).
 
+Clone this repository, then try the demo with the example database:
+
 ```sh
 npm install
-npm start
+npm run demo
 # Visit http://localhost:4828/
 ```
+
+### Using Your Own Data
+
+The app reads its settings from `config.yaml`, which is your own and is not tracked by git. Create it from the example:
+
+```sh
+cp config.example.yaml config.yaml
+```
+
+Then point `general.dataDir` at your database. It is relative to `config.yaml`, and a directory outside this repository keeps your data safe when you update the app. Then run:
+
+```sh
+npm start
+```
+
+New settings may be added to `config.example.yaml` over time. Settings missing from your `config.yaml` take their default values, so you only need to copy the ones you want to change.
 
 ### Useful Commands
 
 ```sh
 npm test
 npm run doctor                   # Check the whole database
-node src/app/cli.js render default-en-3fr8ws -o cv.html
-node src/app/cli.js port default-en-3fr8ws -o standalone.yml.md
+node src/app/cli.js render <page-id> -o cv.html
+node src/app/cli.js port <page-id> -o standalone.yml.md
 ```
+
+Each command reads `config.yaml`. Add `-c config.example.yaml` to run it against the example database instead, e.g. `node src/app/cli.js render default-en-3fr8ws -c config.example.yaml -o cv.html`.
 
 To export a PDF, open a page using **Open / print** and print it from the browser. The theme's stylesheet sets the paper size and margins using `@page`.
 

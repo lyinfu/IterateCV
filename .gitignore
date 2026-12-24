@@ -10,6 +10,9 @@ legacy/v1/IterateCV/_include/iterate-cv/custom.js
 
 /local/
 
+# Your own settings; config.example.yaml is the template
+/config.yaml
+
 # Node artifact files
 node_modules/
 dist/

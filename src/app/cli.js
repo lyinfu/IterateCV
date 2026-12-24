@@ -17,6 +17,7 @@ import { parseYaml } from './lib/record.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(HERE, '..', '..'); // the repository root, which holds config.yaml
+const DEFAULT_CONFIG = path.join(ROOT, 'config.yaml');
 
 const USAGE = `usage: node src/app/cli.js <command> [options]
 
@@ -36,13 +37,14 @@ const USAGE = `usage: node src/app/cli.js <command> [options]
       --dry-run              print the report without writing anything
 
 options:
-  -c, --config <file>        config file (default: config.yaml at the repository root)`;
+  -c, --config <file>        config file (default: config.yaml at the repository root;
+                             copy config.example.yaml to make one, or pass it to run the demo)`;
 
 async function main() {
     const { values, positionals } = parseArgs({
         allowPositionals: true,
         options: {
-            config: { type: 'string', short: 'c', default: path.join(ROOT, 'config.yaml') },
+            config: { type: 'string', short: 'c', default: DEFAULT_CONFIG },
             out: { type: 'string', short: 'o' },
             to: { type: 'string' },
             blocks: { type: 'string' },
@@ -60,7 +62,13 @@ async function main() {
         console.log(USAGE);
         return 0;
     }
-    const config = await loadConfig(values.config);
+    const config = await loadConfig(values.config).catch(e => {
+        if (e.code === 'ENOENT' && path.resolve(values.config) === DEFAULT_CONFIG) {
+            throw new Error('no config.yaml. Copy config.example.yaml to config.yaml and set general.dataDir to your '
+                + 'own data, or run the demo with `npm run demo` (or --config config.example.yaml).');
+        }
+        throw e;
+    });
 
     if (command === 'migrate') {
         if (!target || (!values.to && !values['dry-run'])) {

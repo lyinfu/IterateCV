@@ -35,8 +35,8 @@ const MIME = {
 const SVG_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox";
 
 export async function createApp(config) {
-    const store = await new Store(config.dataDir).load();
-    const app = { config, store, registry: await loadRegistry(config.dataDir), clients: new Set() };
+    const store = await new Store(config.general.dataDir).load();
+    const app = { config, store, registry: await loadRegistry(config.general.dataDir), clients: new Set() };
 
     const broadcast = event => {
         const line = `data: ${JSON.stringify(event)}\n\n`;
@@ -47,7 +47,7 @@ export async function createApp(config) {
     store.on('change', broadcast);
     store.on('meta', async () => {
         try {
-            app.registry = await loadRegistry(config.dataDir);
+            app.registry = await loadRegistry(config.general.dataDir);
         } catch (e) {
             console.error(`reloading meta failed: ${e.message}`);
         }
@@ -191,8 +191,8 @@ export async function handle(app, req, res) {
             format: store.dbInfo.format,
             pageTypes: PAGE_TYPES,
             collections: [...store.collections.keys()].sort(),
-            defaultTheme: app.config.defaultTheme,
-            defaultLang: app.config.defaultLang,
+            defaultTheme: app.config.general.defaultTheme,
+            defaultLang: app.config.general.defaultLang,
             errors: registry.errors,
             types: [...registry.types.values()].map(t => ({
                 id: t.id, name: t.name, description: t.description, skeleton: t.skeleton, schema: t.schema,
@@ -314,7 +314,7 @@ function hostAllowed(req, port) {
 export async function startServer(config) {
     const app = await createApp(config);
     app.store.watch();
-    let port = config.port;
+    let port = config.general.port;
     const server = http.createServer((req, res) => {
         if (!hostAllowed(req, port)) {
             return send(res, 403, { error: 'forbidden host' });
@@ -333,7 +333,7 @@ export async function startServer(config) {
     });
     await new Promise((resolve, reject) => {
         server.once('error', reject);
-        server.listen(config.port, LISTEN_HOST, resolve);
+        server.listen(config.general.port, LISTEN_HOST, resolve);
     });
     port = server.address().port;
     server.on('close', () => app.store.close());

@@ -3,7 +3,7 @@
 
 ```text
 .
-├── config.yaml           dataDir, port, defaultTheme, defaultLang
+├── config.yaml           general: dataDir, port, defaultTheme, defaultLang
 ├── src/app/
 │   ├── app.html          the management UI
 │   ├── builder.js        the page builder, loaded by app.html

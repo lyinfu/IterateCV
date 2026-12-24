@@ -95,12 +95,12 @@ async function main() {
 
     if (command === 'serve') {
         await startServer(config);
-        console.log(`IterateCV: http://localhost:${config.port}/  (data: ${config.dataDir})`);
+        console.log(`IterateCV: http://localhost:${config.general.port}/  (data: ${config.general.dataDir})`);
         return null;
     }
 
-    const store = await new Store(config.dataDir).load();
-    const registry = await loadRegistry(config.dataDir);
+    const store = await new Store(config.general.dataDir).load();
+    const registry = await loadRegistry(config.general.dataDir);
     const ctx = { store, registry, config };
     const output = async text => {
         if (values.out) {

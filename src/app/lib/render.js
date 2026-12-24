@@ -86,10 +86,10 @@ export function renderPageData({ registry, config = {}, resolver }, pageId, data
         ...checkCvPage(data).map(e => `page ${e}`),
     ];
     const pageOptions = data.options && typeof data.options === 'object' ? data.options : {};
-    const defaultLang = config.defaultLang ?? 'en';
+    const defaultLang = config.general?.defaultLang ?? 'en';
     const lang = typeof data.lang === 'string' && data.lang ? data.lang : defaultLang;
     const page = { ...data, id: pageId, options: pageOptions };
-    const themeId = pageOptions.theme ?? config.defaultTheme ?? 'default';
+    const themeId = pageOptions.theme ?? config.general?.defaultTheme ?? 'default';
     let theme = registry.themes.get(themeId);
     if (!theme) {
         warnings.push(`unknown theme "${themeId}"`);
@@ -157,8 +157,8 @@ export function renderBlockPreview({ store, registry, config = {} }, blockId, { 
     const data = {
         type: 'cv',
         title: blockId,
-        lang: lang ?? resolver.record(BLOCKS, blockId).data?.lang ?? config.defaultLang ?? 'en',
-        options: { theme: theme ?? config.defaultTheme ?? 'default' },
+        lang: lang ?? resolver.record(BLOCKS, blockId).data?.lang ?? config.general?.defaultLang ?? 'en',
+        options: { theme: theme ?? config.general?.defaultTheme ?? 'default' },
         sections: [{ blocks: [{ use: `[[${blockId}.yml]]` }], options: { sort: false } }],
     };
     return renderPageData({ registry, config, resolver }, `${blockId} (preview)`, data);

@@ -33,7 +33,38 @@ function keepSiblingRulesWithPseudoElements() {
     };
 }
 
-window.PagedConfig = { before: keepSiblingRulesWithPseudoElements };
+// The app puts the remembered position in `window.previewScroll` ({x, y, key}).
+// Pages appear one by one, so it is restored as they do, and reported only once
+// the layout is done: until then the position is the layout's, not the user's.
+const remembered = window.previewScroll ?? { x: 0, y: 0, key: null };
+
+function restoreScroll() {
+    window.scrollTo(remembered.x, remembered.y);
+}
+
+let reportQueued = false;
+
+function reportScroll() {
+    if (reportQueued) {
+        return;
+    }
+    reportQueued = true;
+    requestAnimationFrame(() => {
+        reportQueued = false;
+        parent.postMessage({ previewScroll: { x: window.scrollX, y: window.scrollY, key: remembered.key } }, '*');
+    });
+}
+
+window.PagedConfig = {
+    before() {
+        keepSiblingRulesWithPseudoElements();
+        window.PagedPolyfill?.chunker?.on('renderedPage', restoreScroll);
+    },
+    after() {
+        restoreScroll();
+        window.addEventListener('scroll', reportScroll, { passive: true });
+    },
+};
 
 // Double-clicking a block opens it in the app.
 document.addEventListener('dblclick', event => {

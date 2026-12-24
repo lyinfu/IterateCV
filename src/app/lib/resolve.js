@@ -215,6 +215,32 @@ export class Resolver {
             .map(b => b.id);
         return { pages, blocks };
     }
+
+    /**
+     * The family of block `id`: the base at the top of its `use` chain, then
+     * every variant below it, depth first, as [{id, depth}]. Follows the
+     * overlay, so a draft that changes its `use` moves to its new family.
+     */
+    family(id) {
+        const baseOf = blockId => parseLink(this.record(BLOCKS, blockId)?.data?.use);
+        const ancestors = [id];
+        for (let base = baseOf(id); base && this.record(BLOCKS, base) && !ancestors.includes(base); base = baseOf(base)) {
+            ancestors.push(base);
+        }
+        const ids = this.store.list(BLOCKS).map(b => b.id);
+        const members = [];
+        const addWithVariants = (blockId, depth) => {
+            if (members.some(m => m.id === blockId)) {
+                return;
+            }
+            members.push({ id: blockId, depth });
+            for (const variant of ids.filter(v => baseOf(v) === blockId)) {
+                addWithVariants(variant, depth + 1);
+            }
+        };
+        addWithVariants(ancestors.at(-1), 0);
+        return members;
+    }
 }
 
 /**

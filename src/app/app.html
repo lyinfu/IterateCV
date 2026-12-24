@@ -161,6 +161,9 @@ const state = {
   previewTimer: null, previewSeq: 0, lastPreviewHtml: "",
   // The preview shows one long sheet or printed pages; the choice is remembered.
   previewMode: localStorage.getItem("iteratecv.previewMode") === "pages" ? "pages" : "sheet",
+  // A block previews alone or with all its variants; the choice is remembered.
+  blockScope: localStorage.getItem("iteratecv.blockScope") === "variants" ? "variants" : "block",
+  previewVariants: null,
   // Kept until the app is reloaded: one zoom level, and a scroll position per record and mode.
   previewZoom: 1,
   previewScroll: new Map(),
@@ -412,7 +415,18 @@ function renderPreviewbar() {
     el("button", { id: "zoom-level", title: "Reset to 100%", onclick: () => setZoom(1) }),
     el("button", { textContent: "+", title: "Zoom in", onclick: () => stepZoom(1) }),
   );
-  bar.append(modes, zoom);
+  bar.append(modes);
+  if (o.collection === "blocks") {
+    const scopes = el("div", { className: "gap", role: "group", ariaLabel: "Preview scope" });
+    for (const [scope, label, title] of [["block", "This block", "Only the open block"], ["variants", "All variants", "The block's base and every variant, the open one marked"]]) {
+      const b = el("button", { textContent: label, title, onclick: () => setBlockScope(scope) });
+      b.dataset.scope = scope;
+      b.setAttribute("aria-pressed", String(scope === state.blockScope));
+      scopes.append(b);
+    }
+    bar.append(scopes);
+  }
+  bar.append(zoom);
   if (o.collection === "pages") {
     const render = `/render/${encodeURIComponent(o.id)}`;
     bar.append(
@@ -454,7 +468,8 @@ function applyZoom() {
 }
 
 function previewScrollKey() {
-  return `${state.previewMode}:${state.open.collection}/${state.open.id}`;
+  const scope = state.open.collection === "blocks" ? `:${state.blockScope}` : "";
+  return `${state.previewMode}${scope}:${state.open.collection}/${state.open.id}`;
 }
 
 function rememberScroll(position, key = state.open && previewScrollKey()) {
@@ -488,15 +503,19 @@ async function preview() {
   const seq = ++state.previewSeq;
   const body = { draft: { collection: o.collection, id: o.id, yaml: editorText() } };
   if (o.collection === "pages") body.page = o.id; else body.block = o.id;
+  if (o.collection === "blocks" && state.blockScope === "variants") body.variants = true;
   let result;
   try {
     result = await api("/api/preview", { method: "POST", body });
   } catch (e) {
-    if (seq === state.previewSeq) renderNotes([e.message], []);
+    if (seq !== state.previewSeq) return;
+    state.previewVariants = null;
+    renderNotes([e.message], []);
     return;
   }
   if (seq !== state.previewSeq) return;
   state.lastPreviewHtml = result.html;
+  state.previewVariants = result.variants ?? null;
   showPreview(result.html);
   renderNotes([], result.warnings);
 }
@@ -508,6 +527,15 @@ function setPreviewMode(mode) {
     b.setAttribute("aria-pressed", String(b.dataset.mode === mode));
   }
   if (state.lastPreviewHtml) showPreview(state.lastPreviewHtml);
+}
+
+function setBlockScope(scope) {
+  state.blockScope = scope;
+  localStorage.setItem("iteratecv.blockScope", scope);
+  for (const b of document.querySelectorAll("#previewbar [data-scope]")) {
+    b.setAttribute("aria-pressed", String(b.dataset.scope === scope));
+  }
+  preview();
 }
 
 // Never both tokens: scripts with same-origin access would let a record's HTML out of the sandbox.
@@ -574,6 +602,13 @@ function renderNotes(errors, warnings) {
       ...(pages.length && blocks.length ? [el("br")] : []),
       ...(blocks.length ? ["Variants: ", ...links("blocks", blocks)] : []),
     ));
+  }
+  if (o.collection === "blocks" && state.previewVariants) {
+    notes.append(el("h4", { textContent: "In this preview" }), el("ul", {}, ...state.previewVariants.map(v => el("li",
+      { style: `padding-left: ${v.depth * 14}px` },
+      v.id === o.id ? el("strong", { textContent: v.title }) : el("a", { textContent: v.title, onclick: () => openRecord("blocks", v.id) }),
+      el("small", { textContent: v.pages.length ? ` — in ${v.pages.map(p => p.title).join(", ")}` : " — in no page" }),
+    ))));
   }
 }
 

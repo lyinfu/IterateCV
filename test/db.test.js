@@ -296,7 +296,7 @@ test('lang: the page, then the app default, then English', async t => {
     assert.match(zh, /1938\.03 – 1939\.03/, "zh date format from locale.yml");
     assert.match(zh, /职位: Vampire Containment Specialist/, "the type's own zh label");
 
-    const zhDefault = renderPage({ ...db.ctx, config: { defaultLang: 'zh' } }, 'no-lang').html;
+    const zhDefault = renderPage({ ...db.ctx, config: { general: { defaultLang: 'zh' } } }, 'no-lang').html;
     assert.match(zhDefault, /<html lang="zh">/, 'a page without lang uses the app default');
     assert.match(renderPage(db.ctx, 'no-lang').html, /<html lang="en">/);
 

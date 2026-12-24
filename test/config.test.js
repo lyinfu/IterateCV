@@ -1,0 +1,45 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fsp from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { loadConfig } from '../src/app/lib/config.js';
+
+async function configFrom(t, text) {
+    const dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'iteratecv-config-'));
+    t.after(() => fsp.rm(dir, { recursive: true, force: true }));
+    const file = path.join(dir, 'config.yaml');
+    if (text !== null) {
+        await fsp.writeFile(file, text);
+    }
+    return { dir, load: () => loadConfig(file) };
+}
+
+test('config: settings are read and kept in their groups', async t => {
+    const { dir, load } = await configFrom(t, 'general:\n  dataDir: ./mydb\n  port: "5000"\n  defaultLang: zh\n');
+    const config = await load();
+    assert.deepEqual(config, {
+        general: { dataDir: path.join(dir, 'mydb'), port: 5000, defaultTheme: 'default', defaultLang: 'zh' },
+    });
+});
+
+test('config: a missing or empty file gives the defaults', async t => {
+    for (const text of [null, '', 'general:\n']) {
+        const { dir, load } = await configFrom(t, text);
+        const config = await load();
+        assert.deepEqual(config.general, { dataDir: path.join(dir, 'db'), port: 4828, defaultTheme: 'default', defaultLang: 'en' });
+    }
+});
+
+test('config: settings outside a group, unknown groups and malformed groups are errors', async t => {
+    const cases = [
+        ['port: 4828\n', /`port` belongs under `general:`/],
+        ['editor:\n  x: 1\n', /unknown settings group `editor`/],
+        ['general: [1]\n', /`general` must be a mapping/],
+        ['- a\n', /must be a mapping/],
+    ];
+    for (const [text, message] of cases) {
+        const { load } = await configFrom(t, text);
+        await assert.rejects(load, message);
+    }
+});

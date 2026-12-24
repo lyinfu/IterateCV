@@ -8,7 +8,7 @@ import { startServer } from '../src/app/lib/server.js';
 
 async function serve(t) {
     const db = await tempDb();
-    const { server, port } = await startServer({ dataDir: db.dir, port: 0, defaultTheme: 'default', defaultLang: 'fr' });
+    const { server, port } = await startServer({ general: { dataDir: db.dir, port: 0, defaultTheme: 'default', defaultLang: 'fr' } });
     t.after(async () => {
         server.closeAllConnections();
         await new Promise(r => server.close(r));

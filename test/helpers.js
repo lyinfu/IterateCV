@@ -17,7 +17,7 @@ export async function tempDb() {
         dir,
         store,
         registry,
-        ctx: { store, registry, config: { defaultTheme: 'default' } },
+        ctx: { store, registry, config: { general: { defaultTheme: 'default' } } },
         write: (rel, text) => fsp.writeFile(path.join(dir, rel), text),
         cleanup: () => {
             store.close();

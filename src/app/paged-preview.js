@@ -16,8 +16,15 @@ const SCREEN_CSS = `
   ${IN_PREVIEW ? '[data-id] { cursor: pointer; } [data-id]:hover { outline: 1px dashed #2f5d8a80; outline-offset: 2px; }' : ''}
 }`;
 
-function addScreenStyles() {
-    const style = Object.assign(document.createElement('style'), { textContent: SCREEN_CSS });
+// Paged.js justifies the last line of an element split across pages, so the line
+// reads on into the next page. When a page breaks between the blocks of a section,
+// the section is the split element and every line within it inherits the justification.
+// Only the split element's own lines keep it; with no specificity, themes still win.
+const SPLIT_ALIGNMENT_CSS = `
+:where([data-align-last-split-element]) * { text-align-last: auto; }`;
+
+function addStyles(css) {
+    const style = Object.assign(document.createElement('style'), { textContent: css });
     style.dataset.pagedjsIgnore = '';
     document.head.append(style);
 }
@@ -78,7 +85,8 @@ function reportScroll() {
 
 window.PagedConfig = {
     before() {
-        addScreenStyles();
+        addStyles(SCREEN_CSS);
+        addStyles(SPLIT_ALIGNMENT_CSS);
         keepSiblingRulesWithPseudoElements();
         if (IN_PREVIEW) {
             window.PagedPolyfill?.chunker?.on('renderedPage', restoreScroll);

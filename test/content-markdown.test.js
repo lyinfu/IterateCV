@@ -3,12 +3,10 @@ import assert from 'node:assert/strict';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { parseRecordText, parseYaml } from '../src/app/lib/record.js';
+import { bulletAt, contentToMarkdown, markdownToContent, shownItemCount, writableContent } from '../src/app/lib/content-markdown.js';
 import { EXAMPLE_DB, loadAppModules } from './helpers.js';
 
-const { writer } = await loadAppModules();
-const { bulletAt, contentToMarkdown, markdownToContent, writableContent } = writer;
-
-test('writer: every example block reads back as written', async () => {
+test('content markdown: every example block reads back as written', async () => {
     const dir = path.join(EXAMPLE_DB, 'data', 'blocks');
     for (const file of await fsp.readdir(dir)) {
         const { content } = parseYaml(parseRecordText(await fsp.readFile(path.join(dir, file), 'utf8')).yaml);
@@ -21,14 +19,14 @@ test('writer: every example block reads back as written', async () => {
     }
 });
 
-test('writer: a bullet with indented bullets under it is a heading', () => {
+test('content markdown: a bullet with indented bullets under it is a heading', () => {
     const content = ['First **item**', { 'Core Modules': ['Breathing', 'Ripple'] }, 'Last', { '-Notes': ['Old wording'] }];
     const markdown = '- First **item**\n- Core Modules\n  - Breathing\n  - Ripple\n- Last\n- -Notes\n  - Old wording';
     assert.equal(contentToMarkdown(content), markdown);
     assert.deepEqual(markdownToContent(markdown), content);
 });
 
-test('writer: reads Markdown as people type and paste it', () => {
+test('content markdown: reads Markdown as people type and paste it', () => {
     assert.deepEqual(markdownToContent(''), []);
     assert.deepEqual(markdownToContent('Just typing'), ['Just typing']);
     assert.deepEqual(markdownToContent('* one\n\n+ two\n-\n- '), ['one', 'two'], 'other markers; blank lines and empty bullets dropped');
@@ -40,7 +38,7 @@ test('writer: reads Markdown as people type and paste it', () => {
     assert.equal(contentToMarkdown(['a\nb', { H: [] }]), '- a\n  b\n- H\n  - ');
 });
 
-test('writer: says when content cannot be shown without changing it', () => {
+test('content markdown: says when content cannot be shown without changing it', () => {
     assert.deepEqual(writableContent([2024, ' padded ', '']), ['2024', 'padded']);
     assert.deepEqual(writableContent([{ A: ['a'], B: ['b'] }]), [{ A: ['a'] }, { B: ['b'] }], 'several headings in one entry render the same split');
     assert.equal(writableContent('text'), null);
@@ -51,7 +49,16 @@ test('writer: says when content cannot be shown without changing it', () => {
     assert.equal(writableContent([{ '': ['no heading'] }]), null);
 });
 
-test('writer: finds the bullet at the caret for the status line', () => {
+test('content markdown: counts the items the CV shows', () => {
+    assert.equal(shownItemCount(['a', { H: ['b', 'c'] }, { '-Notes': ['d'] }, { A: ['e'], '-B': ['f'] }]), 4);
+});
+
+test('writer: the app loads the view', async () => {
+    const { writer } = await loadAppModules();
+    assert.equal(typeof writer.mountWriter, 'function');
+});
+
+test('content markdown: finds the bullet at the caret', () => {
     const markdown = '- First item\n  goes on\n- Heading\n  - a\n  - b\n\n- Last';
     assert.deepEqual(bulletAt(markdown, 3), { text: 'First item goes on', items: 0 });
     assert.deepEqual(bulletAt(markdown, markdown.indexOf('goes')), { text: 'First item goes on', items: 0 });

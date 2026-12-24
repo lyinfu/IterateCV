@@ -255,7 +255,7 @@ Unknown types, broken links, cycles, schema violations and template errors becom
 | `GET /api/doctor` | all issues |
 | `GET /api/events` | server-sent events when records or meta change |
 | `GET /render/:page` | the page as an HTML document; `?pages` lays it out with Paged.js, and `&print` then opens the print dialog |
-| `GET /builder.js`, `GET /writer.js`, `GET /top-level-key.js`, `GET /paged-preview.js`, `GET /vendor/js-yaml.mjs`, `GET /vendor/paged.polyfill.js` | scripts the app loads |
+| `GET /builder.js`, `GET /writer.js`, `GET /content-markdown.js`, `GET /top-level-key.js`, `GET /paged-preview.js`, `GET /vendor/js-yaml.mjs`, `GET /vendor/paged.polyfill.js` | scripts the app loads |
 
 ## Not done yet
 

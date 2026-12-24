@@ -138,6 +138,12 @@ function overlayFrom(body) {
     }
 }
 
+/** A saved block's preview, alone or with its variants (`?variants`), as the app shows it. */
+function renderSavedBlock(ctx, blockId, params) {
+    const render = params.has('variants') ? renderVariantsPreview : renderBlockPreview;
+    return render(ctx, blockId, { theme: params.get('theme') ?? undefined, lang: params.get('lang') ?? undefined });
+}
+
 function withPagedHead(html) {
     const at = html.search(/<\/head>/i);
     return at < 0 ? PAGED_HEAD + html : html.slice(0, at) + PAGED_HEAD + html.slice(at);
@@ -173,9 +179,9 @@ export async function handle(app, req, res) {
         return send(res, 200, data, MIME[ext] ?? 'application/octet-stream', headers);
     }
 
-    // A page as a standalone HTML document, for printing to PDF; `?pages` lays it out with Paged.js.
-    if (method === 'GET' && parts[0] === 'render' && parts.length === 2) {
-        const { html } = renderPage(ctx, parts[1]);
+    // A page, or a block's preview, as a standalone HTML document for printing to PDF; `?pages` lays it out with Paged.js.
+    if (method === 'GET' && parts[0] === 'render' && (parts.length === 2 || (parts.length === 3 && parts[1] === 'block'))) {
+        const { html } = parts.length === 2 ? renderPage(ctx, parts[1]) : renderSavedBlock(ctx, parts[2], url.searchParams);
         return send(res, 200, url.searchParams.has('pages') ? withPagedHead(html) : html, 'text/html; charset=utf-8');
     }
 

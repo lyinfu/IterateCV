@@ -19,7 +19,7 @@
   }
   * { box-sizing: border-box; }
   html, body { height: 100%; margin: 0; }
-  body { display: grid; grid-template-columns: 270px 1fr; background: var(--bg); color: var(--ink);
+  body { display: grid; grid-template-columns: var(--sidebar-width, 270px) 0 1fr; background: var(--bg); color: var(--ink);
          font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
   button { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line);
            border-radius: 5px; padding: 4px 10px; cursor: pointer; }
@@ -54,7 +54,19 @@
   #banner.err { background: var(--err-bg); color: var(--err); }
   #banner span { margin-right: auto; }
 
-  .work { flex: 1; display: grid; grid-template-columns: minmax(320px, 1fr) minmax(360px, 1.15fr); min-height: 0; }
+  .work { flex: 1; display: grid; grid-template-columns: minmax(320px, var(--editor-width, 1fr)) 0 minmax(360px, 1.15fr); min-height: 0; }
+  /* A divider takes no room: its handle reaches over the border next to it. */
+  .divider { position: relative; z-index: 3; cursor: col-resize; touch-action: none; outline: none; flex: none; }
+  .divider::after { content: ""; position: absolute; }
+  .divider:hover::after, .divider:focus-visible::after, .divider.dragging::after { background: var(--accent); opacity: .5; }
+  .divider--x::after { inset: 0 -3px; }
+  .divider--y { cursor: row-resize; }
+  .divider--y::after { inset: -3px 0; }
+  .divider:has(+ .notes:empty) { display: none; }
+  body[data-resizing] { user-select: none; }
+  body[data-resizing="x"] { cursor: col-resize; }
+  body[data-resizing="y"] { cursor: row-resize; }
+  body[data-resizing] iframe { pointer-events: none; }
   .editor { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); }
   .viewbar { display: flex; gap: 2px; padding: 6px 10px; border-bottom: 1px solid var(--line); background: var(--panel); }
   .viewbar:empty { display: none; }
@@ -97,7 +109,7 @@
   aside li button[draggable="true"] { cursor: grab; }
   textarea { display: block; width: 100%; height: 100%; resize: none; border: 0; outline: none; padding: 12px 14px; tab-size: 2;
              font: 12.5px/1.5 var(--mono); background: var(--panel); color: var(--ink); }
-  .notes { flex: none; max-height: 38vh; overflow: auto; border-top: 1px solid var(--line); padding: 6px 14px 10px; }
+  .notes { flex: none; height: var(--notes-height, auto); max-height: var(--notes-height, 38vh); overflow: auto; border-top: 1px solid var(--line); padding: 6px 14px 10px; }
   .notes:empty { display: none; }
   .notes h4 { margin: 8px 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
   .notes ul { margin: 0; padding-left: 18px; }
@@ -105,7 +117,8 @@
   .notes li.error { color: var(--err); }
   .notes a { color: var(--accent); cursor: pointer; }
   .preview { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-  .preview .viewbar { align-items: center; }
+  .preview .viewbar { align-items: center; flex-wrap: wrap; row-gap: 4px; }
+  .preview .viewbar button { white-space: nowrap; }
   .preview .viewbar > div { display: flex; gap: 2px; }
   .preview .push { margin-left: auto; }
   .preview .gap { margin-left: 8px; }
@@ -135,6 +148,7 @@
   <h2>Blocks <button class="small" id="new-block">+ New</button></h2>
   <div id="blocks"></div>
 </aside>
+<div id="sidebar-divider"></div>
 
 <main>
   <header id="toolbar"><div class="title">Nothing open</div></header>
@@ -257,6 +271,82 @@ function renderLists() {
   }
 }
 
+// ---------- resizable panels
+
+// Each size is the panel's own, kept in a CSS variable and remembered; double-clicking its divider resets it.
+// A panel on the x axis grows from its left edge; the notes, on the y axis, grow upwards from the editor's bottom.
+const PANELS = {
+  sidebar: { axis: "x", variable: "--sidebar-width", storageKey: "iteratecv.sidebarWidth",
+             element: () => $("aside"), min: 180, max: () => 480 },
+  editor: { axis: "x", variable: "--editor-width", storageKey: "iteratecv.editorWidth",
+            element: () => $("#work .editor"), min: 320, max: () => $("#work").clientWidth - 360 },
+  notes: { axis: "y", variable: "--notes-height", storageKey: "iteratecv.notesHeight",
+           element: () => $("#notes"), min: 48, max: () => $("#work .editor").clientHeight - 120 },
+};
+const DIVIDER_KEY_STEP = 16;
+const DIVIDER_KEYS = {
+  x: { ArrowLeft: -DIVIDER_KEY_STEP, ArrowRight: DIVIDER_KEY_STEP },
+  y: { ArrowUp: DIVIDER_KEY_STEP, ArrowDown: -DIVIDER_KEY_STEP },
+};
+
+function panelSize(name) {
+  const box = PANELS[name].element().getBoundingClientRect();
+  return PANELS[name].axis === "x" ? box.width : box.height;
+}
+
+function setPanelSize(name, size) {
+  const panel = PANELS[name];
+  if (size === null) {
+    document.documentElement.style.removeProperty(panel.variable);
+    localStorage.removeItem(panel.storageKey);
+    return;
+  }
+  const clamped = Math.round(Math.max(panel.min, Math.min(size, panel.max())));
+  document.documentElement.style.setProperty(panel.variable, `${clamped}px`);
+  localStorage.setItem(panel.storageKey, String(clamped));
+}
+
+function divider(name, label, node = el("div")) {
+  const { axis } = PANELS[name];
+  Object.assign(node, { className: `divider divider--${axis}`, tabIndex: 0, title: "Drag to resize; double-click to reset" });
+  node.setAttribute("role", "separator");
+  node.setAttribute("aria-orientation", axis === "x" ? "vertical" : "horizontal");
+  node.setAttribute("aria-label", label);
+  node.addEventListener("pointerdown", e => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    node.setPointerCapture(e.pointerId);
+    const box = PANELS[name].element().getBoundingClientRect();
+    const sizeAt = axis === "x" ? move => move.clientX - box.left : move => box.bottom - move.clientY;
+    const drag = new AbortController();
+    const end = () => {
+      drag.abort();
+      node.classList.remove("dragging");
+      delete document.body.dataset.resizing;
+    };
+    node.classList.add("dragging");
+    document.body.dataset.resizing = axis;
+    node.addEventListener("pointermove", move => setPanelSize(name, sizeAt(move)), { signal: drag.signal });
+    node.addEventListener("pointerup", end, { signal: drag.signal });
+    node.addEventListener("pointercancel", end, { signal: drag.signal });
+  });
+  node.addEventListener("dblclick", () => setPanelSize(name, null));
+  node.addEventListener("keydown", e => {
+    const step = DIVIDER_KEYS[axis][e.key];
+    if (!step) return;
+    e.preventDefault();
+    setPanelSize(name, panelSize(name) + step);
+  });
+  return node;
+}
+
+// Restored as saved; CSS keeps them within the window until the next drag clamps them again.
+for (const panel of Object.values(PANELS)) {
+  const saved = Number(localStorage.getItem(panel.storageKey));
+  if (saved) document.documentElement.style.setProperty(panel.variable, `${saved}px`);
+}
+divider("sidebar", "Resize the sidebar", $("#sidebar-divider"));
+
 // ---------- opening and editing
 
 function confirmDiscard() {
@@ -335,7 +425,9 @@ function renderWork() {
   state.builder = null;
   state.lastPreviewHtml = "";
   work.replaceChildren(
-    el("div", { className: "editor" }, viewbar, textView, builderView, el("div", { className: "notes", id: "notes" })),
+    el("div", { className: "editor" }, viewbar, textView, builderView,
+      divider("notes", "Resize the warnings and notes"), el("div", { className: "notes", id: "notes" })),
+    divider("editor", "Resize the editor and the preview"),
     el("div", { className: "preview" }, renderPreviewbar(), previewFrame),
   );
   applyZoom();
@@ -427,25 +519,31 @@ function renderPreviewbar() {
     bar.append(scopes);
   }
   bar.append(zoom);
-  if (o.collection === "pages") {
-    const render = `/render/${encodeURIComponent(o.id)}`;
-    bar.append(
-      el("button", {
-        className: "gap", textContent: "Open in tab", title: "Open the saved page on its own; printed from there, the browser decides where pages break",
-        onclick: () => window.open(render, "_blank"),
-      }),
-      el("button", {
-        className: "gap", textContent: "Print pages…", title: "Print the saved page as laid out in the Pages view; to get a PDF, choose Save as PDF",
-        onclick: () => printPages(render),
-      }),
-    );
-  }
+  const saved = o.collection === "pages" ? "page" : "block";
+  bar.append(el("div", { className: "gap", role: "group", ariaLabel: "Open or print" },
+    el("button", {
+      textContent: "Open in tab", title: `Open the saved ${saved} on its own; printed from there, the browser decides where pages break`,
+      onclick: () => window.open(renderUrl(), "_blank"),
+    }),
+    el("button", {
+      textContent: "Print pages…", title: `Print the saved ${saved} as laid out in the Pages view; to get a PDF, choose Save as PDF`,
+      onclick: printPages,
+    }),
+  ));
   return bar;
 }
 
-function printPages(render) {
+/** The open record as a standalone document: a page, or a block as its preview shows it (alone or with its variants). */
+function renderUrl(params = []) {
+  const o = state.open;
+  const path = o.collection === "pages" ? `/render/${encodeURIComponent(o.id)}` : `/render/block/${encodeURIComponent(o.id)}`;
+  const query = o.collection === "blocks" && state.blockScope === "variants" ? ["variants", ...params] : params;
+  return query.length ? `${path}?${query.join("&")}` : path;
+}
+
+function printPages() {
   if (state.dirty && !confirm("Printing uses the saved file, without your unsaved changes. Continue?")) return;
-  window.open(`${render}?pages&print`, "_blank");
+  window.open(renderUrl(["pages", "print"]), "_blank");
 }
 
 const ZOOM_LEVELS = [0.5, 0.67, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];

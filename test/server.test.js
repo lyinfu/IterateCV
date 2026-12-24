@@ -135,6 +135,14 @@ test('API: a block previews with its whole family, the open one marked, drafts i
 
     const alone = await call('/api/preview', { method: 'POST', body: { block: 'speedwagon-parody-5mz1rk' } });
     assert.equal(alone.body.variants, undefined);
+
+    const savedAlone = await call('/render/block/speedwagon-parody-5mz1rk');
+    assert.match(savedAlone.body, /Ultimate Evil Scheme Coordinator/);
+    assert.doesNotMatch(savedAlone.body, /deployed Hamon techniques/);
+    const savedFamily = await call('/render/block/speedwagon-parody-5mz1rk?variants&pages&print');
+    assert.match(savedFamily.body, /deployed Hamon techniques/);
+    assert.match(savedFamily.body, /<script src="\/paged-preview\.js"><\/script>/);
+    assert.equal((await call('/render/block/no-such-block')).status, 404);
 });
 
 test('API: writes need JSON, and other hosts are refused', async t => {

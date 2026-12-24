@@ -1,4 +1,6 @@
-# IterateCV v2 settings.
+# IterateCV v2 settings: an example, set up for the demo database.
+# To use your own data, copy this file to config.yaml (which git ignores) and edit it there.
+# To run the demo: npm run demo
 general:
   dataDir: ./example/db   # relative to this file
   port: 4828

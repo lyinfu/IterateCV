@@ -3,7 +3,8 @@
 
 ```text
 .
-├── config.yaml           general: dataDir, port, defaultTheme, defaultLang
+├── config.example.yaml   the settings template (general: dataDir, port, defaultTheme, defaultLang)
+├── config.yaml           your own settings, copied from the template; not tracked by git
 ├── src/app/
 │   ├── app.html          the management UI
 │   ├── builder.js        the page builder, loaded by app.html
@@ -93,7 +94,7 @@ A page has a `type`, which says what the page is and how it is rendered. Only `c
 | --- | --- |
 | `type` | `cv` |
 | `title` | a human-readable name |
-| `lang` | language code (`en`, `zh`, …), for labels, month names and `<html lang>`; defaults to `defaultLang` in `config.yaml` |
+| `lang` | language code (`en`, `zh`, …), for labels, month names and `<html lang>`; defaults to `general.defaultLang` in `config.yaml` |
 | `remarks` | your notes |
 | `sections` | the content, below |
 | `references` | copies that make the page standalone, below |

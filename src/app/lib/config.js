@@ -8,18 +8,24 @@ export const DEFAULTS = {
 };
 
 /**
- * Reads config.yaml. Settings are grouped by top-level key (`general`, …), and the result has
- * the same shape: `config.general.port`. `general.dataDir` is relative to the config file.
+ * Reads a config file (config.yaml; config.example.yaml is the template). Settings are grouped by
+ * top-level key (`general`, …), and the result has the same shape: `config.general.port`.
+ * Settings left out take their defaults. `general.dataDir` is relative to the config file.
+ * A missing file is an error with `code: 'ENOENT'`.
  */
 export async function loadConfig(file) {
     const configPath = path.resolve(file);
-    let raw = {};
+    let text;
     try {
-        raw = parseYaml(await fsp.readFile(configPath, 'utf8')) ?? {};
+        text = await fsp.readFile(configPath, 'utf8');
     } catch (e) {
-        if (e.code !== 'ENOENT') {
-            throw new Error(`${configPath}: ${e.message}`);
-        }
+        throw Object.assign(new Error(`${configPath}: ${e.code === 'ENOENT' ? 'no such file' : e.message}`), { code: e.code });
+    }
+    let raw;
+    try {
+        raw = parseYaml(text) ?? {};
+    } catch (e) {
+        throw new Error(`${configPath}: ${e.message}`);
     }
     for (const key of Object.keys(raw)) {
         if (!(key in DEFAULTS)) {

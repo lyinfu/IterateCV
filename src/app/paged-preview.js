@@ -1,5 +1,26 @@
-// Runs inside the preview iframe in Pages mode, before Paged.js (/vendor/paged.polyfill.js).
-// The iframe has scripts but no same-origin access, so it talks to the app by messages.
+// Prepares Paged.js (/vendor/paged.polyfill.js), loaded right after it, in two places:
+// - the preview's Pages mode, an iframe with scripts but no same-origin access, which talks to the app by messages;
+// - /render/:page?pages, a page laid out the same way, which opens the print dialog when given `print`.
+
+const IN_PREVIEW = window.parent !== window;
+const PRINT_WHEN_LAID_OUT = !IN_PREVIEW && new URLSearchParams(location.search).has('print');
+
+// On screen, the sheets sit on a grey desk. Centred by margins, so a sheet wider
+// than the window can still be scrolled to its left edge. Paged.js leaves
+// `data-pagedjs-ignore` styles alone, and its own print styles set the paper.
+const SCREEN_CSS = `
+@media screen {
+  html, body { background: #e9e9e6; margin: 0; }
+  .pagedjs_pages { display: flex; flex-direction: column; gap: 16px; width: max-content; margin: 0 auto; padding: 24px; }
+  .pagedjs_page { background: #fff; box-shadow: 0 1px 6px rgba(0, 0, 0, .12); }
+  ${IN_PREVIEW ? '[data-id] { cursor: pointer; } [data-id]:hover { outline: 1px dashed #2f5d8a80; outline-offset: 2px; }' : ''}
+}`;
+
+function addScreenStyles() {
+    const style = Object.assign(document.createElement('style'), { textContent: SCREEN_CSS });
+    style.dataset.pagedjsIgnore = '';
+    document.head.append(style);
+}
 
 const PSEUDO_ELEMENTS = new Set(['before', 'after', 'first-line', 'first-letter', 'marker']);
 
@@ -57,19 +78,27 @@ function reportScroll() {
 
 window.PagedConfig = {
     before() {
+        addScreenStyles();
         keepSiblingRulesWithPseudoElements();
-        window.PagedPolyfill?.chunker?.on('renderedPage', restoreScroll);
+        if (IN_PREVIEW) {
+            window.PagedPolyfill?.chunker?.on('renderedPage', restoreScroll);
+        }
     },
     after() {
-        restoreScroll();
-        window.addEventListener('scroll', reportScroll, { passive: true });
+        if (PRINT_WHEN_LAID_OUT) {
+            window.print();
+        }
+        if (IN_PREVIEW) {
+            restoreScroll();
+            window.addEventListener('scroll', reportScroll, { passive: true });
+        }
     },
 };
 
 // Double-clicking a block opens it in the app.
 document.addEventListener('dblclick', event => {
     const target = event.target.closest?.('[data-id]');
-    if (target) {
+    if (target && IN_PREVIEW) {
         parent.postMessage({ openBlock: target.dataset.id }, '*');
     }
 });

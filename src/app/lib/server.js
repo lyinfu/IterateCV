@@ -35,6 +35,8 @@ const MIME = {
     '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.svg': 'image/svg+xml', '.woff2': 'font/woff2',
     '.woff': 'font/woff', '.ttf': 'font/ttf', '.otf': 'font/otf', '.pdf': 'application/pdf',
 };
+// Lays a rendered page out as printed sheets, as the preview's Pages mode does (see paged-preview.js).
+const PAGED_HEAD = '<script src="/paged-preview.js"></script><script src="/vendor/paged.polyfill.js"></script>';
 // An SVG opened as a page could run scripts in the app's origin; this policy blocks them.
 const SVG_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox";
 
@@ -136,6 +138,11 @@ function overlayFrom(body) {
     }
 }
 
+function withPagedHead(html) {
+    const at = html.search(/<\/head>/i);
+    return at < 0 ? PAGED_HEAD + html : html.slice(0, at) + PAGED_HEAD + html.slice(at);
+}
+
 export async function handle(app, req, res) {
     const url = new URL(req.url, 'http://localhost');
     const parts = url.pathname.split('/').filter(Boolean).map(decodeURIComponent);
@@ -166,10 +173,10 @@ export async function handle(app, req, res) {
         return send(res, 200, data, MIME[ext] ?? 'application/octet-stream', headers);
     }
 
-    // A page as a standalone HTML document, for printing to PDF.
+    // A page as a standalone HTML document, for printing to PDF; `?pages` lays it out with Paged.js.
     if (method === 'GET' && parts[0] === 'render' && parts.length === 2) {
         const { html } = renderPage(ctx, parts[1]);
-        return send(res, 200, html, 'text/html; charset=utf-8');
+        return send(res, 200, url.searchParams.has('pages') ? withPagedHead(html) : html, 'text/html; charset=utf-8');
     }
 
     if (parts[0] !== 'api') {

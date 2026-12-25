@@ -70,7 +70,7 @@ function oneSidedRows(lines, numberOf) {
 function fileView(change, twoColumns) {
     const lines = changeDiff(change);
     const count = kind => lines.filter(l => l.kind === kind).length;
-    return el('details', { className: `review-file review-file--${change.op}`, open: change.op !== 'delete' },
+    return el('details', { className: `review-file review-file--${change.op}`, open: true },
         el('summary', {},
             el('span', { className: 'review-op', textContent: OPS[change.op].label }),
             el('span', { className: 'review-name', textContent: change.title ?? change.id }),

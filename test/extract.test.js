@@ -1,0 +1,129 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { loadAppModules, tempDb } from './helpers.js';
+import { applyChanges } from '../src/app/lib/changes.js';
+import { isExtractable, planExtractBlock } from '../src/app/lib/extract.js';
+import { refreshReferencesSource } from '../src/app/lib/port.js';
+import { dumpYaml } from '../src/app/lib/record.js';
+import { Resolver } from '../src/app/lib/resolve.js';
+import { replaceEntryLines } from '../src/app/lib/section-lines.js';
+
+const { builder } = await loadAppModules();
+const PARODY = 'parody-en-7xn4dq';
+
+/** What an entry renders: its resolved block, without where it came from or the title that names the new block. */
+function rendered(store, pageId, section, entry) {
+    const page = store.get('pages', pageId).data;
+    const { block } = new Resolver(store).entry(page.sections[section].blocks[entry], page, []);
+    const { id, chain, title, ...data } = block;
+    return data;
+}
+
+/** Plans, checks that planning wrote nothing, applies, and returns the plan and the new block's record. */
+async function extract(store, pageId, place) {
+    const before = store.get('pages', pageId);
+    const plan = planExtractBlock(store, before, place);
+    assert.equal(store.get('pages', pageId).rev, before.rev, 'planning writes nothing');
+    assert.deepEqual(plan.changes.map(c => c.op), ['create', 'update']);
+    await applyChanges(store, plan.changes);
+    return { plan, block: store.get('blocks', plan.changes[0].id) };
+}
+
+/** Adds an entry at the end of the parody page's last section, which ends its file, leaving the rest as written. */
+async function withEntry(db, entry) {
+    const page = db.store.get('pages', PARODY);
+    const lines = dumpYaml([entry]).replace(/\s+$/, '').split('\n').map(line => `      ${line}`);
+    await db.store.update('pages', PARODY, { yaml: `${page.yaml.replace(/\s+$/, '')}\n${lines.join('\n')}\n` }, { rev: page.rev });
+    return { section: 1, entry: page.data.sections[1].blocks.length };
+}
+
+test('extract: overrides of a variant become a sibling variant, with the variant\'s own fields copied', async t => {
+    const db = await tempDb();
+    t.after(db.cleanup);
+    const place = await withEntry(db, { use: '[[speedwagon-parody-5mz1rk.yml]]', remarks: 'Kept on the entry', meta: { Location: 'Tokyo' } });
+    const expected = rendered(db.store, PARODY, place.section, place.entry);
+
+    const { plan, block } = await extract(db.store, PARODY, { ...place, title: 'Speedwagon in Tokyo' });
+    assert.match(block.id, /^speedwagon-in-tokyo-[0-9a-z]{6}$/);
+    assert.deepEqual(Object.keys(block.data), ['title', 'use', 'meta', 'content'], 'written in reading order');
+    assert.equal(block.data.use, '[[speedwagon-anti-vampire-programme-2hx8c5.yml]]', 'it shares the variant\'s base');
+    assert.deepEqual(block.data.meta, { FormalName: "Dio's Diabolical Deeds Division", Position: '~~Vampire Containment Specialist~~ Ultimate Evil Scheme Coordinator', Location: 'Tokyo' });
+    assert.deepEqual(plan.notes, ['Copied from “Speedwagon (parody)”, and no longer following it: meta.FormalName, meta.Position, content.']);
+    assert.deepEqual(db.store.get('pages', PARODY).data.sections[place.section].blocks[place.entry],
+        { use: `[[${block.id}.yml]]`, remarks: 'Kept on the entry' });
+    assert.deepEqual(rendered(db.store, PARODY, place.section, place.entry), expected, 'the page renders as before');
+    assert.match(db.store.get('pages', PARODY).yaml, /\n {10}- "This page overrides the content for itself only"\n/, 'other entries stay as written');
+});
+
+test('extract: under the variant instead, only the overrides are kept', async t => {
+    const db = await tempDb();
+    t.after(db.cleanup);
+    // The parody page overrides the content of Stardust (leadership).
+    const place = { section: 1, entry: 1 };
+    const expected = rendered(db.store, PARODY, place.section, place.entry);
+    const { plan, block } = await extract(db.store, PARODY, { ...place, placement: 'variant' });
+    assert.equal(block.data.title, 'Stardust (leadership) (Joseph Joestar — Parody (EN))', 'a suggested name when none is given');
+    assert.deepEqual(block.data, { title: block.data.title, use: '[[stardust-leadership-3nv6ty.yml]]', content: ['This page overrides the content for itself only'] });
+    assert.deepEqual(plan.notes, []);
+    assert.deepEqual(rendered(db.store, PARODY, place.section, place.entry), expected);
+});
+
+test('extract: overrides of a base become a variant of it; a block written in the page becomes a base', async t => {
+    const db = await tempDb();
+    t.after(db.cleanup);
+    const page = 'default-en-3fr8ws';
+    const profile = { section: 0, entry: 0 };
+    const inline = { section: 2, entry: 2 };
+    const expected = [rendered(db.store, page, profile.section, profile.entry), rendered(db.store, page, inline.section, inline.entry)];
+
+    const variant = await extract(db.store, page, { ...profile, title: 'Joseph, no phone' });
+    assert.deepEqual(variant.block.data, { title: 'Joseph, no phone', use: '[[joseph-joestar-4k7m2q.yml]]', meta: { Mobile: null } });
+
+    const base = await extract(db.store, page, { ...inline, title: 'Another Company' });
+    assert.equal(base.block.data.type, 'employment');
+    assert.equal(base.block.data.use, undefined);
+    assert.equal(base.block.data.remarks, undefined, 'the entry keeps its remarks');
+    assert.equal(db.store.get('pages', page).data.sections[2].blocks[2].remarks, 'Written in the page rather than kept as a block.');
+    assert.deepEqual([rendered(db.store, page, profile.section, profile.entry), rendered(db.store, page, inline.section, inline.entry)], expected);
+});
+
+test('extract: a page with references gets a copy of the new block', async t => {
+    const db = await tempDb();
+    t.after(db.cleanup);
+    const page = db.store.get('pages', PARODY);
+    await db.store.update('pages', PARODY, { yaml: refreshReferencesSource(db.store, page).yaml }, { rev: page.rev });
+    const { block } = await extract(db.store, PARODY, { section: 1, entry: 1, title: 'Stardust, short' });
+    const references = db.store.get('pages', PARODY).data.references;
+    assert.ok(references[`[[${block.id}.yml]]`], 'the new block has a copy');
+    assert.equal(references['[[stardust-leadership-3nv6ty.yml]]'], undefined, 'the block no longer used has none');
+    assert.deepEqual(refreshReferencesSource(db.store, db.store.get('pages', PARODY)).data.references, references, 'the copies are current');
+});
+
+test('extract: entries with nothing of their own are refused', async t => {
+    const db = await tempDb();
+    t.after(db.cleanup);
+    const page = db.store.get('pages', PARODY);
+    assert.throws(() => planExtractBlock(db.store, page, { section: 1, entry: 0 }), /nothing of its own/);
+    assert.throws(() => planExtractBlock(db.store, page, { section: 1, entry: 9 }), /no entry 10 in section 2/);
+    assert.throws(() => planExtractBlock(db.store, page, { section: 1, entry: 1, placement: 'elsewhere' }), /placement/);
+    const missing = await withEntry(db, { use: '[[gone.yml]]', content: ['x'] });
+    assert.throws(() => planExtractBlock(db.store, db.store.get('pages', PARODY), missing), /not a block in the database/);
+});
+
+test('extract: the builder offers it for the same entries as the server', () => {
+    const entries = [
+        { use: '[[a.yml]]' }, { use: '[[a.yml]]', remarks: 'r' }, { use: '[[a.yml]]', content: [] },
+        { use: '[[a.yml]]', title: 'T' }, { type: 'skill' }, { raw: 'x' }, 'text', null,
+    ];
+    assert.deepEqual(entries.map(builder.isExtractable), entries.map(isExtractable));
+    assert.deepEqual(entries.map(isExtractable), [false, false, true, true, true, false, false, false]);
+});
+
+test('extract: only the entry\'s lines are replaced, comments around them kept', () => {
+    const text = 'sections:\n  - blocks:\n      # first\n      - use: "[[a]]"\n        content: ["x"]\n      # before b\n      - use: "[[b]]"\n';
+    assert.equal(replaceEntryLines(text, 0, 0, ['- use: "[[n]]"']),
+        'sections:\n  - blocks:\n      # first\n      - use: "[[n]]"\n      # before b\n      - use: "[[b]]"\n');
+    assert.equal(replaceEntryLines(text, 0, 1, ['- use: "[[n]]"', '  remarks: r']),
+        'sections:\n  - blocks:\n      # first\n      - use: "[[a]]"\n        content: ["x"]\n      # before b\n      - use: "[[n]]"\n        remarks: r\n');
+    assert.equal(replaceEntryLines('sections:\n  - blocks: [{use: "[[a]]", content: []}]\n', 0, 0, ['- use: x']), null, 'a flow-style list cannot be spliced');
+});

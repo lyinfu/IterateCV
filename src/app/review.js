@@ -75,20 +75,21 @@ function fileView(change) {
 }
 
 /**
- * Shows `plan` ({title, changes, warnings}) in `dialog` and resolves true when
+ * Shows `plan` ({title, changes, warnings, notes}) in `dialog` and resolves true when
  * the changes are to be applied, false when the review is cancelled.
  */
 export function reviewChanges(dialog, plan) {
     return new Promise(resolve => {
         const apply = el('button', { value: 'apply', className: 'primary', textContent: 'Apply' });
-        const warnings = plan.warnings?.length
-            ? [el('ul', { className: 'review-warnings' }, ...plan.warnings.map(w => el('li', { textContent: w })))]
-            : [];
+        const list = (items, className) => (items?.length
+            ? [el('ul', { className }, ...items.map(text => el('li', { textContent: text })))]
+            : []);
         dialog.replaceChildren(el('form', { method: 'dialog' },
             el('div', { className: 'review-head' },
                 el('strong', { textContent: plan.title }),
                 el('span', { className: 'review-summary', textContent: changeSummary(plan.changes) })),
-            ...warnings,
+            ...list(plan.notes, 'review-notes'),
+            ...list(plan.warnings, 'review-warnings'),
             el('div', { className: 'review-files' }, ...plan.changes.map(fileView)),
             el('menu', {}, el('button', { value: 'cancel', textContent: 'Cancel' }), apply)));
         dialog.returnValue = '';

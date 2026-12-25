@@ -211,7 +211,8 @@ Unknown types, broken links, cycles, schema violations and template errors becom
   - drag blocks from the list on the left into a section;
   - drag the ⋮⋮ handles to reorder blocks, within or across sections, and to reorder sections;
   - set a section's order: newest first (the default), oldest first, or as arranged. Sections sort by date by default, so a new arrangement only shows in the CV once the section is set to "As arranged"; the builder says so when you reorder a sorted section;
-  - remove a block from the page (the block itself is kept) or a whole section, and **Undo**.
+  - remove a block from the page (the block itself is kept) or a whole section, and **Undo**;
+  - **Make block**: turn an entry's overrides, or a block written in the page, into a block of its own, which the entry then uses (below).
 
   Other fields, overrides and remarks are edited as text: each section and block has a **Text** button that switches to the text view at its line. Builder changes rewrite the page's YAML in the server's format and are unsaved until you **Save**, like typing; just switching views changes nothing. If the YAML cannot be read, the builder says so and points to the text view. A block dropped on the text view inserts its link.
 - **Blocks open in a Write view or a Text view**, with the same kind of switch; the choice is remembered, and Write is the default. The Write view shows `content` as a Markdown list in a prose font, with spellcheck:
@@ -249,7 +250,17 @@ An operation that changes files beyond the open one is planned first, as a chang
 - **Planning** (`POST /api/plans/:operation`) never writes. A new file gets its id when planned, so the other changes in the set can link to it. Each change carries the `rev` it was planned against.
 - **Applying** (`POST /api/changes`) writes nothing if any file changed or was created since planning. The app then offers to review again. Otherwise it creates new files first, then changes files, and deletes last, so a failure part-way leaves an extra file, never a broken link, and the error lists what was already applied.
 - A change is `{op: create, collection, id, title, yaml}`, `{op: update, …, rev, before, yaml}` or `{op: delete, …, rev, before}`; `before` and `title` are only for the review.
-- Operations: `refresh-references` (`{page}`).
+- Operations: `refresh-references` (`{page}`) and `extract-block` (`{page, section, entry, title?, placement?}`, see below).
+
+### Making a block from a page entry
+
+**Make block**, on a builder entry that has something of its own, saves it as a new block and makes the entry use it. The page renders as before; only the new block's `title`, its name, is new. The page has to be saved first, since the block is made from the saved file.
+
+- **An entry that overrides a variant** V (of base B) becomes, by default, another variant of B next to V. It takes V's own fields along with the entry's overrides (meta field by field, other keys whole), and the review lists the fields copied from V, which no longer follow V. **Under V** instead makes it a variant of V with only the overrides.
+- **An entry that overrides a base block** becomes a variant of it, with the overrides.
+- **A block written in the page** becomes a base block.
+- The entry keeps its `remarks`, and only its own lines in the page change. A page with `references` gets them refreshed, so they hold a copy of the new block.
+- The app suggests a name from the block and the page; the id comes from the name, as for any new block.
 
 ### API
 
@@ -267,7 +278,7 @@ An operation that changes files beyond the open one is planned first, as a chang
 | `GET /api/doctor` | all issues |
 | `GET /api/events` | server-sent events when records or meta change |
 | `GET /render/:page` | the page as an HTML document; `?pages` lays it out with Paged.js, and `&print` then opens the print dialog |
-| `GET /builder.js`, `GET /writer.js`, `GET /content-markdown.js`, `GET /top-level-key.js`, `GET /line-diff.js`, `GET /review.js`, `GET /paged-preview.js`, `GET /vendor/js-yaml.mjs`, `GET /vendor/paged.polyfill.js` | scripts the app loads |
+| `GET /builder.js`, `GET /writer.js`, `GET /content-markdown.js`, `GET /top-level-key.js`, `GET /line-diff.js`, `GET /review.js`, `GET /section-lines.js`, `GET /paged-preview.js`, `GET /vendor/js-yaml.mjs`, `GET /vendor/paged.polyfill.js` | scripts the app loads |
 
 ## Not done yet
 

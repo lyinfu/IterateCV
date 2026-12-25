@@ -9,6 +9,7 @@
 │   ├── app.html          the management UI
 │   ├── builder.js        the page builder, loaded by app.html
 │   ├── paged-preview.js  sets up Paged.js, for the preview's Pages mode and Print pages…
+│   ├── review.js         the review of a change set, loaded by app.html
 │   ├── cli.js            serve | doctor | render | port | migrate
 │   └── lib/              the server and the database code
 ├── test/                 the test suites (npm test)
@@ -163,7 +164,7 @@ A rule is part of the page, so a standalone copy sorts the same way in any datab
 A page usually only references blocks, but it can also carry a copy of each block it uses, resolved through every `use`. A page with copies renders on its own: a block missing from the database falls back to the copy, with a warning. When the database has the block, the database wins, and a copy that differs from it is flagged as out of date. Copies that no section uses are flagged by the doctor.
 
 - `settings.hiddenMeta` leaves fields out of the copies. An entry is either a field name, hidden in every type, or `type.field`. `settings.hiddenTypes` leaves out copies of whole types. As in v1, these only control what is written into `references`: in the database, the page still renders those fields. To hide a field when rendering, override it with an empty value in `sections`. Hidden fields don't count when checking whether a copy is out of date.
-- **Refresh references** rewrites only the `references` key; everything else in the file stays as written.
+- **Refresh references** rewrites only the `references` key; everything else in the file stays as written. It shows the change for review first (see [Change sets](#change-sets)), and says so when the references are already up to date.
 - **Standalone copy**, or `node src/app/cli.js port <page>`, saves a new page with the copies.
 
 ## Types
@@ -241,6 +242,15 @@ Unknown types, broken links, cycles, schema violations and template errors becom
 - The app follows changes made outside it, in Obsidian or a text editor: the lists and preview update, and an open record reloads unless it has unsaved edits.
 - The server listens on 127.0.0.1 only, accepts only `localhost` Host headers, and takes writes as JSON only, so web pages can't drive it.
 
+### Change sets
+
+An operation that changes files beyond the open one is planned first, as a change set, and shown for review: each file it creates, changes or deletes, with a diff of its frontmatter: side by side for a changed file, one-sided for a new or deleted one, long lines wrapped, long unchanged stretches folded, and deleted files collapsed and the plan's warnings. Nothing is written until **Apply**.
+
+- **Planning** (`POST /api/plans/:operation`) never writes. A new file gets its id when planned, so the other changes in the set can link to it. Each change carries the `rev` it was planned against.
+- **Applying** (`POST /api/changes`) writes nothing if any file changed or was created since planning. The app then offers to review again. Otherwise it creates new files first, then changes files, and deletes last, so a failure part-way leaves an extra file, never a broken link, and the error lists what was already applied.
+- A change is `{op: create, collection, id, title, yaml}`, `{op: update, …, rev, before, yaml}` or `{op: delete, …, rev, before}`; `before` and `title` are only for the review.
+- Operations: `refresh-references` (`{page}`).
+
 ### API
 
 | Method and path | |
@@ -251,11 +261,13 @@ Unknown types, broken links, cycles, schema violations and template errors becom
 | `POST /api/data/:collection` | create `{yaml \| data, idHint}` |
 | `POST /api/preview` | `{page \| block, draft?: {collection, id, yaml}}` → `{html, warnings}` |
 | `POST /api/data/:collection/:id/duplicate` | copy a record under a new id; `{title?}` |
-| `POST /api/data/pages/:id/port` | `{mode: "refresh", rev}` or `{mode: "copy"}` |
+| `POST /api/data/pages/:id/port` | `{mode: "copy"}`: save a standalone copy |
+| `POST /api/plans/:operation` | plan a change set without writing: `{title, changes, warnings}` |
+| `POST /api/changes` | apply `{changes}`, as planned → `{applied}`; 409 if a file changed since |
 | `GET /api/doctor` | all issues |
 | `GET /api/events` | server-sent events when records or meta change |
 | `GET /render/:page` | the page as an HTML document; `?pages` lays it out with Paged.js, and `&print` then opens the print dialog |
-| `GET /builder.js`, `GET /writer.js`, `GET /content-markdown.js`, `GET /top-level-key.js`, `GET /paged-preview.js`, `GET /vendor/js-yaml.mjs`, `GET /vendor/paged.polyfill.js` | scripts the app loads |
+| `GET /builder.js`, `GET /writer.js`, `GET /content-markdown.js`, `GET /top-level-key.js`, `GET /line-diff.js`, `GET /review.js`, `GET /paged-preview.js`, `GET /vendor/js-yaml.mjs`, `GET /vendor/paged.polyfill.js` | scripts the app loads |
 
 ## Not done yet
 

@@ -4,8 +4,10 @@
 // The page's `settings` control what is copied (see withReferences).
 import { Resolver, findReference, isHiddenType, snapshot } from './resolve.js';
 import { toLink } from './links.js';
-import { dumpYaml } from './record.js';
+import { dumpYaml, nameOf } from './record.js';
 import { spliceTopLevelKey } from './top-level-key.js';
+import { updateChange } from './changes.js';
+import { AppError } from './errors.js';
 
 /**
  * Replaces one top-level key in YAML source, leaving everything else (comments
@@ -53,4 +55,20 @@ export function withReferences(store, pageData) {
 export function refreshReferencesSource(store, record) {
     const { data, warnings } = withReferences(store, record.data);
     return { yaml: replaceTopLevelKey(record.yaml, 'references', data.references), data, warnings };
+}
+
+// A saved file's frontmatter is read back without its final newline.
+const sameSource = (a, b) => a.replace(/\s+$/, '') === b.replace(/\s+$/, '');
+
+/** A change set that refreshes the page's `references`; empty when they are up to date. */
+export function planRefreshReferences(store, record) {
+    if (record.error) {
+        throw new AppError(`page "${record.id}" cannot be read: ${record.error}`);
+    }
+    const { yaml, warnings } = refreshReferencesSource(store, record);
+    return {
+        title: `Refresh the references of ${nameOf(record)}`,
+        changes: sameSource(yaml, record.yaml) ? [] : [updateChange(record, yaml)],
+        warnings,
+    };
 }

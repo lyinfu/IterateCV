@@ -1,14 +1,8 @@
 // Duplicates a record: the same file, under a new id, with only `title`
 // changed so the copy can be told apart.
 import { replaceTopLevelKey } from './port.js';
-import { dumpYaml } from './record.js';
+import { dumpYaml, nameOf } from './record.js';
 import { typeOfNew } from './resolve.js';
-
-/** The record's name as people see it: its title, a FormalName, or its id. */
-export function nameOf(record) {
-    const data = record.data ?? {};
-    return String(data.title ?? data.meta?.FormalName ?? record.id);
-}
 
 export async function duplicateRecord(store, record, { title } = {}) {
     const newTitle = title ?? `${nameOf(record)} (copy)`;

@@ -6,10 +6,14 @@
 import { dumpYaml, parseLink, parseYaml } from '/builder.js';
 import { spliceTopLevelKey } from '/top-level-key.js';
 import {
-    BULLET, INDENT, bulletAt, contentToMarkdown, indentWidth, markdownToContent, sameContent, shownItemCount, writableContent,
+    BULLET, bulletAt, contentToMarkdown, markdownToContent, sameContent, shownItemCount, writableContent,
 } from '/content-markdown.js';
 
 // ---------- editing keys
+
+// Nesting is shown as tabs, so CSS tab-size (writer.indentSize in config.yaml) sets how wide it looks.
+const LEVEL = '\t';
+const outdented = line => line.replace(/^\t|^ {1,2}/, '');
 
 const MODIFIER_KEYS = new Set(['Shift', 'Control', 'Alt', 'Meta']);
 
@@ -57,9 +61,9 @@ function onEnter(area, e) {
     const indent = bullet[1];
     const text = bullet[2] ?? '';
     if (e.shiftKey) {
-        typeText(area, `\n${indent}${INDENT}`);
+        typeText(area, `\n${indent}${LEVEL}`);
     } else if (!text.trim()) {
-        typeText(area, indentWidth(indent) >= INDENT.length ? `${indent.slice(INDENT.length)}- ` : '', line.start, line.end);
+        typeText(area, indent ? `${outdented(indent)}- ` : '', line.start, line.end);
     } else if (area.selectionStart < line.end - text.length) {
         // Before the bullet's text: a new bullet above it.
         typeText(area, `${indent}- \n`, line.start, line.start);
@@ -77,7 +81,7 @@ function shiftLines(area, outdent) {
     const to = lastLineEnd < 0 ? value.length : lastLineEnd;
     const before = value.slice(from, to);
     const after = before.split('\n')
-        .map(line => (outdent ? line.replace(/^ {1,2}|^\t/, '') : line && INDENT + line))
+        .map(line => (outdent ? outdented(line) : line && LEVEL + line))
         .join('\n');
     if (after === before) {
         return;
@@ -133,7 +137,7 @@ export function inheritedView(base) {
         };
     }
     return {
-        markdown: contentToMarkdown(content),
+        markdown: contentToMarkdown(content, LEVEL),
         message: content.length
             ? `These bullets are inherited from “${base.title}”. Override to write this variant’s own, starting from a copy.`
             : `This variant inherits its bullets from “${base.title}”, which has none yet. Override to write this variant’s own.`,
@@ -261,7 +265,7 @@ export function mountWriter(container, ctx) {
             return;
         }
         show({
-            markdown: contentToMarkdown(content),
+            markdown: contentToMarkdown(content, LEVEL),
             canEdit: true,
             buttons: isVariant ? [['Use inherited', 'Remove this variant’s own bullets, so it shows the ones it inherits', useBase]] : [],
         });

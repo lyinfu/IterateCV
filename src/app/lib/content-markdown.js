@@ -15,21 +15,22 @@ const isText = v => typeof v === 'string' || typeof v === 'number';
 export const indentWidth = indent => indent.replace(/\t/g, INDENT).length;
 export const sameContent = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
-function bulletLines(text, indent) {
-    return String(text).split('\n').map((line, i) => (i ? `${indent}${INDENT}${line}` : `${indent}- ${line}`));
+function bulletLines(text, indent, level) {
+    return String(text).split('\n').map((line, i) => (i ? `${indent}${level}${line}` : `${indent}- ${line}`));
 }
 
-export function contentToMarkdown(content) {
+/** `level` is one level of nesting: two spaces, or a tab for a view that sets how wide it looks. */
+export function contentToMarkdown(content, level = INDENT) {
     const lines = [];
     for (const item of content) {
         if (!isMapping(item)) {
-            lines.push(...bulletLines(item, ''));
+            lines.push(...bulletLines(item, '', level));
             continue;
         }
         for (const [heading, items] of Object.entries(item)) {
-            lines.push(...bulletLines(heading, ''));
+            lines.push(...bulletLines(heading, '', level));
             // An empty bullet keeps a heading that has no items yet.
-            lines.push(...(items.length ? items.flatMap(text => bulletLines(text, INDENT)) : [`${INDENT}- `]));
+            lines.push(...(items.length ? items.flatMap(text => bulletLines(text, level, level)) : [`${level}- `]));
         }
     }
     return lines.join('\n');

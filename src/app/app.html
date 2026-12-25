@@ -4,20 +4,30 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>IterateCV</title>
+<!-- settings -->
+<script>
+  // ui.theme in config.yaml: light, dark, or auto to follow the system.
+  {
+    const root = document.documentElement;
+    const systemDark = matchMedia("(prefers-color-scheme: dark)");
+    const apply = () => root.classList.toggle("dark", root.dataset.theme === "dark" || (root.dataset.theme !== "light" && systemDark.matches));
+    apply();
+    systemDark.addEventListener("change", apply);
+  }
+</script>
 <style>
   :root {
     --bg: #f6f6f4; --panel: #fff; --ink: #1d1d1b; --muted: #6b6b66; --line: #deded8;
     --accent: #2f5d8a; --accent-ink: #fff; --warn: #8a5a00; --warn-bg: #fff6e0; --err: #a32020; --err-bg: #fdeaea;
     --added-bg: #e6f4e6; --removed-bg: #fbe9e9; --added-word-bg: #b5e0b5; --removed-word-bg: #f3bfbf;
     --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-    color-scheme: light dark;
+    color-scheme: light;
   }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #1b1c1e; --panel: #232427; --ink: #e8e8e4; --muted: #9a9a94; --line: #36373b;
-      --accent: #7fb0e0; --accent-ink: #10202f; --warn: #f0c060; --warn-bg: #3a3020; --err: #f08080; --err-bg: #3a2020;
-      --added-bg: #1f3324; --removed-bg: #3a2224; --added-word-bg: #2f5e3a; --removed-word-bg: #6b3236;
-    }
+  :root.dark {
+    --bg: #1b1c1e; --panel: #232427; --ink: #e8e8e4; --muted: #9a9a94; --line: #36373b;
+    --accent: #7fb0e0; --accent-ink: #10202f; --warn: #f0c060; --warn-bg: #3a3020; --err: #f08080; --err-bg: #3a2020;
+    --added-bg: #1f3324; --removed-bg: #3a2224; --added-word-bg: #2f5e3a; --removed-word-bg: #6b3236;
+    color-scheme: dark;
   }
   * { box-sizing: border-box; }
   .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -149,7 +159,8 @@
   .w-actions { display: flex; gap: 4px; }
   .w-notice { padding: 8px 14px; color: var(--muted); border-bottom: 1px solid var(--line); background: var(--bg); }
   .w-notice[hidden] { display: none; }
-  textarea.w-text { flex: 1; height: auto; min-height: 0; padding: 14px 18px; font: 15px/1.65 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  textarea.w-text { flex: 1; height: auto; min-height: 0; padding: 14px 18px; color: var(--writer-ink); background: var(--writer-bg);
+                    font: var(--writer-font-size)/1.65 var(--writer-font-family); tab-size: var(--writer-indent); }
   textarea.w-text[readonly] { color: var(--muted); }
   textarea.w-text[hidden] { display: none; }
   .w-help { padding: 5px 14px; border-top: 1px solid var(--line); color: var(--muted); font-size: 11px; }

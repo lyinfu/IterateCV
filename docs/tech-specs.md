@@ -3,7 +3,7 @@
 
 ```text
 .
-├── config.example.yaml   the settings template (general: dataDir, port, defaultTheme, defaultLang; preview: otherVariantsOpacity)
+├── config.example.yaml   the settings template (general: dataDir, port, defaultTheme, defaultLang; preview: otherVariantsOpacity; ui: theme; writer: font, colours, indent size)
 ├── config.yaml           your own settings, copied from the template; not tracked by git
 ├── src/app/
 │   ├── app.html          the management UI
@@ -232,6 +232,8 @@ Unknown types, broken links, cycles, schema violations and template errors becom
   - A variant with no `content` of its own shows the bullets it inherits, read-only, from its base's saved file: **Override** copies them into the variant to change them. Inherited bullets the view cannot show are copied as they are, to edit in the text view. A variant with its own bullets has **Use inherited**, which removes them.
   - Content the view cannot show without changing it (items nested deeper, values other than text, a multi-line item that looks like a list) is left to the text view, and the Write view says so.
   - Saving, here or in the text view, keeps the caret where it was.
+  - The `writer` settings in `config.yaml` set its font family and size, its text and background colours for the light and the dark theme (empty: the app's own), and `indentSize`, how wide a nesting level looks, in spaces. The view shows each level as a tab, sized by CSS `tab-size`; the YAML is written the same whatever the setting.
+- **The UI theme** follows the system by default; `ui.theme` in `config.yaml` sets it to `light` or `dark` instead. The server writes these settings into the app's head as it serves it, so the app opens in the right colours. Setting values are checked when the config is read and go into the CSS as written, so they cannot contain `;`, `{`, `}`, `<`, `>` or `\`. A change takes effect when the app is restarted and reloaded.
 - The sidebar's head (the title and **Doctor**, then the filter with **‹ ›** beside it) stays in place as the lists scroll, and so do the title of the section being scrolled (**Pages** or **Blocks**, with its **+ New**) and the heading of its type, below it, until that section or type ends. The filter shows the pages and blocks whose title or file name contains every word typed, in any case; a block that does not match stays, muted, when a variant of it does. Enter opens the first item; **×** in the filter, or Escape, clears it.
 - **‹** and **›** go back and forward through the files opened, as in a browser, skipping files deleted since. The history lasts until the app is reloaded.
 - In the sidebar, ↑ and ↓ open the neighbouring item; ↑ from the first item returns to the filter, and ↓ from the filter opens the first item.

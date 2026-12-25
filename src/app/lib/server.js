@@ -18,6 +18,7 @@ import { AppError, NotFoundError } from './errors.js';
 import { isSafeName } from './ids.js';
 import { PAGE_TYPES } from './pages.js';
 import { duplicateRecord } from './duplicate.js';
+import { appHtmlWithSettings } from './app-settings.js';
 
 const APP_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const APP_HTML = path.join(APP_DIR, 'app.html');
@@ -172,7 +173,7 @@ export async function handle(app, req, res) {
     const method = req.method;
 
     if (method === 'GET' && (url.pathname === '/' || url.pathname === '/app.html')) {
-        return send(res, 200, await fsp.readFile(APP_HTML, 'utf8'), 'text/html; charset=utf-8');
+        return send(res, 200, appHtmlWithSettings(await fsp.readFile(APP_HTML, 'utf8'), app.config), 'text/html; charset=utf-8');
     }
 
     if (method === 'GET' && Object.hasOwn(APP_FILES, url.pathname)) {

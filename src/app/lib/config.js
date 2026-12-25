@@ -6,7 +6,18 @@ import { parseYaml } from './record.js';
 export const DEFAULTS = {
     general: { dataDir: './db', port: 4828, defaultTheme: 'default', defaultLang: 'en' },
     preview: { otherVariantsOpacity: 0.65 },
+    ui: { theme: 'auto' },
+    writer: {
+        fontFamily: 'system-ui, -apple-system, "Segoe UI", sans-serif',
+        fontSize: 15,
+        indentSize: 2,
+        // Null colours are the app's own, which follow the theme.
+        light: { color: null, background: null },
+        dark: { color: null, background: null },
+    },
 };
+
+export const UI_THEMES = ['auto', 'light', 'dark'];
 
 /**
  * Reads a config file (config.yaml; config.example.yaml is the template). Settings are grouped by
@@ -36,26 +47,77 @@ export async function loadConfig(file) {
                 : `${configPath}: unknown settings group \`${key}\``);
         }
     }
+    const setting = key => `${configPath}: \`${key}\``;
     const config = {};
     for (const [group, defaults] of Object.entries(DEFAULTS)) {
         const values = raw[group] ?? {};
         if (!isMapping(values)) {
-            throw new Error(`${configPath}: \`${group}\` must be a mapping`);
+            throw new Error(`${setting(group)} must be a mapping`);
         }
-        config[group] = { ...defaults, ...values };
+        config[group] = mergedGroup(defaults, values, key => setting(`${group}.${key}`));
     }
     config.general.dataDir = path.resolve(path.dirname(configPath), String(config.general.dataDir));
     config.general.port = Number(config.general.port);
-    config.preview.otherVariantsOpacity = opacityFrom(config.preview.otherVariantsOpacity, `${configPath}: \`preview.otherVariantsOpacity\``);
+    config.preview.otherVariantsOpacity = numberFrom(config.preview.otherVariantsOpacity, setting('preview.otherVariantsOpacity'), { min: 0, max: 1 });
+    config.ui.theme = themeFrom(config.ui.theme, setting('ui.theme'));
+    config.writer = writerFrom(config.writer, key => setting(`writer.${key}`));
     return config;
 }
 
-function opacityFrom(value, name) {
-    const opacity = Number(value);
-    if (value === null || value === '' || !Number.isFinite(opacity) || opacity < 0 || opacity > 1) {
-        throw new Error(`${name} must be a number from 0 to 1, not ${JSON.stringify(value)}`);
+/** Defaults overridden by values, one level deeper for settings that are themselves mappings (`writer.light`). */
+function mergedGroup(defaults, values, name) {
+    const merged = { ...defaults, ...values };
+    for (const [key, value] of Object.entries(defaults)) {
+        if (!isMapping(value)) {
+            continue;
+        }
+        const own = values[key] ?? {};
+        if (!isMapping(own)) {
+            throw new Error(`${name(key)} must be a mapping`);
+        }
+        merged[key] = { ...value, ...own };
     }
-    return opacity;
+    return merged;
+}
+
+function themeFrom(value, name) {
+    if (!UI_THEMES.includes(value)) {
+        throw new Error(`${name} must be one of ${UI_THEMES.join(', ')}, not ${JSON.stringify(value)}`);
+    }
+    return value;
+}
+
+function writerFrom(writer, name) {
+    const colours = scheme => ({
+        color: cssValueFrom(writer[scheme].color, name(`${scheme}.color`), { optional: true }),
+        background: cssValueFrom(writer[scheme].background, name(`${scheme}.background`), { optional: true }),
+    });
+    return {
+        fontFamily: cssValueFrom(writer.fontFamily, name('fontFamily')),
+        fontSize: numberFrom(writer.fontSize, name('fontSize'), { min: 6, max: 72 }),
+        indentSize: numberFrom(writer.indentSize, name('indentSize'), { min: 1, max: 16 }),
+        light: colours('light'),
+        dark: colours('dark'),
+    };
+}
+
+// Values go into the app's CSS as written, so they cannot end a declaration or the style element.
+function cssValueFrom(value, name, { optional = false } = {}) {
+    if (optional && (value === null || value === '')) {
+        return null;
+    }
+    if (typeof value !== 'string' || !value.trim() || /[;{}<>\\]/.test(value)) {
+        throw new Error(`${name} must be a CSS value without ; { } < > or \\, not ${JSON.stringify(value)}`);
+    }
+    return value.trim();
+}
+
+function numberFrom(value, name, { min, max }) {
+    const number = Number(value);
+    if (value === null || value === '' || !Number.isFinite(number) || number < min || number > max) {
+        throw new Error(`${name} must be a number from ${min} to ${max}, not ${JSON.stringify(value)}`);
+    }
+    return number;
 }
 
 function isMapping(value) {

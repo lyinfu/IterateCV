@@ -1,6 +1,8 @@
 // The review of a change set (see lib/changes.js): every file it creates,
 // changes or deletes, as a diff of its frontmatter, before anything is written.
-// A changed file is shown side by side; a new or deleted one has one side only.
+// Files are shown side by side, before on the left and after on the right,
+// so every file in a set reads the same way. A set that only creates files,
+// or only deletes them, has one side to show, so it uses the full width.
 import { diffLines, foldUnchanged, sideBySide } from '/line-diff.js';
 
 const OPS = {
@@ -23,6 +25,11 @@ export function changeSummary(changes) {
         .filter(([count]) => count)
         .map(([count, noun]) => `${count} ${noun}`)
         .join(', ');
+}
+
+/** Whether a change set is shown side by side: all but a set of only new files, or only deleted ones. */
+export function usesTwoColumns(changes) {
+    return new Set(changes.map(c => c.op)).size > 1 || changes.some(c => c.op === 'update');
 }
 
 /** The diff a change makes: a new file is all added, a deleted one all removed. */
@@ -60,7 +67,7 @@ function oneSidedRows(lines, numberOf) {
         : el('div', { className: 'review-row' }, ...side(row, numberOf))));
 }
 
-function fileView(change) {
+function fileView(change, twoColumns) {
     const lines = changeDiff(change);
     const count = kind => lines.filter(l => l.kind === kind).length;
     return el('details', { className: `review-file review-file--${change.op}`, open: change.op !== 'delete' },
@@ -69,7 +76,7 @@ function fileView(change) {
             el('span', { className: 'review-name', textContent: change.title ?? change.id }),
             el('span', { className: 'review-path', textContent: `${change.collection}/${change.id}.yml.md` }),
             el('span', { className: 'review-counts', textContent: `+${count('added')} −${count('removed')}` })),
-        change.op === 'update'
+        twoColumns
             ? el('div', { className: 'review-diff review-diff--split' }, ...sideBySideRows(lines))
             : el('div', { className: 'review-diff' }, ...oneSidedRows(lines, l => l.before ?? l.after)));
 }
@@ -90,7 +97,7 @@ export function reviewChanges(dialog, plan) {
                 el('span', { className: 'review-summary', textContent: changeSummary(plan.changes) })),
             ...list(plan.notes, 'review-notes'),
             ...list(plan.warnings, 'review-warnings'),
-            el('div', { className: 'review-files' }, ...plan.changes.map(fileView)),
+            el('div', { className: 'review-files' }, ...plan.changes.map(change => fileView(change, usesTwoColumns(plan.changes)))),
             el('menu', {}, el('button', { value: 'cancel', textContent: 'Cancel' }), apply)));
         dialog.returnValue = '';
         dialog.onclose = () => resolve(dialog.returnValue === 'apply');

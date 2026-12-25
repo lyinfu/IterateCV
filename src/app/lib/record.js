@@ -37,6 +37,12 @@ export function dumpYaml(data) {
     return yaml.dump(data, { ...YAML_OPTIONS, lineWidth: -1, noRefs: true, quotingType: '"' });
 }
 
+/** The record's name as people see it: its title, a FormalName, or its id. */
+export function nameOf(record) {
+    const data = record.data ?? {};
+    return String(data.title ?? data.meta?.FormalName ?? record.id);
+}
+
 /** Splits a file into its frontmatter source and body. A file without frontmatter has empty data. */
 export function splitFrontmatter(text) {
     if (text.charCodeAt(0) === 0xfeff) {

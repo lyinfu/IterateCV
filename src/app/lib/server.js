@@ -8,7 +8,8 @@ import { Store, publicRecord } from './store.js';
 import { loadRegistry } from './registry.js';
 import { renderBlockPreview, renderPage, renderVariantsPreview } from './render.js';
 import { BLOCKS, PAGES, Resolver, typeOfNew } from './resolve.js';
-import { refreshReferencesSource, withReferences } from './port.js';
+import { planRefreshReferences, withReferences } from './port.js';
+import { applyChanges } from './changes.js';
 import { checkDatabase } from './doctor.js';
 import { dumpYaml, parseYaml } from './record.js';
 import { AppError, NotFoundError } from './errors.js';
@@ -24,13 +25,19 @@ const PAGEDJS_DIST = path.join(path.dirname(fileURLToPath(import.meta.resolve('p
 const APP_FILES = {
     '/builder.js': path.join(APP_DIR, 'builder.js'),
     '/content-markdown.js': path.join(APP_DIR, 'lib', 'content-markdown.js'),
+    '/line-diff.js': path.join(APP_DIR, 'lib', 'line-diff.js'),
     '/paged-preview.js': path.join(APP_DIR, 'paged-preview.js'),
+    '/review.js': path.join(APP_DIR, 'review.js'),
     '/top-level-key.js': path.join(APP_DIR, 'lib', 'top-level-key.js'),
     '/writer.js': path.join(APP_DIR, 'writer.js'),
     '/vendor/js-yaml.mjs': fileURLToPath(import.meta.resolve('js-yaml')), // its ESM build,
     '/vendor/paged.polyfill.js': path.join(PAGEDJS_DIST, 'paged.polyfill.js'),
 };
 const MAX_BODY = 2 * 1024 * 1024;
+// Operations that change several files: each plans a change set for review, applied by POST /api/changes.
+const PLANNERS = {
+    'refresh-references': (store, body) => planRefreshReferences(store, store.require(PAGES, String(body.page))),
+};
 // The server is for this machine only: there is no setting to listen elsewhere.
 const LISTEN_HOST = '127.0.0.1';
 const MIME = {
@@ -238,6 +245,19 @@ export async function handle(app, req, res) {
         throw new AppError('send "page" or "block"');
     }
 
+    if (area === 'plans' && method === 'POST' && collection && !id) {
+        const planner = Object.hasOwn(PLANNERS, collection) ? PLANNERS[collection] : null;
+        if (!planner) {
+            throw new NotFoundError(`no operation "${collection}"`);
+        }
+        return send(res, 200, planner(store, await readJson(req)));
+    }
+
+    if (area === 'changes' && method === 'POST' && !collection) {
+        const body = await readJson(req);
+        return send(res, 200, { applied: await applyChanges(store, body.changes) });
+    }
+
     if (area !== 'data' || !collection) {
         throw new NotFoundError('not found');
     }
@@ -302,17 +322,12 @@ export async function handle(app, req, res) {
         return send(res, 201, publicRecord(copy));
     }
 
-    // Pages: rebuild `references` in place, or save a standalone copy as a new page.
+    // Pages: save a standalone copy as a new page. Refreshing references in place is a plan: refresh-references.
     if (collection === PAGES && id && action === 'port' && method === 'POST') {
         const body = await readJson(req);
         const record = store.require(PAGES, id);
         if (record.error) {
             throw new AppError(`page "${id}" cannot be read: ${record.error}`);
-        }
-        if (body.mode === 'refresh') {
-            const { yaml, warnings } = refreshReferencesSource(store, record);
-            const saved = await store.update(PAGES, id, { yaml }, { rev: body.rev });
-            return send(res, 200, { record: publicRecord(saved), warnings });
         }
         if (body.mode === 'copy') {
             const { data, warnings } = withReferences(store, record.data);
@@ -320,7 +335,7 @@ export async function handle(app, req, res) {
             const saved = await store.create(PAGES, { yaml: dumpYaml(data) }, { idHint: data.title, fallback: typeOfNew(store, PAGES, data) });
             return send(res, 201, { record: publicRecord(saved), warnings });
         }
-        throw new AppError('"mode" must be "refresh" or "copy"');
+        throw new AppError('"mode" must be "copy"');
     }
 
     throw new NotFoundError('not found');

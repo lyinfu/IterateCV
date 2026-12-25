@@ -18,15 +18,21 @@ export async function loadAppModules() {
         '/vendor/js-yaml.mjs': import.meta.resolve('js-yaml'),
         '/top-level-key.js': pathToFileURL(path.join(APP_DIR, 'lib', 'top-level-key.js')).href,
         '/content-markdown.js': pathToFileURL(path.join(APP_DIR, 'lib', 'content-markdown.js')).href,
+        '/line-diff.js': pathToFileURL(path.join(APP_DIR, 'lib', 'line-diff.js')).href,
         '/builder.js': pathToFileURL(path.join(dir, 'builder.mjs')).href,
         '/writer.js': pathToFileURL(path.join(dir, 'writer.mjs')).href,
+        '/review.js': pathToFileURL(path.join(dir, 'review.mjs')).href,
     };
-    for (const name of ['builder', 'writer']) {
+    for (const name of ['builder', 'writer', 'review']) {
         const source = await fsp.readFile(path.join(APP_DIR, `${name}.js`), 'utf8');
         const linked = source.replace(/from '(\/[^']+)'/g, (match, url) => `from ${JSON.stringify(urls[url] ?? url)}`);
         await fsp.writeFile(path.join(dir, `${name}.mjs`), linked);
     }
-    return { builder: await import(urls['/builder.js']), writer: await import(urls['/writer.js']) };
+    return {
+        builder: await import(urls['/builder.js']),
+        writer: await import(urls['/writer.js']),
+        review: await import(urls['/review.js']),
+    };
 }
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));

@@ -1,0 +1,99 @@
+// The review of a change set (see lib/changes.js): every file it creates,
+// changes or deletes, as a diff of its frontmatter, before anything is written.
+// A changed file is shown side by side; a new or deleted one has one side only.
+import { diffLines, foldUnchanged, sideBySide } from '/line-diff.js';
+
+const OPS = {
+    create: { label: 'New', noun: 'new' },
+    update: { label: 'Changed', noun: 'changed' },
+    delete: { label: 'Deleted', noun: 'deleted' },
+};
+const SIGNS = { added: '+', removed: '−', same: ' ' };
+
+const el = (tag, props = {}, ...children) => {
+    const node = Object.assign(document.createElement(tag), props);
+    node.append(...children);
+    return node;
+};
+
+/** "1 new, 2 changed" */
+export function changeSummary(changes) {
+    return Object.entries(OPS)
+        .map(([op, { noun }]) => [changes.filter(c => c.op === op).length, noun])
+        .filter(([count]) => count)
+        .map(([count, noun]) => `${count} ${noun}`)
+        .join(', ');
+}
+
+/** The diff a change makes: a new file is all added, a deleted one all removed. */
+export function changeDiff(change) {
+    return diffLines(change.op === 'create' ? '' : change.before, change.op === 'delete' ? '' : change.yaml);
+}
+
+function skippedRow({ count }) {
+    return el('div', { className: 'review-row review-row--skipped', textContent: `⋯ ${count} unchanged line${count === 1 ? '' : 's'}` });
+}
+
+/** A wrapped line continues under its text, after the indent and any list marker, as YAML reads. */
+function hangingIndent(text) {
+    const width = /^ *(?:- )*/.exec(text)[0].length;
+    return width ? `padding-left: ${width}ch; text-indent: -${width}ch` : '';
+}
+
+/** One side of a row: the line's number, its sign and its text, or blank cells when this side has no line. */
+function side(line, numberOf) {
+    const kind = line?.kind ?? 'none';
+    return [
+        el('span', { className: `review-no review-cell--${kind}`, textContent: line ? numberOf(line) : '' }),
+        el('span', { className: `review-sign review-cell--${kind}`, textContent: line ? SIGNS[kind] : '', ariaHidden: 'true' }),
+        el('code', { className: `review-text review-cell--${kind}`, textContent: line?.text ?? '', style: hangingIndent(line?.text ?? '') }),
+    ];
+}
+
+function sideBySideRows(lines) {
+    return sideBySide(foldUnchanged(lines)).map(row => (row.kind === 'skipped' ? skippedRow(row)
+        : el('div', { className: 'review-row' }, ...side(row.before, l => l.before), ...side(row.after, l => l.after))));
+}
+
+function oneSidedRows(lines, numberOf) {
+    return foldUnchanged(lines).map(row => (row.kind === 'skipped' ? skippedRow(row)
+        : el('div', { className: 'review-row' }, ...side(row, numberOf))));
+}
+
+function fileView(change) {
+    const lines = changeDiff(change);
+    const count = kind => lines.filter(l => l.kind === kind).length;
+    return el('details', { className: `review-file review-file--${change.op}`, open: change.op !== 'delete' },
+        el('summary', {},
+            el('span', { className: 'review-op', textContent: OPS[change.op].label }),
+            el('span', { className: 'review-name', textContent: change.title ?? change.id }),
+            el('span', { className: 'review-path', textContent: `${change.collection}/${change.id}.yml.md` }),
+            el('span', { className: 'review-counts', textContent: `+${count('added')} −${count('removed')}` })),
+        change.op === 'update'
+            ? el('div', { className: 'review-diff review-diff--split' }, ...sideBySideRows(lines))
+            : el('div', { className: 'review-diff' }, ...oneSidedRows(lines, l => l.before ?? l.after)));
+}
+
+/**
+ * Shows `plan` ({title, changes, warnings}) in `dialog` and resolves true when
+ * the changes are to be applied, false when the review is cancelled.
+ */
+export function reviewChanges(dialog, plan) {
+    return new Promise(resolve => {
+        const apply = el('button', { value: 'apply', className: 'primary', textContent: 'Apply' });
+        const warnings = plan.warnings?.length
+            ? [el('ul', { className: 'review-warnings' }, ...plan.warnings.map(w => el('li', { textContent: w })))]
+            : [];
+        dialog.replaceChildren(el('form', { method: 'dialog' },
+            el('div', { className: 'review-head' },
+                el('strong', { textContent: plan.title }),
+                el('span', { className: 'review-summary', textContent: changeSummary(plan.changes) })),
+            ...warnings,
+            el('div', { className: 'review-files' }, ...plan.changes.map(fileView)),
+            el('menu', {}, el('button', { value: 'cancel', textContent: 'Cancel' }), apply)));
+        dialog.returnValue = '';
+        dialog.onclose = () => resolve(dialog.returnValue === 'apply');
+        dialog.showModal();
+        apply.focus();
+    });
+}

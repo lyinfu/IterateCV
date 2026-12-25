@@ -35,6 +35,8 @@ test('API: list, read, preview, create, update with conflicts, port, render', as
     assert.match((await call('/writer.js')).body, /export function mountWriter/);
     assert.match((await call('/content-markdown.js')).body, /export function markdownToContent/);
     assert.match((await call('/top-level-key.js')).body, /export function spliceTopLevelKey/);
+    assert.match((await call('/line-diff.js')).body, /export function diffLines/);
+    assert.match((await call('/review.js')).body, /export function reviewChanges/);
     assert.match((await call('/vendor/js-yaml.mjs')).body, /export \{|export default/);
     const paged = await call('/vendor/paged.polyfill.js');
     assert.equal(paged.status, 200);
@@ -67,6 +69,15 @@ test('API: list, read, preview, create, update with conflicts, port, render', as
     const stale = await call(`/api/data/blocks/${id}`, { method: 'PUT', body: { yaml: 'type: skill', rev: created.body.rev } });
     assert.equal(stale.status, 409);
     assert.equal(stale.body.details.rev, ok.body.rev);
+
+    // Refreshing references is planned, reviewed, then applied as a change set.
+    const plan = (await call('/api/plans/refresh-references', { method: 'POST', body: { page: 'parody-en-7xn4dq' } })).body;
+    assert.deepEqual(plan.changes.map(c => [c.op, c.id]), [['update', 'parody-en-7xn4dq']]);
+    const applied = await call('/api/changes', { method: 'POST', body: { changes: plan.changes } });
+    assert.deepEqual(applied.body.applied.map(a => a.id), ['parody-en-7xn4dq']);
+    assert.match((await call('/api/data/pages/parody-en-7xn4dq')).body.yaml, /\nreferences:/);
+    assert.equal((await call('/api/changes', { method: 'POST', body: { changes: plan.changes } })).status, 409);
+    assert.equal((await call('/api/plans/nothing', { method: 'POST', body: {} })).status, 404);
 
     const copy = await call('/api/data/pages/default-en-3fr8ws/port', { method: 'POST', body: { mode: 'copy' } });
     assert.equal(copy.status, 201);

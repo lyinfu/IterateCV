@@ -1,6 +1,6 @@
 // No imports: the app loads this file in the browser too, as /line-diff.js.
 
-// Above this many line pairs, the changed middle is shown as removed then added instead of matched.
+// Above this many pairs of items, the changed middle is shown as removed then added instead of matched.
 const MAX_MATCHED_PAIRS = 4_000_000;
 
 function splitLines(text) {
@@ -8,8 +8,8 @@ function splitLines(text) {
     return trimmed === '' ? [] : trimmed.split(/\r?\n/);
 }
 
-/** The longest common subsequence of two line lists, as `same`, `removed` and `added` steps; removals come first. */
-function matchLines(before, after) {
+/** The longest common subsequence of two lists of strings, as `same`, `removed` and `added` steps; removals come first. */
+function matchItems(before, after) {
     if (before.length * after.length > MAX_MATCHED_PAIRS) {
         return [...before.map(() => 'removed'), ...after.map(() => 'added')];
     }
@@ -58,7 +58,7 @@ export function diffLines(beforeText, afterText) {
         && before[before.length - 1 - tail] === after[after.length - 1 - tail]) {
         tail++;
     }
-    const middle = matchLines(before.slice(head, before.length - tail), after.slice(head, after.length - tail));
+    const middle = matchItems(before.slice(head, before.length - tail), after.slice(head, after.length - tail));
     const steps = [...Array(head).fill('same'), ...middle, ...Array(tail).fill('same')];
     const lines = [];
     let i = 0;
@@ -130,4 +130,52 @@ export function sideBySide(rows) {
     }
     pairChanges();
     return paired;
+}
+
+// Words, runs of spaces, and single punctuation marks, so that a changed word does not take its neighbours along.
+const TOKEN = /\s+|[\p{L}\p{N}_]+|[^\s\p{L}\p{N}_]/gu;
+
+const isSpace = token => /^\s/.test(token);
+
+/** Joins neighbouring pieces that are both changed or both unchanged. */
+function joined(pieces) {
+    const result = [];
+    for (const piece of pieces) {
+        const last = result.at(-1);
+        if (last && last.changed === piece.changed) last.text += piece.text;
+        else result.push({ ...piece });
+    }
+    return result;
+}
+
+/** One side's pieces; spaces between two changed tokens count as changed, so one edit reads as one highlight. */
+function piecesOf(tokens, changed) {
+    return joined(tokens.map((text, k) => ({
+        text,
+        changed: changed[k] || (isSpace(text) && changed[k - 1] === true && changed[k + 1] === true),
+    })));
+}
+
+/**
+ * What changed between a removed line and the added line paired with it, word by word:
+ * `{before, after}`, each a list of `{text, changed}` pieces that together make its line.
+ * Null when fewer than half the words are common, so the lines are not edits of each other.
+ */
+export function changedWords(beforeText, afterText) {
+    const before = beforeText.match(TOKEN) ?? [];
+    const after = afterText.match(TOKEN) ?? [];
+    const steps = matchItems(before, after);
+    const beforeChanged = [];
+    const afterChanged = [];
+    let commonWords = 0;
+    let i = 0;
+    for (const step of steps) {
+        if (step === 'same' && !isSpace(before[i])) commonWords++;
+        if (step !== 'added') beforeChanged.push(step === 'removed');
+        if (step !== 'removed') afterChanged.push(step === 'added');
+        if (step !== 'added') i++;
+    }
+    const words = Math.max(before.filter(t => !isSpace(t)).length, after.filter(t => !isSpace(t)).length);
+    if (commonWords * 2 < words) return null;
+    return { before: piecesOf(before, beforeChanged), after: piecesOf(after, afterChanged) };
 }

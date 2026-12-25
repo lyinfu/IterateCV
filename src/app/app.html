@@ -8,7 +8,7 @@
   :root {
     --bg: #f6f6f4; --panel: #fff; --ink: #1d1d1b; --muted: #6b6b66; --line: #deded8;
     --accent: #2f5d8a; --accent-ink: #fff; --warn: #8a5a00; --warn-bg: #fff6e0; --err: #a32020; --err-bg: #fdeaea;
-    --added-bg: #e6f4e6; --removed-bg: #fbe9e9;
+    --added-bg: #e6f4e6; --removed-bg: #fbe9e9; --added-word-bg: #b5e0b5; --removed-word-bg: #f3bfbf;
     --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
     color-scheme: light dark;
   }
@@ -16,7 +16,7 @@
     :root {
       --bg: #1b1c1e; --panel: #232427; --ink: #e8e8e4; --muted: #9a9a94; --line: #36373b;
       --accent: #7fb0e0; --accent-ink: #10202f; --warn: #f0c060; --warn-bg: #3a3020; --err: #f08080; --err-bg: #3a2020;
-      --added-bg: #1f3324; --removed-bg: #3a2224;
+      --added-bg: #1f3324; --removed-bg: #3a2224; --added-word-bg: #2f5e3a; --removed-word-bg: #6b3236;
     }
   }
   * { box-sizing: border-box; }
@@ -190,6 +190,8 @@
   .review-sign { text-align: center; user-select: none; }
   .review-cell--added { background: var(--added-bg); }
   .review-cell--removed { background: var(--removed-bg); }
+  .review-cell--added .review-word { background: var(--added-word-bg); border-radius: 2px; }
+  .review-cell--removed .review-word { background: var(--removed-word-bg); border-radius: 2px; }
   .review-cell--none { background: var(--bg); }
   .review-row--skipped { display: block; color: var(--muted); padding: 1px 6ch; background: var(--bg); }
 </style>

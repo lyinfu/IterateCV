@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadAppModules, tempDb } from './helpers.js';
-import { diffLines, foldUnchanged, sideBySide } from '../src/app/lib/line-diff.js';
+import { changedWords, diffLines, foldUnchanged, sideBySide } from '../src/app/lib/line-diff.js';
 import { applyChanges, createChange, deleteChange, updateChange } from '../src/app/lib/changes.js';
 import { planRefreshReferences } from '../src/app/lib/port.js';
 
@@ -36,6 +36,24 @@ test('line diff: side by side, changed lines are paired in order, unchanged ones
     ]);
     const longer = sideBySide(diffLines('x', 'y\nz'));
     assert.deepEqual(longer.map(r => [r.before?.text ?? null, r.after?.text ?? null]), [['x', 'y'], [null, 'z']]);
+});
+
+// A side's pieces as text, with the changed ones in [brackets].
+const marked = pieces => pieces.map(p => (p.changed ? `[${p.text}]` : p.text)).join('');
+
+test('changed words: each edit in a paired line is marked on its side, and the pieces make the line', () => {
+    const words = changedWords('  - Led a team of Stand users across continents', '  - Led two teams of Stand users across oceans');
+    assert.equal(marked(words.before), '  - Led [a team] of Stand users across [continents]');
+    assert.equal(marked(words.after), '  - Led [two teams] of Stand users across [oceans]');
+    assert.equal(marked(changedWords('title: X', 'title: X (copy)').after), 'title: X[ (copy)]', 'an addition at the end');
+    assert.deepEqual(changedWords('title: X', 'title: X (copy)').before, [{ text: 'title: X', changed: false }], 'nothing removed');
+    assert.equal(marked(changedWords('  Location: Tokyo', '    Location: Tokyo').after), '[    ]Location: Tokyo', 'indentation counts');
+});
+
+test('changed words: lines with fewer than half their words in common are not compared', () => {
+    assert.equal(changedWords('title: Foo', 'use: "[[bar.yml]]"'), null);
+    assert.notEqual(changedWords('a b c d', 'a b x y'), null, 'half in common is enough');
+    assert.equal(changedWords('a b c d', 'a x y z'), null);
 });
 
 test('changes: applied in a safe order, or not at all when a file changed since planning', async t => {

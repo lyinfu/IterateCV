@@ -1,11 +1,21 @@
 // Block data as written: what a block, or a page entry, holds of its own, and
 // what one written over another holds, by the rules `use` resolves with (see
-// resolve.js): meta field by field, every other key whole.
+// resolve.js): meta field by field, every other key whole. An empty
+// `content` or `type` sets nothing: the one below shows through.
 
 // Keys of an entry that belong to the entry itself, not to the block it renders.
 export const ENTRY_KEYS = ['use', 'remarks'];
 
 export const isMapping = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+
+// Keys that `use` inherits when they are empty (`content:`), where any other key is overridden to empty.
+export const INHERITED_WHEN_EMPTY = ['type', 'content'];
+const isEmpty = v => v === undefined || v === null;
+
+/** Whether `data` sets `key` for the block it renders: an empty `content` or `type` does not. */
+export function sets(data, key) {
+    return Object.hasOwn(data, key) && !(INHERITED_WHEN_EMPTY.includes(key) && isEmpty(data[key]));
+}
 
 /** What an entry or block sets for the block it renders: everything but `use` and `remarks`. */
 export function overridesOf(data) {
@@ -15,6 +25,11 @@ export function overridesOf(data) {
 /** What a block written over `own` with `overrides` holds. */
 export function overlaid(own, overrides) {
     const merged = { ...own, ...overrides };
+    for (const key of INHERITED_WHEN_EMPTY) {
+        if (!sets(overrides, key) && sets(own, key)) {
+            merged[key] = own[key];
+        }
+    }
     if (isMapping(own.meta) || isMapping(overrides.meta)) {
         merged.meta = { ...(own.meta ?? {}), ...(overrides.meta ?? {}) };
     }
@@ -32,7 +47,7 @@ export function fieldNames(own) {
 export function untouchedFields(own, overrides) {
     return fieldNames(own).filter(name => {
         const [key, field] = name.split('.');
-        return key !== 'title' && (field === undefined ? !Object.hasOwn(overrides, key) : !Object.hasOwn(overrides.meta ?? {}, field));
+        return key !== 'title' && (field === undefined ? !sets(overrides, key) : !Object.hasOwn(overrides.meta ?? {}, field));
     });
 }
 

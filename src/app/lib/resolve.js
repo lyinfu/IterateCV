@@ -8,6 +8,7 @@
 //   - any other key (e.g. `lang`, `title`) overrides the base's
 //   - `remarks` are notes about one record: never inherited or rendered
 // Chains (variant -> base -> ...) are followed; cycles are errors.
+import { AppError } from './errors.js';
 import { parseLink, toLink } from './links.js';
 
 export const BLOCKS = 'blocks';
@@ -240,6 +241,19 @@ export class Resolver {
         };
         addWithVariants(ancestors.at(-1), 0);
         return members;
+    }
+}
+
+/**
+ * Throws when block `id` does not resolve from the database alone, e.g. when a
+ * base in its chain is missing. A page may still render it from a reference
+ * copy, but moving its fields elsewhere would not carry that copy along.
+ */
+export function requireResolvable(store, id, doing) {
+    try {
+        new Resolver(store).block(id);
+    } catch (e) {
+        throw new AppError(`${doing} needs "${id}" to resolve from the database, and it does not: ${e.message}`);
     }
 }
 

@@ -9,9 +9,9 @@ import { AppError } from './errors.js';
 import { parseLink } from './links.js';
 import { replaceTopLevelKey, withReferences } from './port.js';
 import { dumpYaml, nameOf, parseYaml } from './record.js';
-import { BLOCKS, PAGES, Resolver, sameData } from './resolve.js';
+import { BLOCKS, PAGES, Resolver, requireResolvable, sameData } from './resolve.js';
 import { appendToTopLevelKey, spliceTopLevelKey } from './top-level-key.js';
-import { fieldNames, inReadingOrder, isMapping, overlaid, overridesOf } from './block-data.js';
+import { INHERITED_WHEN_EMPTY, fieldNames, inReadingOrder, isMapping, overlaid, overridesOf, sets } from './block-data.js';
 import { withEntriesReplaced } from './page-source.js';
 
 const plural = (count, one, many) => `${count} ${count === 1 ? one : many}`;
@@ -44,8 +44,9 @@ function withMetaGained(source, variantMeta, own, merged) {
 
 /**
  * A variant's source once the block it uses is pushed into it, leaving what
- * it wrote as written: the keys it gains go where `use` was, and the fields it
- * gains at the end of its `meta`.
+ * it wrote as written: the keys it gains go where `use` was, the fields it
+ * gains at the end of its `meta`, and an empty `content` or `type` it wrote,
+ * which showed the pushed block's, is filled in place.
  */
 export function pushedVariantSource(variant, own, baseLink) {
     const merged = overlaid(own, overridesOf(variant.data));
@@ -55,6 +56,11 @@ export function pushedVariantSource(variant, own, baseLink) {
         yaml = withMetaGained(yaml, variant.data.meta, own, merged);
     } else if (Object.hasOwn(variant.data, 'meta') && isMapping(own.meta)) {
         yaml = replaceTopLevelKey(yaml, 'meta', merged.meta);
+    }
+    for (const key of INHERITED_WHEN_EMPTY) {
+        if (Object.hasOwn(variant.data, key) && !sets(variant.data, key) && sets(own, key)) {
+            yaml = replaceTopLevelKey(yaml, key, own[key]);
+        }
     }
     return spliceTopLevelKey(yaml, 'use', yamlLines(inReadingOrder({ ...gained, use: baseLink })));
 }
@@ -86,6 +92,7 @@ export function planPushBlock(store, block) {
     if (block.error) {
         throw new AppError(`block "${block.id}" cannot be read: ${block.error}`);
     }
+    requireResolvable(store, block.id, 'Pushing a block');
     const { pages, blocks: variants } = new Resolver(store).usedBy(block.id);
     if (!pages.length && !variants.length) {
         throw new AppError(`nothing uses "${block.id}", so there is nothing to push it into; Delete removes it`);

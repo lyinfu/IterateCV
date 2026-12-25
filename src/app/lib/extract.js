@@ -11,7 +11,7 @@ import { AppError } from './errors.js';
 import { parseLink, toLink } from './links.js';
 import { replaceTopLevelKey, withReferences } from './port.js';
 import { dumpYaml, nameOf } from './record.js';
-import { BLOCKS, typeOfNew } from './resolve.js';
+import { BLOCKS, requireResolvable, typeOfNew } from './resolve.js';
 import { inReadingOrder, isMapping, overlaid, overridesOf, untouchedFields } from './block-data.js';
 import { withEntriesReplaced } from './page-source.js';
 
@@ -62,6 +62,7 @@ function usedBlock(store, entry) {
     if (record.error) {
         throw new AppError(`block "${id}" cannot be read: ${record.error}`);
     }
+    requireResolvable(store, id, 'Making a block from this entry');
     return record;
 }
 

@@ -61,13 +61,21 @@ function keepSiblingRulesWithPseudoElements() {
     };
 }
 
-// The app puts the remembered position in `window.previewScroll` ({x, y, key}).
-// Pages appear one by one, so it is restored as they do, and reported only once
-// the layout is done: until then the position is the layout's, not the user's.
-const remembered = window.previewScroll ?? { x: 0, y: 0, key: null };
+// In the preview, the pages are laid out out of sight while the previous version
+// stays shown. Once laid out, the frame says so; the app answers with the place
+// to scroll to, and shows the frame once it is there. Positions are reported
+// from then on, with the key the app puts in `window.previewScroll`.
+const scrollKey = window.previewScroll?.key ?? null;
+let laidOutReported = false;
 
-function restoreScroll() {
-    window.scrollTo(remembered.x, remembered.y);
+function reportLaidOut() {
+    if (laidOutReported) {
+        return;
+    }
+    laidOutReported = true;
+    parent.postMessage({ laidOut: true }, '*');
+    window.addEventListener('scroll', reportScroll, { passive: true });
+    reportScroll();
 }
 
 let reportQueued = false;
@@ -79,8 +87,22 @@ function reportScroll() {
     reportQueued = true;
     requestAnimationFrame(() => {
         reportQueued = false;
-        parent.postMessage({ previewScroll: { x: window.scrollX, y: window.scrollY, key: remembered.key } }, '*');
+        parent.postMessage({ previewScroll: { x: window.scrollX, y: window.scrollY, key: scrollKey } }, '*');
     });
+}
+
+if (IN_PREVIEW) {
+    window.addEventListener('message', event => {
+        const to = event.data?.scrollTo;
+        if (event.source !== parent || !Number.isFinite(to?.x) || !Number.isFinite(to?.y)) {
+            return;
+        }
+        window.scrollTo(to.x, to.y);
+        parent.postMessage({ scrolled: true }, '*');
+    });
+    // A layout that fails part way is still shown, rather than holding back every later update.
+    window.addEventListener('error', reportLaidOut);
+    window.addEventListener('unhandledrejection', reportLaidOut);
 }
 
 window.PagedConfig = {
@@ -88,17 +110,13 @@ window.PagedConfig = {
         addStyles(SCREEN_CSS);
         addStyles(SPLIT_ALIGNMENT_CSS);
         keepSiblingRulesWithPseudoElements();
-        if (IN_PREVIEW) {
-            window.PagedPolyfill?.chunker?.on('renderedPage', restoreScroll);
-        }
     },
     after() {
         if (PRINT_WHEN_LAID_OUT) {
             window.print();
         }
         if (IN_PREVIEW) {
-            restoreScroll();
-            window.addEventListener('scroll', reportScroll, { passive: true });
+            reportLaidOut();
         }
     },
 };

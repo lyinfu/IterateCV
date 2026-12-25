@@ -261,7 +261,7 @@ test('the app sandboxes the preview: never scripts together with same-origin acc
     const { body } = await call('/');
     const frames = [...body.matchAll(/el\("iframe", \{([^}]*)\}/g)];
     assert.equal(frames.length, 1);
-    assert.match(frames[0][1], /sandbox: PREVIEW_SANDBOX\[state\.previewMode\]/);
+    assert.match(frames[0][1], /sandbox: PREVIEW_SANDBOX\[mode\]/);
     const sandboxes = JSON.parse(body.match(/const PREVIEW_SANDBOX = (\{[^}]*\});/)[1].replace(/(\w+):/g, '"$1":'));
     // Sheet: wirePreview needs contentDocument. Pages: Paged.js needs scripts.
     assert.deepEqual(sandboxes, { sheet: 'allow-same-origin', pages: 'allow-scripts' });

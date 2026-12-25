@@ -183,7 +183,10 @@
   /* Zoom scales the whole frame, so it works without reaching into the preview's document. */
   .preview-frame { flex: 1; position: relative; overflow: hidden; background: #e9e9e6; --zoom: 1; }
   .preview-frame iframe { position: absolute; top: 0; left: 0; border: 0; transform-origin: 0 0; transform: scale(var(--zoom));
-                          width: calc(100% / var(--zoom)); height: calc(100% / var(--zoom)); }
+                          width: calc(100% / var(--zoom)); height: calc(100% / var(--zoom)); z-index: 1; background: #e9e9e6; }
+  /* Pages being laid out sit under the version shown. Kept on screen, as browsers pause frames that are hidden. */
+  .preview-frame iframe.laying-out { z-index: 0; pointer-events: none; }
+  #layout-status { color: var(--muted); }
   .empty { display: grid; place-items: center; color: var(--muted); grid-column: 1 / -1; }
   #doctor { padding: 16px 22px; overflow: auto; grid-column: 1 / -1; }
   #doctor table { border-collapse: collapse; width: 100%; }
@@ -289,6 +292,8 @@ const state = {
   // The files opened, oldest first, and the place of the open one, as in a browser's history.
   visits: [], visitAt: -1,
   previewTimer: null, previewSeq: 0, lastPreviewHtml: "",
+  // Pages mode: the layout under way, {frame, inPlace}, and the newest HTML waiting for it to finish.
+  pagedLayout: null, queuedPagesHtml: null,
   // The file the preview stays on, {collection, id}, whichever file is open; null to follow the open file.
   pinned: null,
   // What the last preview was rendered from (see Resolver#reads); null to render on any change.
@@ -825,8 +830,8 @@ function renderWork() {
       textarea.dispatchEvent(new Event("input"));
     }
   });
-  const iframe = el("iframe", { title: "Preview", sandbox: PREVIEW_SANDBOX[state.previewMode] });
-  iframe.addEventListener("load", () => wirePreview(iframe));
+  const iframe = createPreviewFrame(state.previewMode);
+  iframe.dataset.blank = "";
   const previewFrame = el("div", { className: "preview-frame", id: "preview-frame" }, iframe);
   const textView = el("div", { className: "view", id: "text-view" }, textarea);
   const structuredView = el("div", { className: "view", id: "structured-view", hidden: true });
@@ -838,6 +843,8 @@ function renderWork() {
   }
   state.structuredView = null;
   state.lastPreviewHtml = "";
+  state.pagedLayout = null;
+  state.queuedPagesHtml = null;
   work.replaceChildren(
     el("div", { className: "editor" }, viewbar, textView, structuredView,
       divider("notes", "Resize the warnings and notes"), el("div", { className: "notes", id: "notes" })),
@@ -921,7 +928,8 @@ function renderPreviewbar() {
     el("button", { id: "zoom-level", title: "Reset to 100%", onclick: () => setZoom(1) }),
     el("button", { textContent: "+", title: "Zoom in", onclick: () => stepZoom(1) }),
   );
-  bar.append(modes, renderPinButton());
+  const layoutStatus = el("span", { id: "layout-status", className: "gap", role: "status", textContent: "Laying out…", hidden: !state.pagedLayout });
+  bar.append(modes, layoutStatus, renderPinButton());
   if (target.collection === "blocks") {
     const variantsToggle = el("button", {
       id: "variants-toggle", className: "gap", textContent: "All variants",
@@ -1103,6 +1111,7 @@ function setPreviewMode(mode) {
   for (const b of document.querySelectorAll("#previewbar [data-mode]")) {
     b.setAttribute("aria-pressed", String(b.dataset.mode === mode));
   }
+  cancelPagedLayout();
   if (state.lastPreviewHtml) showPreview(state.lastPreviewHtml);
 }
 
@@ -1122,16 +1131,89 @@ const PAGED_HEAD = `<script src="/paged-preview.js"><\/script><script src="/vend
 
 function pagedHead() {
   // The frame sends its position back with this key, so a late message can't land on another record or mode.
-  const { x, y } = rememberedScroll();
-  return `<script>window.previewScroll = ${JSON.stringify({ x, y, key: previewScrollKey() }).replace(/</g, "\\u003c")};<\/script>${PAGED_HEAD}`;
+  return `<script>window.previewScroll = ${JSON.stringify({ key: previewScrollKey() }).replace(/</g, "\\u003c")};<\/script>${PAGED_HEAD}`;
+}
+
+function createPreviewFrame(mode) {
+  const iframe = el("iframe", { title: "Preview", sandbox: PREVIEW_SANDBOX[mode] });
+  iframe.addEventListener("load", () => wirePreview(iframe));
+  return iframe;
+}
+
+function shownPreviewFrame() {
+  return $("#preview-frame iframe:not(.laying-out)");
 }
 
 function showPreview(html) {
-  const iframe = $("#work iframe");
+  if (state.previewMode === "pages") {
+    if (state.pagedLayout) state.queuedPagesHtml = html;
+    else layOutPages(html);
+    return;
+  }
+  cancelPagedLayout();
+  const iframe = shownPreviewFrame();
   if (!iframe) return;
+  delete iframe.dataset.blank;
   // The sandbox applies from the next load, which setting srcdoc starts.
   iframe.sandbox = PREVIEW_SANDBOX[state.previewMode];
-  iframe.srcdoc = state.previewMode === "pages" ? withPagedHead(html) : html;
+  iframe.srcdoc = html;
+}
+
+/**
+ * Lays the pages out in a frame of their own, under the version shown, which
+ * it replaces once laid out and scrolled to the remembered place; with nothing
+ * shown yet and nothing to scroll back to, the pages appear as they are laid out.
+ */
+function layOutPages(html) {
+  const shown = shownPreviewFrame();
+  if (!shown) return;
+  const { x, y } = rememberedScroll();
+  const inPlace = "blank" in shown.dataset && x === 0 && y === 0;
+  const frame = createPreviewFrame("pages");
+  if (inPlace) {
+    shown.replaceWith(frame);
+  } else {
+    frame.classList.add("laying-out");
+    frame.setAttribute("aria-hidden", "true");
+    frame.tabIndex = -1;
+    shown.after(frame);
+  }
+  frame.srcdoc = withPagedHead(html);
+  setPagedLayout({ frame, inPlace });
+}
+
+function onPagesLaidOut(layout) {
+  if (layout.inPlace) finishPagedLayout();
+  else layout.frame.contentWindow.postMessage({ scrollTo: rememberedScroll() }, "*");
+}
+
+function revealLaidOutPages(layout) {
+  for (const old of $("#preview-frame").querySelectorAll("iframe")) {
+    if (old !== layout.frame) old.remove();
+  }
+  layout.frame.classList.remove("laying-out");
+  layout.frame.removeAttribute("aria-hidden");
+  layout.frame.removeAttribute("tabindex");
+  finishPagedLayout();
+}
+
+function finishPagedLayout() {
+  setPagedLayout(null);
+  const queued = state.queuedPagesHtml;
+  state.queuedPagesHtml = null;
+  if (queued !== null) showPreview(queued);
+}
+
+function cancelPagedLayout() {
+  if (state.pagedLayout && !state.pagedLayout.inPlace) state.pagedLayout.frame.remove();
+  state.queuedPagesHtml = null;
+  setPagedLayout(null);
+}
+
+function setPagedLayout(layout) {
+  state.pagedLayout = layout;
+  const status = $("#layout-status");
+  if (status) status.hidden = !layout;
 }
 
 function withPagedHead(html) {
@@ -1141,7 +1223,12 @@ function withPagedHead(html) {
 }
 
 window.addEventListener("message", e => {
-  const iframe = $("#work iframe");
+  const layout = state.pagedLayout;
+  if (layout && e.source === layout.frame.contentWindow) {
+    if (e.data?.laidOut) onPagesLaidOut(layout);
+    if (e.data?.scrolled && !layout.inPlace) revealLaidOutPages(layout);
+  }
+  const iframe = shownPreviewFrame();
   if (!iframe || e.source !== iframe.contentWindow) return;
   if (typeof e.data?.openBlock === "string") openRecord("blocks", e.data.openBlock);
   const position = e.data?.previewScroll;

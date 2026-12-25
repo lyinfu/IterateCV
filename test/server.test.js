@@ -37,6 +37,7 @@ test('API: list, read, preview, create, update with conflicts, port, render', as
     assert.match((await call('/top-level-key.js')).body, /export function spliceTopLevelKey/);
     assert.match((await call('/line-diff.js')).body, /export function diffLines/);
     assert.match((await call('/review.js')).body, /export function reviewChanges/);
+    assert.match((await call('/section-lines.js')).body, /export function locate/);
     assert.match((await call('/vendor/js-yaml.mjs')).body, /export \{|export default/);
     const paged = await call('/vendor/paged.polyfill.js');
     assert.equal(paged.status, 200);
@@ -78,6 +79,10 @@ test('API: list, read, preview, create, update with conflicts, port, render', as
     assert.match((await call('/api/data/pages/parody-en-7xn4dq')).body.yaml, /\nreferences:/);
     assert.equal((await call('/api/changes', { method: 'POST', body: { changes: plan.changes } })).status, 409);
     assert.equal((await call('/api/plans/nothing', { method: 'POST', body: {} })).status, 404);
+    const extract = (await call('/api/plans/extract-block', { method: 'POST', body: { page: 'parody-en-7xn4dq', section: 1, entry: 1, title: 'Stardust, short' } })).body;
+    assert.deepEqual(extract.changes.map(c => c.op), ['create', 'update']);
+    assert.match(extract.changes[0].id, /^stardust-short-[0-9a-z]{6}$/);
+    assert.equal((await call('/api/plans/extract-block', { method: 'POST', body: { page: 'parody-en-7xn4dq', section: 1, entry: 0 } })).status, 400);
 
     const copy = await call('/api/data/pages/default-en-3fr8ws/port', { method: 'POST', body: { mode: 'copy' } });
     assert.equal(copy.status, 201);

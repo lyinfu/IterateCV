@@ -4,6 +4,9 @@
 // settings as the server, so Save, Revert and the preview work as for typing.
 // Fields are edited in the text view; "Text" buttons jump there.
 import * as yaml from '/vendor/js-yaml.mjs';
+import { locate } from '/section-lines.js';
+
+export { locate };
 
 const LOAD = { schema: yaml.CORE_SCHEMA };
 const DUMP = { schema: yaml.CORE_SCHEMA, lineWidth: -1, noRefs: true, quotingType: '"' };
@@ -40,71 +43,17 @@ export function parseLink(value) {
 
 export const DRAG_TYPES = { block: DRAG_BLOCK };
 
-// ---------- finding a section or block in the text
+const isMapping = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 
-const indentOf = line => line.length - line.trimStart().length;
-const isBlank = line => !line.trim() || line.trimStart().startsWith('#');
+// Keys of an entry that belong to the entry itself, not to the block it renders.
+const ENTRY_KEYS = ['use', 'remarks'];
 
-/**
- * The items of a block-style sequence that is the value of a key at
- * `keyIndent`, starting after line `from`: [{start, end}] line ranges.
- * Empty when the value is not a block sequence (e.g. written as [ ... ]).
- */
-function sequenceItems(lines, from, to, keyIndent) {
-    const items = [];
-    let itemIndent = null;
-    let i = from;
-    for (; i < to; i++) {
-        const line = lines[i];
-        if (isBlank(line)) {
-            continue;
-        }
-        const indent = indentOf(line);
-        const isItem = /^-(\s|$)/.test(line.trimStart());
-        if (itemIndent === null) {
-            if (!isItem || indent < keyIndent) {
-                return [];
-            }
-            itemIndent = indent;
-        }
-        if (indent < itemIndent || (indent === itemIndent && !isItem)) {
-            break;
-        }
-        if (indent === itemIndent) {
-            if (items.length) {
-                items[items.length - 1].end = i;
-            }
-            items.push({ start: i, end: to });
-        }
-    }
-    if (items.length) {
-        items[items.length - 1].end = i;
-    }
-    return items;
-}
+/** The keys an entry sets for the block it renders: its overrides, or a whole block written in the page. */
+const ownKeys = entry => Object.keys(entry).filter(key => !ENTRY_KEYS.includes(key));
 
-/** The line where `sections[si]` starts, or its `blocks[bi]` if given; -1 when it cannot be found. */
-export function locate(text, si, bi) {
-    const lines = text.split('\n');
-    const top = lines.findIndex(l => /^sections\s*:\s*(#.*)?$/.test(l));
-    if (top < 0) {
-        return -1;
-    }
-    const section = sequenceItems(lines, top + 1, lines.length, 0)[si];
-    if (!section) {
-        return -1;
-    }
-    if (bi === undefined) {
-        return section.start;
-    }
-    for (let i = section.start; i < section.end; i++) {
-        const m = /^(\s*)(-\s+)?blocks\s*:\s*(#.*)?$/.exec(lines[i]);
-        if (m) {
-            const keyIndent = m[1].length + (m[2]?.length ?? 0);
-            return sequenceItems(lines, i + 1, section.end, keyIndent)[bi]?.start ?? -1;
-        }
-    }
-    return -1;
+/** Same rules as lib/extract.js: a block written in the page, or overrides of the one an entry uses. */
+export function isExtractable(entry) {
+    return isMapping(entry) && !('raw' in entry) && ownKeys(entry).length > 0;
 }
 
 // ---------- the view
@@ -119,7 +68,6 @@ const el = (tag, props = {}, ...children) => {
     return node;
 };
 
-const isMapping = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 const short = (text, n = 70) => {
     const s = String(text ?? '').replace(/\s+/g, ' ').trim();
     return s.length > n ? `${s.slice(0, n - 1)}…` : s;
@@ -160,6 +108,7 @@ function describeSort(sort) {
  *   blockInfo(id)              {title, type} of a stored block, or null
  *   typeName(typeId)           a type's display name
  *   openBlock(id)              opens a block record
+ *   extractBlock(place)        makes a block from an entry: {section, entry, label, usedId}
  *   showInText(line)           switches to the text view at a line (-1: just switch)
  */
 export function mountBuilder(container, ctx) {
@@ -224,7 +173,7 @@ export function mountBuilder(container, ctx) {
         if (entry.use !== undefined) {
             const id = parseLink(entry.use);
             const info = id ? ctx.blockInfo(id) : null;
-            const overrides = ['meta', 'content', 'type'].filter(k => k in entry);
+            const overrides = ownKeys(entry);
             return {
                 id,
                 label: info?.title || id || String(entry.use),
@@ -415,6 +364,11 @@ export function mountBuilder(container, ctx) {
             remarks,
             el('span', { className: 'b-actions' },
                 d.id && !d.bad ? el('button', { className: 'small', textContent: 'Open', title: 'Open this block', onclick: () => ctx.openBlock(d.id) }) : null,
+                isExtractable(entry) && !d.bad ? el('button', {
+                    className: 'small', textContent: 'Make block',
+                    title: d.id ? 'Save these overrides as a block of their own, which this entry then uses' : 'Save this block as a block of its own, which this entry then uses',
+                    onclick: () => ctx.extractBlock({ section: si, entry: bi, label: d.label, usedId: d.id ?? null }),
+                }) : null,
                 el('button', { className: 'small', textContent: 'Text', title: 'Edit this entry in the text view', onclick: () => ctx.showInText(locate(ctx.getText(), si, bi)) }),
                 el('button', { className: 'small', textContent: '×', title: 'Remove from this page (the block itself is kept)', onclick: () => change(data => blocksOf(sectionsOf(data)[si]).splice(bi, 1)) })));
         draggableFrom(item, handle, () => ({ kind: 'block', si, bi }));

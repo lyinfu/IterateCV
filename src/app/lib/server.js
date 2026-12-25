@@ -10,6 +10,7 @@ import { renderBlockPreview, renderPage, renderVariantsPreview } from './render.
 import { BLOCKS, PAGES, Resolver, typeOfNew } from './resolve.js';
 import { planRefreshReferences, withReferences } from './port.js';
 import { applyChanges } from './changes.js';
+import { planExtractBlock } from './extract.js';
 import { checkDatabase } from './doctor.js';
 import { dumpYaml, parseYaml } from './record.js';
 import { AppError, NotFoundError } from './errors.js';
@@ -28,6 +29,7 @@ const APP_FILES = {
     '/line-diff.js': path.join(APP_DIR, 'lib', 'line-diff.js'),
     '/paged-preview.js': path.join(APP_DIR, 'paged-preview.js'),
     '/review.js': path.join(APP_DIR, 'review.js'),
+    '/section-lines.js': path.join(APP_DIR, 'lib', 'section-lines.js'),
     '/top-level-key.js': path.join(APP_DIR, 'lib', 'top-level-key.js'),
     '/writer.js': path.join(APP_DIR, 'writer.js'),
     '/vendor/js-yaml.mjs': fileURLToPath(import.meta.resolve('js-yaml')), // its ESM build,
@@ -37,6 +39,7 @@ const MAX_BODY = 2 * 1024 * 1024;
 // Operations that change several files: each plans a change set for review, applied by POST /api/changes.
 const PLANNERS = {
     'refresh-references': (store, body) => planRefreshReferences(store, store.require(PAGES, String(body.page))),
+    'extract-block': (store, body) => planExtractBlock(store, store.require(PAGES, String(body.page)), body),
 };
 // The server is for this machine only: there is no setting to listen elsewhere.
 const LISTEN_HOST = '127.0.0.1';

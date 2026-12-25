@@ -22,9 +22,10 @@ export function replaceTopLevelKey(source, key, value) {
  * `settings.hiddenTypes` leaves out copies of those types, and
  * `settings.hiddenMeta` leaves fields out of the copies. A block that cannot
  * be resolved keeps its old copy, if there is one, with a warning.
+ * `overlay` stands in for one block, e.g. one that is only planned so far.
  */
-export function withReferences(store, pageData) {
-    const resolver = new Resolver(store);
+export function withReferences(store, pageData, overlay = null) {
+    const resolver = new Resolver(store, overlay);
     const settings = pageData.settings;
     const warnings = [];
     const references = {};

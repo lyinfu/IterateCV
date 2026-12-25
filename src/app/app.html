@@ -163,7 +163,8 @@
   dialog.review form { display: grid; gap: 10px; }
   .review-head { display: flex; gap: 10px; align-items: baseline; }
   .review-summary { color: var(--muted); }
-  .review-warnings { margin: 0; padding-left: 18px; color: var(--warn); }
+  .review-notes, .review-warnings { margin: 0; padding-left: 18px; }
+  .review-warnings { color: var(--warn); }
   .review-files { overflow: auto; max-height: calc(88vh - 120px); display: grid; gap: 8px; align-content: start; }
   .review-file { border: 1px solid var(--line); border-radius: 6px; }
   .review-file summary { display: flex; gap: 8px; align-items: baseline; padding: 5px 8px; cursor: pointer; background: var(--bg); border-radius: 6px; }
@@ -441,6 +442,7 @@ const STRUCTURED_VIEWS = {
       blockInfo: id => state.blocks.find(b => b.id === id) || null,
       typeName: id => state.meta.types.find(t => t.id === id)?.name || id,
       openBlock: id => openRecord("blocks", id),
+      extractBlock,
       showInText,
     }),
   },
@@ -918,6 +920,32 @@ async function refreshReferences() {
   }
 }
 
+/** Makes a block from a builder entry (see lib/extract.js), after asking its name and, for a variant, where it goes. */
+async function extractBlock({ section, entry, label, usedId }) {
+  const o = state.open;
+  if (state.dirty) { banner("Save the page first: the block is made from the saved file.", { error: true }); return; }
+  const used = usedId && state.blocks.find(b => b.id === usedId);
+  const fields = [{ name: "title", label: "Name of the new block", input: el("input", { value: `${label} (${recordTitle(o.record.data, o.id)})` }) }];
+  if (used?.use) {
+    const name = used.title || used.id;
+    fields.push({ name: "placement", label: "Place it", input: el("select", {},
+      el("option", { value: "sibling", textContent: `Next to “${name}”: another variant of its base, with its fields copied` }),
+      el("option", { value: "variant", textContent: `Under “${name}”: a variant of it, with only this entry's overrides` })) });
+  }
+  const values = await ask("Make a block from this entry", fields, { confirmLabel: "Review…" });
+  if (!values) return;
+  try {
+    const { outcome, applied } = await reviewAndApply("extract-block", { page: o.id, section, entry, ...values });
+    if (outcome !== "applied") return;
+    const created = applied.find(a => a.op === "create");
+    await loadLists();
+    await openRecord("pages", o.id, { force: true });
+    banner(`Made the block ${created.id}; this entry now uses it.`, { actions: [["Open it", () => openRecord("blocks", created.id)]] });
+  } catch (e) {
+    banner(e.message, { error: true, actions: e.status === 409 ? [["Try again", () => extractBlock({ section, entry, label, usedId })]] : [] });
+  }
+}
+
 // ---------- change sets
 
 /**
@@ -935,12 +963,12 @@ async function reviewAndApply(operation, body) {
 
 // ---------- creating
 
-function ask(title, fields) {
+function ask(title, fields, { confirmLabel = "Create" } = {}) {
   return new Promise(resolve => {
     const dialog = $("#dialog");
     const form = $("#dialog-form");
     form.replaceChildren(el("strong", { textContent: title }), ...fields.map(f => el("label", {}, f.label, f.input)),
-      el("menu", {}, el("button", { value: "cancel", textContent: "Cancel" }), el("button", { value: "ok", className: "primary", textContent: "Create" })));
+      el("menu", {}, el("button", { value: "cancel", textContent: "Cancel" }), el("button", { value: "ok", className: "primary", textContent: confirmLabel })));
     dialog.onclose = () => resolve(dialog.returnValue === "ok" ? Object.fromEntries(fields.map(f => [f.name, f.input.value.trim()])) : null);
     dialog.showModal();
     fields[0]?.input.focus();

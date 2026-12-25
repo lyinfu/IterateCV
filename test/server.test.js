@@ -194,6 +194,14 @@ test('API: a preview names the records it was rendered from', async t => {
     assert.ok(family.deps.includes('pages/*'), 'the notes list the pages that use each member');
     assert.ok(!family.deps.includes('blocks/joseph-joestar-4k7m2q'), 'blocks outside the family are looked at, not depended on');
 
+    // An unsaved page stands in for its saved file in the notes on which pages use each member.
+    const savedPage = (await call('/api/data/pages/default-en-3fr8ws')).body.yaml;
+    const pageDraft = savedPage.replace(/^title: .*$/m, 'title: Draft Page').replace('speedwagon-hamon-focus-7bqd3n', 'speedwagon-parody-5mz1rk');
+    const withPageDraft = await preview({ block: 'speedwagon-parody-5mz1rk', variants: true, draft: { collection: 'pages', id: 'default-en-3fr8ws', yaml: pageDraft } });
+    const usedIn = id => withPageDraft.variants.find(v => v.id === id).pages.map(p => p.title);
+    assert.ok(usedIn('speedwagon-parody-5mz1rk').includes('Draft Page'));
+    assert.deepEqual(usedIn('speedwagon-hamon-focus-7bqd3n'), []);
+
     const marked = html => html.match(/class="cv-section [^"]*cv-variant--open[^"]*"[^>]*>[\s\S]*?<\/section>/)?.[0] ?? '';
     const focused = await preview({ block: 'speedwagon-parody-5mz1rk', variants: true, focus: 'speedwagon-hamon-focus-7bqd3n' });
     assert.match(marked(focused.html), /Hamon/);

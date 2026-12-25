@@ -99,6 +99,23 @@ function repaintScrolled() {
     requestAnimationFrame(() => window.scrollTo(x, y));
 }
 
+// After an error, a layout that lays out no page for a while has stopped, and
+// is shown as it is rather than holding back every later update. Errors that
+// Paged.js gets past leave it laying out pages, and it reports as usual.
+const STALL_MS = 1500;
+let stallTimer = null;
+
+function watchForStall() {
+    clearTimeout(stallTimer);
+    stallTimer = setTimeout(reportLaidOut, STALL_MS);
+}
+
+function noteProgress() {
+    if (stallTimer !== null) {
+        watchForStall();
+    }
+}
+
 if (IN_PREVIEW) {
     window.addEventListener('message', event => {
         if (event.source !== parent) {
@@ -113,9 +130,8 @@ if (IN_PREVIEW) {
             repaintScrolled();
         }
     });
-    // A layout that fails part way is still shown, rather than holding back every later update.
-    window.addEventListener('error', reportLaidOut);
-    window.addEventListener('unhandledrejection', reportLaidOut);
+    window.addEventListener('error', watchForStall);
+    window.addEventListener('unhandledrejection', watchForStall);
 }
 
 window.PagedConfig = {
@@ -123,12 +139,16 @@ window.PagedConfig = {
         addStyles(SCREEN_CSS);
         addStyles(SPLIT_ALIGNMENT_CSS);
         keepSiblingRulesWithPseudoElements();
+        if (IN_PREVIEW) {
+            window.PagedPolyfill?.chunker?.on('renderedPage', noteProgress);
+        }
     },
     after() {
         if (PRINT_WHEN_LAID_OUT) {
             window.print();
         }
         if (IN_PREVIEW) {
+            clearTimeout(stallTimer);
             reportLaidOut();
         }
     },

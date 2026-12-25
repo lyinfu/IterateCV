@@ -91,4 +91,10 @@ test('review: a summary of the change set, and each change as a diff', () => {
     assert.deepEqual(kinds(review.changeDiff(changes[0])), ['+a: 1']);
     assert.deepEqual(kinds(review.changeDiff({ op: 'delete', before: 'a: 1' })), ['-a: 1']);
     assert.deepEqual(kinds(review.changeDiff(changes[1])), ['-a: 1', '+a: 2']);
+    const set = ops => ops.map(op => ({ op }));
+    assert.equal(review.usesTwoColumns(set(['create', 'create'])), false, 'only new files: one column');
+    assert.equal(review.usesTwoColumns(set(['delete'])), false, 'only deleted files: one column');
+    assert.equal(review.usesTwoColumns(set(['update'])), true);
+    assert.equal(review.usesTwoColumns(set(['create', 'update'])), true, 'a new file beside a changed one reads as after');
+    assert.equal(review.usesTwoColumns(set(['create', 'delete'])), true);
 });

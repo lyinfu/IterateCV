@@ -245,7 +245,7 @@ Unknown types, broken links, cycles, schema violations and template errors becom
 
 ### Change sets
 
-An operation that changes files beyond the open one is planned first, as a change set, and shown for review: each file it creates, changes or deletes, with a diff of its frontmatter: side by side for a changed file, one-sided for a new or deleted one, long lines wrapped, long unchanged stretches folded, and deleted files collapsed and the plan's warnings. Nothing is written until **Apply**.
+An operation that changes files beyond the open one is planned first, as a change set, and shown for review: each file it creates, changes or deletes, with a diff of its frontmatter, long lines wrapped, long unchanged stretches folded, and deleted files collapsed and the plan's notes and warnings. Nothing is written until **Apply**. Files are shown side by side, before on the left and after on the right, so a new file shows on the right and a deleted one on the left; a set that only creates files, or only deletes them, uses one full-width column.
 
 - **Planning** (`POST /api/plans/:operation`) never writes. A new file gets its id when planned, so the other changes in the set can link to it. Each change carries the `rev` it was planned against.
 - **Applying** (`POST /api/changes`) writes nothing if any file changed or was created since planning. The app then offers to review again. Otherwise it creates new files first, then changes files, and deletes last, so a failure part-way leaves an extra file, never a broken link, and the error lists what was already applied.

@@ -96,12 +96,8 @@ function fileView(change, twoColumns) {
 }
 
 /**
- * Shows `plan` ({title, changes, warnings, notes}) in `dialog` and resolves true when
- * the changes are to be applied, false when the review is cancelled.
- */
-/**
- * Shows a plan's changes. The answer is "apply", "cancel" or, given a discardLabel
- * for a red button before the others, "discard".
+ * Shows `plan` ({title, changes, warnings, notes}) in `dialog`. The answer is "apply",
+ * "cancel" or, given a discardLabel for a red button before the others, "discard".
  */
 export function reviewChanges(dialog, plan, { applyLabel = 'Apply', discardLabel } = {}) {
     return new Promise(resolve => {

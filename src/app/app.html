@@ -42,10 +42,12 @@
   .history { display: flex; gap: 4px; }
   .history-button { font-size: 16px; line-height: 1; padding: 0 9px; }
   .filter-box { position: relative; min-width: 0; }
-  #filter { width: 100%; padding-right: 26px; }
+  #filter { width: 100%; padding-right: 30px; }
   #filter::-webkit-search-cancel-button { display: none; }
-  #clear-filter { position: absolute; right: 3px; top: 50%; transform: translateY(-50%); border: 0; background: none;
-                  color: var(--muted); padding: 0 6px; font-size: 15px; line-height: 1; }
+  /* 24 px square, the smallest comfortable target for a pointer. */
+  #clear-filter { position: absolute; right: 2px; top: 50%; transform: translateY(-50%); width: 24px; height: 24px;
+                  display: grid; place-items: center; border: 0; background: none; color: var(--muted); padding: 0;
+                  font-size: 15px; line-height: 1; }
   #clear-filter:hover { color: var(--ink); }
   .no-match { color: var(--muted); margin: 4px 6px; }
   /* While scrolling, a section's title stays under the head, and a type's heading under the title, each until
@@ -178,6 +180,7 @@
   #doctor a { color: var(--accent); cursor: pointer; }
   dialog { border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); min-width: 340px; }
   dialog form { display: grid; gap: 10px; }
+  .dialog-title { font-size: inherit; margin: 0; }
   dialog label { display: grid; gap: 4px; }
   dialog menu { display: flex; justify-content: flex-end; gap: 8px; margin: 6px 0 0; padding: 0; }
   dialog p { margin: 0; }
@@ -249,7 +252,7 @@
   <div class="work" id="work"><div class="empty">Open a page or a block on the left.</div></div>
 </main>
 
-<dialog id="dialog"><form method="dialog" id="dialog-form"></form></dialog>
+<dialog id="dialog" aria-labelledby="dialog-title"><form method="dialog" id="dialog-form"></form></dialog>
 <dialog id="review" class="review"></dialog>
 
 <script>
@@ -323,6 +326,7 @@ function itemButton(collection, item, label, extraClass = "") {
   const b = el("button", { className: `${active ? "active" : ""} ${extraClass}`, title: item.id,
     onclick: () => { b.focus(); openRecord(collection, item.id); } });
   Object.assign(b.dataset, { collection, id: item.id });
+  if (active) b.setAttribute("aria-current", "true");
   if (collection === "blocks") {
     // Drag into a page in the builder; dropped on the text view, it inserts the link.
     b.draggable = true;
@@ -696,7 +700,7 @@ function askToSave() {
     else saveButton.focus();
   };
   return new Promise(resolve => {
-    form.replaceChildren(el("strong", { textContent: "Save your changes?" }),
+    form.replaceChildren(dialogTitle("Save your changes?"),
       el("p", {}, "You can ",
         el("button", { type: "button", className: "link", textContent: "review the unsaved changes", onclick: review }),
         " in ", el("strong", { textContent: recordTitle(o.record.data, o.id) }), ", or:"),
@@ -1238,11 +1242,16 @@ async function reviewAndApply(operation, body) {
 
 // ---------- creating
 
+/** The title of a question in #dialog, which names the dialog for assistive technology. */
+function dialogTitle(text) {
+  return el("h2", { className: "dialog-title", id: "dialog-title", textContent: text });
+}
+
 function ask(title, fields, { confirmLabel = "Create" } = {}) {
   return new Promise(resolve => {
     const dialog = $("#dialog");
     const form = $("#dialog-form");
-    form.replaceChildren(el("strong", { textContent: title }), ...fields.map(f => el("label", {}, f.label, f.input)),
+    form.replaceChildren(dialogTitle(title), ...fields.map(f => el("label", {}, f.label, f.input)),
       el("menu", {}, el("button", { value: "cancel", textContent: "Cancel" }), el("button", { value: "ok", className: "primary", textContent: confirmLabel })));
     dialog.onclose = () => resolve(dialog.returnValue === "ok" ? Object.fromEntries(fields.map(f => [f.name, f.input.value.trim()])) : null);
     dialog.showModal();

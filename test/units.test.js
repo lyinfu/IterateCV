@@ -6,7 +6,7 @@ import { parseLink, toLink } from '../src/app/lib/links.js';
 import { formatDate, groupContent } from '../src/app/lib/filters.js';
 import { mergeBlock } from '../src/app/lib/resolve.js';
 import { replaceTopLevelKey } from '../src/app/lib/port.js';
-import { spliceTopLevelKey } from '../src/app/lib/top-level-key.js';
+import { appendToTopLevelKey, spliceTopLevelKey } from '../src/app/lib/top-level-key.js';
 
 test('records: frontmatter and body round-trip; dates stay strings', () => {
     const text = '---\n# note\ntype: employment\nmeta:\n  StartDate: 1938-03-01\n---\nbody text\n';
@@ -103,4 +103,10 @@ test('top-level key: comments after the last key are kept', () => {
     const src = 'title: T\ncontent:\n  - a\n#  - old wording\n# trailing\n';
     assert.equal(spliceTopLevelKey(src, 'content', []), 'title: T\n#  - old wording\n# trailing\n');
     assert.equal(spliceTopLevelKey(src, 'content', ['content:', '  - b']), 'title: T\ncontent:\n  - b\n#  - old wording\n# trailing\n');
+});
+
+test('top-level key: lines are added at the end of a key, as indented as its own, before trailing comments', () => {
+    assert.equal(appendToTopLevelKey('meta:\n    A: 1 # a\n# about b\nb: 2\n', 'meta', ['B: 2']), 'meta:\n    A: 1 # a\n    B: 2\n# about b\nb: 2\n');
+    assert.equal(appendToTopLevelKey('meta: {A: 1}\n', 'meta', ['B: 2']), null, 'a value on the key\'s own line');
+    assert.equal(appendToTopLevelKey('a: 1\n', 'meta', ['B: 2']), null);
 });

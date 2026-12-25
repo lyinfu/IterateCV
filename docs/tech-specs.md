@@ -245,7 +245,7 @@ Unknown types, broken links, cycles, schema violations and template errors becom
 
 ### Change sets
 
-An operation that changes files beyond the open one is planned first, as a change set, and shown for review: each file it creates, changes or deletes, with a diff of its frontmatter (long lines wrapped, long unchanged stretches folded), and the plan's notes and warnings. Every file starts expanded, deleted ones included. Nothing is written until **Apply**. Files are shown side by side, before on the left and after on the right, so a new file shows on the right and a deleted one on the left; a set that only creates files, or only deletes them, uses one full-width column.
+An operation that changes files beyond the open one is planned first, as a change set, and shown for review: each file it creates, changes or deletes, with a diff of its frontmatter (long lines wrapped, long unchanged stretches folded), and the plan's notes and warnings. Every file starts expanded, deleted ones included. Focus starts on the dialog's heading, not on **Apply**, and each changed line tells assistive technology whether it was added or removed. Nothing is written until **Apply**. Files are shown side by side, before on the left and after on the right, so a new file shows on the right and a deleted one on the left; a set that only creates files, or only deletes them, uses one full-width column.
 
 - **Planning** (`POST /api/plans/:operation`) never writes. A new file gets its id when planned, so the other changes in the set can link to it. Each change carries the `rev` it was planned against.
 - **Applying** (`POST /api/changes`) writes nothing if any file changed or was created since planning. The app then offers to review again. Otherwise it creates new files first, then changes files, and deletes last, so a failure part-way leaves an extra file, never a broken link, and the error lists what was already applied.
@@ -261,6 +261,8 @@ An operation that changes files beyond the open one is planned first, as a chang
 - **A block written in the page** becomes a base block.
 - The entry keeps its `remarks`, and only its own lines in the page change. A page with `references` gets them refreshed, so they hold a copy of the new block.
 - The app suggests a name from the block and the page; the id comes from the name, as for any new block.
+- An empty `content` or `type` in the entry (`content:`) shows the block's through, as when rendering, so the block's is the one copied.
+- It is refused when the block the entry uses does not resolve from the database alone, e.g. because a base in its chain is missing and the page renders it from a reference copy: the copy would not come along.
 
 ### Pushing a block into what uses it
 
@@ -270,7 +272,8 @@ An operation that changes files beyond the open one is planned first, as a chang
 - **Variants** keep what they wrote as written: the keys they gain go where their `use` was, and the `meta` fields they gain follow their own.
 - **A block without a base**: its page entries become blocks written in the page, and its variants become base blocks.
 - **Remarks** belong to the block and are deleted with it; the review quotes them. So do the fields copied, which no longer follow anything.
-- A block nothing uses is refused: **Delete** removes it.
+- An empty `content` or `type` in an entry or variant showed the block's, so the block's is filled in.
+- A block nothing uses is refused: **Delete** removes it. So is a block that does not resolve from the database alone, as for **Make block**.
 
 ### API
 

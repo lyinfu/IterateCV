@@ -55,6 +55,25 @@ test('extract: overrides of a variant become a sibling variant, with the variant
     assert.match(db.store.get('pages', PARODY).yaml, /\n {10}- "This page overrides the content for itself only"\n/, 'other entries stay as written');
 });
 
+test('extract: an empty content shows the variant\'s through, as before', async t => {
+    const db = await tempDb();
+    t.after(db.cleanup);
+    const place = await withEntry(db, { use: '[[speedwagon-parody-5mz1rk.yml]]', content: null, meta: { Location: 'Tokyo' } });
+    const expected = rendered(db.store, PARODY, place.section, place.entry);
+    const { plan, block } = await extract(db.store, PARODY, { ...place, title: 'Speedwagon in Tokyo' });
+    assert.equal(block.data.content.length, 3, 'the variant\'s content is copied, not left empty for the base\'s to show');
+    assert.match(plan.notes[0], /: meta\.FormalName, meta\.Position, content\.$/, 'and listed as copied');
+    assert.deepEqual(rendered(db.store, PARODY, place.section, place.entry), expected);
+});
+
+test('extract: a block that only renders from a reference copy is refused', async t => {
+    const db = await tempDb();
+    t.after(db.cleanup);
+    await db.store.create('blocks', { yaml: 'title: Orphan\nuse: "[[gone.yml]]"\n' }, { id: 'orphan' });
+    const place = await withEntry(db, { use: '[[orphan.yml]]', content: ['x'] });
+    assert.throws(() => planExtractBlock(db.store, db.store.get('pages', PARODY), place), { status: 400, message: /needs "orphan" to resolve from the database[^]*"gone"/ });
+});
+
 test('extract: under the variant instead, only the overrides are kept', async t => {
     const db = await tempDb();
     t.after(db.cleanup);

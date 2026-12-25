@@ -95,6 +95,29 @@ test('push: a base used by page entries becomes blocks written in those pages, r
     assert.deepEqual(refreshReferencesSource(db.store, db.store.get('pages', 'default-en-3fr8ws')).data.references, references);
 });
 
+test('push: an empty content showed the pushed block\'s, so it is filled in', async t => {
+    const db = await tempDb();
+    t.after(db.cleanup);
+    const child = await db.store.create('blocks', {
+        yaml: 'title: Parody, Tokyo\nuse: "[[speedwagon-parody-5mz1rk.yml]]"\ncontent:\nmeta:\n  Location: Tokyo\n',
+    }, { idHint: 'Parody, Tokyo' });
+    const page = db.store.get('pages', 'parody-en-7xn4dq');
+    await db.store.update('pages', page.id, {
+        yaml: page.yaml.replace('      - use: "[[speedwagon-parody-5mz1rk.yml]]"', '      - use: "[[speedwagon-parody-5mz1rk.yml]]"\n        content:'),
+    }, { rev: page.rev });
+    await push(db.store, 'speedwagon-parody-5mz1rk');
+    assert.equal(db.store.get('blocks', child.id).data.content.length, 3, 'the variant gets the pushed block\'s content, not the base\'s');
+    assert.equal(db.store.get('pages', 'parody-en-7xn4dq').data.sections[1].blocks[0].content.length, 3, 'so does the page entry');
+});
+
+test('push: a block that only renders from a reference copy is refused', async t => {
+    const db = await tempDb();
+    t.after(db.cleanup);
+    const orphan = await db.store.create('blocks', { yaml: 'title: Orphan\nuse: "[[gone.yml]]"\n' }, { id: 'orphan' });
+    await db.store.create('blocks', { yaml: 'use: "[[orphan.yml]]"\ncontent: [x]\n' }, { idHint: 'child' });
+    assert.throws(() => planPushBlock(db.store, orphan), { status: 400, message: /needs "orphan" to resolve from the database[^]*"gone"/ });
+});
+
 test('push: a block nothing uses is refused', async t => {
     const db = await tempDb();
     t.after(db.cleanup);

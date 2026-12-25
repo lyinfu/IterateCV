@@ -20,6 +20,7 @@
     }
   }
   * { box-sizing: border-box; }
+  .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   html, body { height: 100%; margin: 0; }
   body { display: grid; grid-template-columns: max(180px, min(var(--sidebar-width, 270px), 100vw - 680px)) 0 1fr; background: var(--bg); color: var(--ink);
          font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
@@ -159,7 +160,8 @@
   dialog menu { display: flex; justify-content: flex-end; gap: 8px; margin: 6px 0 0; padding: 0; }
   /* Change review */
   /* The file list scrolls within a height of its own: WebKit collapses a flexible one in a dialog with only a max-height. */
-  dialog.review { width: min(1100px, 94vw); padding: 14px 16px; }
+  dialog.review { width: min(1100px, 94vw); min-width: 0; padding: 14px 16px; }
+  .review-title { font-size: inherit; margin: 0; outline: none; }
   dialog.review form { display: grid; gap: 10px; }
   .review-head { display: flex; gap: 10px; align-items: baseline; }
   .review-summary { color: var(--muted); }
@@ -206,7 +208,7 @@
 </main>
 
 <dialog id="dialog"><form method="dialog" id="dialog-form"></form></dialog>
-<dialog id="review" class="review" aria-label="Review changes"></dialog>
+<dialog id="review" class="review"></dialog>
 
 <script>
 "use strict";

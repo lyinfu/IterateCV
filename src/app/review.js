@@ -11,6 +11,8 @@ const OPS = {
     delete: { label: 'Deleted', noun: 'deleted' },
 };
 const SIGNS = { added: '+', removed: '−', same: ' ' };
+// What a screen reader says for a line's sign, which only shows the state by its shape and colour.
+const SPOKEN_STATES = { added: 'added', removed: 'removed', same: '' };
 
 const el = (tag, props = {}, ...children) => {
     const node = Object.assign(document.createElement(tag), props);
@@ -52,7 +54,9 @@ function side(line, numberOf) {
     const kind = line?.kind ?? 'none';
     return [
         el('span', { className: `review-no review-cell--${kind}`, textContent: line ? numberOf(line) : '' }),
-        el('span', { className: `review-sign review-cell--${kind}`, textContent: line ? SIGNS[kind] : '', ariaHidden: 'true' }),
+        el('span', { className: `review-sign review-cell--${kind}` },
+            el('span', { textContent: line ? SIGNS[kind] : '', ariaHidden: 'true' }),
+            el('span', { className: 'visually-hidden', textContent: line ? SPOKEN_STATES[kind] : '' })),
         el('code', { className: `review-text review-cell--${kind}`, textContent: line?.text ?? '', style: hangingIndent(line?.text ?? '') }),
     ];
 }
@@ -87,21 +91,25 @@ function fileView(change, twoColumns) {
  */
 export function reviewChanges(dialog, plan) {
     return new Promise(resolve => {
-        const apply = el('button', { value: 'apply', className: 'primary', textContent: 'Apply' });
+        // Focus starts on the heading, not on Apply, so the notes and the diff come before the action.
+        const heading = el('h2', { className: 'review-title', id: 'review-title', tabIndex: -1, textContent: plan.title });
         const list = (items, className) => (items?.length
             ? [el('ul', { className }, ...items.map(text => el('li', { textContent: text })))]
             : []);
         dialog.replaceChildren(el('form', { method: 'dialog' },
             el('div', { className: 'review-head' },
-                el('strong', { textContent: plan.title }),
+                heading,
                 el('span', { className: 'review-summary', textContent: changeSummary(plan.changes) })),
             ...list(plan.notes, 'review-notes'),
             ...list(plan.warnings, 'review-warnings'),
             el('div', { className: 'review-files' }, ...plan.changes.map(change => fileView(change, usesTwoColumns(plan.changes)))),
-            el('menu', {}, el('button', { value: 'cancel', textContent: 'Cancel' }), apply)));
+            el('menu', {},
+                el('button', { value: 'cancel', textContent: 'Cancel' }),
+                el('button', { value: 'apply', className: 'primary', textContent: 'Apply' }))));
+        dialog.setAttribute('aria-labelledby', heading.id);
         dialog.returnValue = '';
         dialog.onclose = () => resolve(dialog.returnValue === 'apply');
         dialog.showModal();
-        apply.focus();
+        heading.focus();
     });
 }

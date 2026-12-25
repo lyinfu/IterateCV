@@ -172,6 +172,63 @@ test('API: a block previews with its whole family, the open one marked, drafts i
     assert.match(gone.html, /Only in the editor/);
 });
 
+test('API: a preview names the records it was rendered from', async t => {
+    const { call } = await serve(t);
+    const preview = async body => (await call('/api/preview', { method: 'POST', body })).body;
+
+    const page = await preview({ page: 'default-en-3fr8ws' });
+    assert.ok(page.deps.includes('pages/default-en-3fr8ws'));
+    assert.ok(page.deps.includes('blocks/speedwagon-hamon-focus-7bqd3n'), 'a block the page uses');
+    assert.ok(page.deps.includes('blocks/speedwagon-anti-vampire-programme-2hx8c5'), 'the base of a block the page uses');
+    assert.ok(!page.deps.includes('blocks/speedwagon-parody-5mz1rk'), 'a variant the page does not use');
+
+    // A draft of another file stands in for its saved file, as when the preview is pinned.
+    const draft = 'title: Pinned Draft\nuse: "[[speedwagon-anti-vampire-programme-2hx8c5.yml]]"\ncontent: [Typed while pinned]\n';
+    const pinned = await preview({ page: 'default-en-3fr8ws', draft: { collection: 'blocks', id: 'speedwagon-hamon-focus-7bqd3n', yaml: draft } });
+    assert.match(pinned.html, /Typed while pinned/);
+
+    const family = await preview({ block: 'speedwagon-parody-5mz1rk', variants: true });
+    for (const member of ['speedwagon-anti-vampire-programme-2hx8c5', 'speedwagon-hamon-focus-7bqd3n', 'speedwagon-parody-5mz1rk']) {
+        assert.ok(family.deps.includes(`blocks/${member}`), member);
+    }
+    assert.ok(family.deps.includes('pages/*'), 'the notes list the pages that use each member');
+    assert.ok(!family.deps.includes('blocks/joseph-joestar-4k7m2q'), 'blocks outside the family are looked at, not depended on');
+
+    const marked = html => html.match(/class="cv-section [^"]*cv-variant--open[^"]*"[^>]*>[\s\S]*?<\/section>/)?.[0] ?? '';
+    const focused = await preview({ block: 'speedwagon-parody-5mz1rk', variants: true, focus: 'speedwagon-hamon-focus-7bqd3n' });
+    assert.match(marked(focused.html), /Hamon/);
+    assert.equal(marked(focused.html), marked((await preview({ block: 'speedwagon-hamon-focus-7bqd3n', variants: true })).html));
+    const outsider = await preview({ block: 'speedwagon-parody-5mz1rk', variants: true, focus: 'joseph-joestar-4k7m2q' });
+    assert.equal(marked(outsider.html), marked(family.html), 'a block outside the family leaves the previewed one marked');
+});
+
+test('API: a block\'s change event names the block it uses', async t => {
+    const { call, port } = await serve(t);
+    const controller = new AbortController();
+    t.after(() => controller.abort());
+    const res = await fetch(`http://127.0.0.1:${port}/api/events`, { signal: controller.signal });
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    const nextEvent = async () => {
+        let text = '';
+        for (;;) {
+            text += decoder.decode((await reader.read()).value);
+            const data = text.match(/^data: (.*)$/m);
+            if (data) {
+                return JSON.parse(data[1]);
+            }
+        }
+    };
+    await reader.read();
+    const created = await call('/api/data/blocks', {
+        method: 'POST',
+        body: { yaml: 'title: Joining\nuse: "[[speedwagon-parody-5mz1rk.yml]]"\n' },
+    });
+    const event = await nextEvent();
+    assert.equal(event.id, created.body.id);
+    assert.equal(event.base, 'speedwagon-parody-5mz1rk');
+});
+
 test('API: writes need JSON, and other hosts are refused', async t => {
     const { call, port } = await serve(t);
     const res = await fetch(`http://127.0.0.1:${port}/api/data/blocks`, { method: 'POST', body: '{}', headers: { 'content-type': 'text/plain' } });

@@ -94,13 +94,26 @@ export class Resolver {
     constructor(store, overlay = null) {
         this.store = store;
         this.overlay = overlay;
+        // "collection/id" of every record read, found or not, and "collection/*" for a whole collection: what a render depends on.
+        this.reads = new Set();
     }
 
     record(collection, id) {
+        this.reads.add(`${collection}/${id}`);
+        return this.#lookUp(collection, id);
+    }
+
+    #lookUp(collection, id) {
         if (this.overlay && this.overlay.collection === collection && this.overlay.id === id) {
             return { collection, id, data: this.overlay.data, error: null };
         }
         return this.store.get(collection, id);
+    }
+
+    /** Every stored record of a collection, all of them dependencies. */
+    list(collection) {
+        this.reads.add(`${collection}/*`);
+        return this.store.list(collection);
     }
 
     /** Resolves a stored block by id, following `use`. Throws ResolveError. */
@@ -221,6 +234,8 @@ export class Resolver {
      * The family of block `id`: the base at the top of its `use` chain, then
      * every variant below it, depth first, as [{id, depth}]. Follows the
      * overlay, so a draft that changes its `use` moves to its new family.
+     * Only the members are dependencies, though every block is looked at:
+     * a block that joins the family names a member in its `use`.
      */
     family(id) {
         const baseOf = blockId => parseLink(this.record(BLOCKS, blockId)?.data?.use);
@@ -228,15 +243,18 @@ export class Resolver {
         for (let base = baseOf(id); base && this.record(BLOCKS, base) && !ancestors.includes(base); base = baseOf(base)) {
             ancestors.push(base);
         }
-        const ids = this.store.list(BLOCKS).map(b => b.id);
+        const baseById = new Map(this.store.list(BLOCKS).map(b => [b.id, parseLink(this.#lookUp(BLOCKS, b.id)?.data?.use)]));
         const members = [];
         const addWithVariants = (blockId, depth) => {
             if (members.some(m => m.id === blockId)) {
                 return;
             }
+            this.record(BLOCKS, blockId);
             members.push({ id: blockId, depth });
-            for (const variant of ids.filter(v => baseOf(v) === blockId)) {
-                addWithVariants(variant, depth + 1);
+            for (const [variant, base] of baseById) {
+                if (base === blockId) {
+                    addWithVariants(variant, depth + 1);
+                }
             }
         };
         addWithVariants(ancestors.at(-1), 0);

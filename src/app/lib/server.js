@@ -16,6 +16,7 @@ import { checkDatabase } from './doctor.js';
 import { dumpYaml, parseYaml } from './record.js';
 import { AppError, NotFoundError } from './errors.js';
 import { isSafeName } from './ids.js';
+import { parseLink } from './links.js';
 import { PAGE_TYPES } from './pages.js';
 import { duplicateRecord } from './duplicate.js';
 import { appHtmlWithSettings } from './app-settings.js';
@@ -66,7 +67,10 @@ export async function createApp(config) {
             res.write(line);
         }
     };
-    store.on('change', broadcast);
+    // A block's event names the block it uses, so a preview of a family can tell when a block joins it.
+    store.on('change', event => broadcast(event.collection === BLOCKS && event.id
+        ? { ...event, base: parseLink(store.get(BLOCKS, event.id)?.data?.use) ?? null }
+        : event));
     store.on('meta', async () => {
         try {
             app.registry = await loadRegistry(config.general.dataDir);
@@ -246,7 +250,8 @@ export async function handle(app, req, res) {
         }
         if (body.block) {
             const renderBlock = body.variants ? renderVariantsPreview : renderBlockPreview;
-            return send(res, 200, renderBlock(ctx, body.block, { overlay, theme: body.theme, lang: body.lang }));
+            const focus = typeof body.focus === 'string' ? body.focus : undefined;
+            return send(res, 200, renderBlock(ctx, body.block, { overlay, theme: body.theme, lang: body.lang, focus }));
         }
         throw new AppError('send "page" or "block"');
     }

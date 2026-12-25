@@ -175,6 +175,7 @@
   .preview { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
   .preview .viewbar { align-items: center; flex-wrap: wrap; row-gap: 4px; }
   .preview .viewbar button { white-space: nowrap; }
+  #pin { max-width: 18em; overflow: hidden; text-overflow: ellipsis; }
   .preview .viewbar > div { display: flex; gap: 2px; }
   .preview .push { margin-left: auto; }
   .preview .gap { margin-left: 8px; }
@@ -276,6 +277,8 @@ const el = (tag, props = {}, ...children) => {
   return node;
 };
 const link = id => `[[${id}.yml]]`;
+/** The id a wikilink such as "[[some-block.yml]]" names; "" for none. */
+const linkedId = text => (text || "").replace(/^\s*\[\[|\]\]\s*$/g, "").split("|")[0].replace(/\.yml(\.md)?$/, "");
 
 const state = {
   meta: null, pages: [], blocks: [],
@@ -286,6 +289,10 @@ const state = {
   // The files opened, oldest first, and the place of the open one, as in a browser's history.
   visits: [], visitAt: -1,
   previewTimer: null, previewSeq: 0, lastPreviewHtml: "",
+  // The file the preview stays on, {collection, id}, whichever file is open; null to follow the open file.
+  pinned: null,
+  // What the last preview was rendered from (see Resolver#reads); null to render on any change.
+  previewDeps: null,
   // The preview shows one long sheet or printed pages; the choice is remembered.
   previewMode: localStorage.getItem("iteratecv.previewMode") === "pages" ? "pages" : "sheet",
   // A block previews alone or with all its variants; the choice is remembered.
@@ -389,7 +396,7 @@ function renderLists() {
   container.replaceChildren();
   for (const [type, items] of [...byType].sort((a, b) => typeName(a[0]).localeCompare(typeName(b[0])))) {
     const ids = new Set(items.map(i => i.id));
-    const baseOf = i => (i.use || "").replace(/^\s*\[\[|\]\]\s*$/g, "").split("|")[0].replace(/\.yml(\.md)?$/, "");
+    const baseOf = i => linkedId(i.use);
     const roots = items.filter(i => !i.use || !ids.has(baseOf(i)));
     const variantsOf = item => items.filter(i => i.use && baseOf(i) === item.id);
     // A block that does not match stays, muted, when a variant of it does, so the variant keeps its place.
@@ -502,7 +509,7 @@ function recordVisit(collection, id) {
   state.visitAt = state.visits.length - 1;
 }
 
-function visitedItem({ collection, id }) {
+function listedItem({ collection, id }) {
   return (collection === "pages" ? state.pages : state.blocks).find(i => i.id === id);
 }
 
@@ -511,7 +518,7 @@ function visitTarget(step) {
   // With nothing open (Doctor, or after a delete), back returns to the file that was open.
   let at = state.open || step > 0 ? state.visitAt + step : state.visitAt;
   for (; at >= 0 && at < state.visits.length; at += step) {
-    if (visitedItem(state.visits[at])) return at;
+    if (listedItem(state.visits[at])) return at;
   }
   return -1;
 }
@@ -519,7 +526,7 @@ function visitTarget(step) {
 function renderVisitButtons() {
   for (const [button, step, word] of [[$("#back"), -1, "Back"], [$("#forward"), 1, "Forward"]]) {
     const at = visitTarget(step);
-    const item = at >= 0 && visitedItem(state.visits[at]);
+    const item = at >= 0 && listedItem(state.visits[at]);
     button.disabled = !item;
     button.title = item ? `${word} to ${item.title || item.id}` : word;
   }
@@ -804,7 +811,7 @@ function renderWork() {
     state.dirty = textarea.value !== o.yaml;
     $("#save").disabled = !state.dirty;
     clearTimeout(state.previewTimer);
-    state.previewTimer = setTimeout(preview, 350);
+    state.previewTimer = setTimeout(previewDraft, 350);
   });
   // Tab indents; Esc then Tab moves the focus on, as in the Write view.
   let escaped = false;
@@ -900,7 +907,7 @@ function showInText(line) {
 }
 
 function renderPreviewbar() {
-  const o = state.open;
+  const target = previewTarget();
   const bar = el("div", { className: "viewbar", id: "previewbar" });
   const modes = el("div", { role: "group", ariaLabel: "Preview mode" });
   for (const [mode, label, title] of [["sheet", "Sheet", "One long sheet"], ["pages", "Pages", "Split into pages as printed"]]) {
@@ -914,8 +921,8 @@ function renderPreviewbar() {
     el("button", { id: "zoom-level", title: "Reset to 100%", onclick: () => setZoom(1) }),
     el("button", { textContent: "+", title: "Zoom in", onclick: () => stepZoom(1) }),
   );
-  bar.append(modes);
-  if (o.collection === "blocks") {
+  bar.append(modes, renderPinButton());
+  if (target.collection === "blocks") {
     const variantsToggle = el("button", {
       id: "variants-toggle", className: "gap", textContent: "All variants",
       title: "Show the block's base and every variant, the open one marked; press again for this block only",
@@ -925,7 +932,7 @@ function renderPreviewbar() {
     bar.append(variantsToggle);
   }
   bar.append(zoom);
-  const saved = o.collection === "pages" ? "page" : "block";
+  const saved = target.collection === "pages" ? "page" : "block";
   bar.append(el("div", { className: "gap", role: "group", ariaLabel: "Open or print" },
     el("button", {
       textContent: "Open in tab", title: `Open the saved ${saved} on its own; printed from there, the browser decides where pages break`,
@@ -939,16 +946,45 @@ function renderPreviewbar() {
   return bar;
 }
 
-/** The open record as a standalone document: a page, or a block as its preview shows it (alone or with its variants). */
+function renderPinButton() {
+  const pinned = state.pinned;
+  const button = el("button", {
+    id: "pin", className: "gap",
+    textContent: pinned ? `Pinned: ${listedItem(pinned)?.title || pinned.id}` : "Pin",
+    title: pinned
+      ? "The preview stays on this file, and follows changes to what it uses; press to preview the open file again"
+      : "Keep the preview on this file while you open others",
+    onclick: () => setPinned(pinned ? null : { collection: state.open.collection, id: state.open.id }),
+  });
+  button.setAttribute("aria-pressed", String(!!pinned));
+  return button;
+}
+
+function setPinned(pinned) {
+  state.pinned = pinned;
+  $("#previewbar")?.replaceWith(renderPreviewbar());
+  applyZoom();
+  preview();
+}
+
+/** What the preview shows: the pinned file, or else the open one. */
+function previewTarget() {
+  return state.pinned ?? state.open;
+}
+
+const sameRecord = (a, b) => a.collection === b.collection && a.id === b.id;
+
+/** The previewed record as a standalone document: a page, or a block as its preview shows it (alone or with its variants). */
 function renderUrl(params = []) {
-  const o = state.open;
-  const path = o.collection === "pages" ? `/render/${encodeURIComponent(o.id)}` : `/render/block/${encodeURIComponent(o.id)}`;
-  const query = o.collection === "blocks" && state.blockScope === "variants" ? ["variants", ...params] : params;
+  const target = previewTarget();
+  const path = target.collection === "pages" ? `/render/${encodeURIComponent(target.id)}` : `/render/block/${encodeURIComponent(target.id)}`;
+  const query = target.collection === "blocks" && state.blockScope === "variants" ? ["variants", ...params] : params;
   return query.length ? `${path}?${query.join("&")}` : path;
 }
 
 function printPages() {
-  if (state.dirty && !confirm("Printing uses the saved file, without your unsaved changes. Continue?")) return;
+  const unsavedShown = state.dirty && previewDependsOn(state.open.collection, state.open.id, draftBase());
+  if (unsavedShown && !confirm("Printing uses the saved files, without your unsaved changes. Continue?")) return;
   window.open(renderUrl(["pages", "print"]), "_blank");
 }
 
@@ -972,8 +1008,9 @@ function applyZoom() {
 }
 
 function previewScrollKey() {
-  const scope = state.open.collection === "blocks" ? `:${state.blockScope}` : "";
-  return `${state.previewMode}${scope}:${state.open.collection}/${state.open.id}`;
+  const target = previewTarget();
+  const scope = target.collection === "blocks" ? `:${state.blockScope}` : "";
+  return `${state.previewMode}${scope}:${target.collection}/${target.id}`;
 }
 
 function rememberScroll(position, key = state.open && previewScrollKey()) {
@@ -1001,27 +1038,63 @@ function wirePreview(iframe) {
   });
 }
 
+/** Renders the previewed record, with the open file's unsaved text in place of its saved file. */
 async function preview() {
   const o = state.open;
-  if (!o || o.record.error && !state.dirty) return;
+  if (!o) return;
+  const target = previewTarget();
+  // An unreadable file has no text to preview until it is edited.
+  const draftReadable = !o.record.error || state.dirty;
+  if (!draftReadable && sameRecord(target, o)) return;
   const seq = ++state.previewSeq;
-  const body = { draft: { collection: o.collection, id: o.id, yaml: editorText() } };
-  if (o.collection === "pages") body.page = o.id; else body.block = o.id;
-  if (o.collection === "blocks" && state.blockScope === "variants") body.variants = true;
+  const body = draftReadable ? { draft: { collection: o.collection, id: o.id, yaml: editorText() } } : {};
+  if (target.collection === "pages") body.page = target.id; else body.block = target.id;
+  if (target.collection === "blocks" && state.blockScope === "variants") {
+    body.variants = true;
+    if (o.collection === "blocks") body.focus = o.id;
+  }
   let result;
   try {
     result = await api("/api/preview", { method: "POST", body });
   } catch (e) {
     if (seq !== state.previewSeq) return;
     state.previewVariants = null;
+    state.previewDeps = null;
     renderNotes([e.message], []);
     return;
   }
   if (seq !== state.previewSeq) return;
-  state.lastPreviewHtml = result.html;
   state.previewVariants = result.variants ?? null;
-  showPreview(result.html);
+  state.previewDeps = result.deps ?? null;
+  // Reloading the frame for the same page would only make it blink.
+  if (result.html !== state.lastPreviewHtml) {
+    state.lastPreviewHtml = result.html;
+    showPreview(result.html);
+  }
   renderNotes([], result.warnings);
+}
+
+function previewDraft() {
+  const o = state.open;
+  if (o && previewDependsOn(o.collection, o.id, draftBase())) preview();
+}
+
+/** The block the open block's unsaved text uses, read from its `use:` line. */
+function draftBase() {
+  if (state.open?.collection !== "blocks") return "";
+  const use = editorText().match(/^use:[ \t]*(.*?)[ \t]*$/m)?.[1] ?? "";
+  return linkedId(use.replace(/^(["'])(.*)\1$/, "$2"));
+}
+
+/**
+ * Whether a change to a record can change the preview: it was read to render
+ * the preview, or it is a block whose `use` (`base`) joins the family shown.
+ */
+function previewDependsOn(collection, id, base) {
+  const deps = state.previewDeps;
+  if (!deps || !id) return true;
+  if (deps.includes(`${collection}/${id}`) || deps.includes(`${collection}/*`)) return true;
+  return collection === "blocks" && !!base && !!state.previewVariants?.some(v => v.id === base);
 }
 
 function setPreviewMode(mode) {
@@ -1105,7 +1178,7 @@ function renderNotes(errors, warnings) {
       ...(blocks.length ? ["Variants: ", ...links("blocks", blocks)] : []),
     ));
   }
-  if (o.collection === "blocks" && state.previewVariants) {
+  if (state.previewVariants) {
     notes.append(el("h4", { textContent: "In this preview" }), el("ul", {}, ...state.previewVariants.map(v => el("li",
       { style: `padding-left: ${v.depth * 14}px` },
       v.id === o.id ? el("strong", { textContent: v.title }) : el("a", { textContent: v.title, onclick: () => openRecord("blocks", v.id) }),
@@ -1382,6 +1455,10 @@ events.onmessage = async msg => {
   listTimer = setTimeout(() => loadLists().then(() => {
     if (isStructuredViewShown()) state.structuredView?.render();
   }).catch(() => {}), 150);
+  if (event.deleted && state.pinned && sameRecord(event, state.pinned)) {
+    banner(`The pinned ${event.collection === "pages" ? "page" : "block"} ${event.id} was deleted, so the preview shows the open file again.`);
+    setPinned(null);
+  }
   const o = state.open;
   if (!o) return;
   if (event.meta) { preview(); return; }
@@ -1396,7 +1473,7 @@ events.onmessage = async msg => {
     } else {
       openRecord(o.collection, o.id, { force: true });
     }
-  } else {
+  } else if (previewDependsOn(event.collection, event.id, event.base)) {
     // Another record changed: a block this page uses, a base of this block, ...
     preview();
   }

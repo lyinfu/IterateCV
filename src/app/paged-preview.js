@@ -91,14 +91,27 @@ function reportScroll() {
     });
 }
 
+// Safari leaves a frame scrolled while out of sight unpainted once shown, until
+// it scrolls again: moving a pixel and back, out of sight in the next frame, paints it.
+function repaintScrolled() {
+    const { scrollX: x, scrollY: y } = window;
+    window.scrollTo(x, y > 0 ? y - 1 : y + 1);
+    requestAnimationFrame(() => window.scrollTo(x, y));
+}
+
 if (IN_PREVIEW) {
     window.addEventListener('message', event => {
-        const to = event.data?.scrollTo;
-        if (event.source !== parent || !Number.isFinite(to?.x) || !Number.isFinite(to?.y)) {
+        if (event.source !== parent) {
             return;
         }
-        window.scrollTo(to.x, to.y);
-        parent.postMessage({ scrolled: true }, '*');
+        const to = event.data?.scrollTo;
+        if (Number.isFinite(to?.x) && Number.isFinite(to?.y)) {
+            window.scrollTo(to.x, to.y);
+            parent.postMessage({ scrolled: true }, '*');
+        }
+        if (event.data?.shown) {
+            repaintScrolled();
+        }
     });
     // A layout that fails part way is still shown, rather than holding back every later update.
     window.addEventListener('error', reportLaidOut);

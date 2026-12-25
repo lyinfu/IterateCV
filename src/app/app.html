@@ -1194,6 +1194,7 @@ function revealLaidOutPages(layout) {
   layout.frame.classList.remove("laying-out");
   layout.frame.removeAttribute("aria-hidden");
   layout.frame.removeAttribute("tabindex");
+  layout.frame.contentWindow.postMessage({ shown: true }, "*");
   finishPagedLayout();
 }
 

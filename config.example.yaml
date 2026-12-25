@@ -2,9 +2,32 @@
 # To use your own data, copy this file to config.yaml (which git ignores) and edit it there.
 # To run the demo: npm run demo
 general:
-  dataDir: ./example/db   # relative to this file
+  # Relative to this file
+  dataDir: ./example/db
   port: 4828
-  defaultTheme: default   # for pages without options.theme
-  defaultLang: en         # for pages and new records without lang; also the fallback for missing labels
+  # For pages without options.theme
+  defaultTheme: default
+  # For pages and new records without lang; also the fallback for missing labels
+  defaultLang: en
 preview:
-  otherVariantsOpacity: 0.65   # in a block's "All variants" preview, the variants that aren't open; 0 to 1, 1 turns dimming off
+  # In a block's "All variants" preview, the variants that aren't open; 0 to 1, 1 turns dimming off
+  otherVariantsOpacity: 0.65
+ui:
+  # auto (follows the system), light or dark
+  theme: auto
+# The Write view's text box
+writer:
+  # A CSS font-family list, kept in single quotes so names in double quotes can come first
+  fontFamily: 'system-ui, -apple-system, "Segoe UI", sans-serif'
+  # In px
+  fontSize: 15
+  # How wide a nesting level looks, in spaces; larger makes headings and their items easier to tell apart
+  indentSize: 2
+  # Colours in the light theme: any CSS colour; leave empty for the app's own
+  light:
+    color:
+    background:
+  # The same, in the dark theme
+  dark:
+    color:
+    background:

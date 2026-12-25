@@ -6,9 +6,9 @@ import path from 'node:path';
 import { tempDb, writeUntilSeen } from './helpers.js';
 import { startServer } from '../src/app/lib/server.js';
 
-async function serve(t) {
+async function serve(t, settings = {}) {
     const db = await tempDb();
-    const { server, port } = await startServer({ general: { dataDir: db.dir, port: 0, defaultTheme: 'default', defaultLang: 'fr' } });
+    const { server, port } = await startServer({ general: { dataDir: db.dir, port: 0, defaultTheme: 'default', defaultLang: 'fr' }, ...settings });
     t.after(async () => {
         server.closeAllConnections();
         await new Promise(r => server.close(r));
@@ -210,6 +210,26 @@ test('the app sandboxes the preview: never scripts together with same-origin acc
     assert.deepEqual(sandboxes, { sheet: 'allow-same-origin', pages: 'allow-scripts' });
     assert.equal((body.match(/\.sandbox = /g) ?? []).length, 1);
     assert.match(body, /\.sandbox = PREVIEW_SANDBOX\[state\.previewMode\];/);
+});
+
+test('the app is served with the look settings in its head, defaults when left out', async t => {
+    const defaults = (await (await serve(t)).call('/')).body;
+    assert.doesNotMatch(defaults, /<!-- settings -->/);
+    assert.match(defaults, /dataset\.theme = "auto"/);
+    assert.match(defaults, /--writer-font-size: 15px; --writer-indent: 2; --writer-ink: var\(--ink\);/);
+
+    const { call } = await serve(t, {
+        ui: { theme: 'light' },
+        writer: {
+            fontFamily: 'Georgia, serif', fontSize: 18, indentSize: 6,
+            light: { color: '#222', background: null },
+            dark: { color: null, background: '#000' },
+        },
+    });
+    const { body } = await call('/');
+    assert.match(body, /dataset\.theme = "light"/);
+    assert.match(body, /:root \{ --writer-font-family: Georgia, serif; --writer-font-size: 18px; --writer-indent: 6; --writer-ink: #222; --writer-bg: var\(--panel\); \}/);
+    assert.match(body, /:root\.dark \{ --writer-ink: var\(--ink\); --writer-bg: #000; \}/);
 });
 
 test('blob: SVGs are served with a policy that blocks scripts', async t => {

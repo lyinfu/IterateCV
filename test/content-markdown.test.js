@@ -61,3 +61,10 @@ test('content markdown: finds the bullet at the caret', () => {
     assert.deepEqual(bulletAt(markdown, markdown.indexOf('- b') + 3), { text: 'b', items: 0 });
     assert.equal(bulletAt(markdown, markdown.indexOf('\n\n') + 1), null);
 });
+
+test('content-markdown: nesting can be written with another level, such as a tab, and reads back the same', () => {
+    const content = ['a\nmore', { H: ['x'] }];
+    const markdown = contentToMarkdown(content, '\t');
+    assert.equal(markdown, '- a\n\tmore\n- H\n\t- x');
+    assert.deepEqual(markdownToContent(markdown), content);
+});

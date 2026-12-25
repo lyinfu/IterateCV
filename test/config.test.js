@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fsp from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { loadConfig } from '../src/app/lib/config.js';
+import { DEFAULTS, loadConfig } from '../src/app/lib/config.js';
 
 async function configFrom(t, text) {
     const dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'iteratecv-config-'));
@@ -26,6 +26,23 @@ test('config: settings are read and kept in their groups', async t => {
     assert.deepEqual(config, {
         general: { dataDir: path.join(dir, 'mydb'), port: 5000, defaultTheme: 'default', defaultLang: 'zh' },
         preview: { otherVariantsOpacity: 0.65 },
+        ui: { theme: 'auto' },
+        writer: DEFAULTS.writer,
+    });
+});
+
+test('config: ui.theme and the writer settings are read, colours per scheme', async t => {
+    const { load } = await configFrom(t, [
+        'ui:\n  theme: dark',
+        'writer:\n  fontFamily: \'"Iowan Old Style", Georgia, serif\'\n  fontSize: "17"\n  indentSize: 6',
+        '  dark:\n    color: "#ddd"\n    background: rgb(20 20 20)',
+    ].join('\n'));
+    const config = await load();
+    assert.equal(config.ui.theme, 'dark');
+    assert.deepEqual(config.writer, {
+        fontFamily: '"Iowan Old Style", Georgia, serif', fontSize: 17, indentSize: 6,
+        light: { color: null, background: null },
+        dark: { color: '#ddd', background: 'rgb(20 20 20)' },
     });
 });
 
@@ -56,6 +73,12 @@ test('config: settings outside a group, unknown groups and malformed groups are 
         ['preview:\n  otherVariantsOpacity: 1.5\n', /`preview.otherVariantsOpacity` must be a number from 0 to 1, not 1.5/],
         ['preview:\n  otherVariantsOpacity: dim\n', /must be a number from 0 to 1, not "dim"/],
         ['preview:\n  otherVariantsOpacity:\n', /must be a number from 0 to 1, not null/],
+        ['ui:\n  theme: sepia\n', /`ui.theme` must be one of auto, light, dark, not "sepia"/],
+        ['writer:\n  fontSize: 0\n', /`writer.fontSize` must be a number from 6 to 72, not 0/],
+        ['writer:\n  indentSize: wide\n', /`writer.indentSize` must be a number from 1 to 16/],
+        ['writer:\n  fontFamily: "x; color: red"\n', /`writer.fontFamily` must be a CSS value without/],
+        ['writer:\n  light:\n    color: "red</style>"\n', /`writer.light.color` must be a CSS value without/],
+        ['writer:\n  dark: black\n', /`writer.dark` must be a mapping/],
     ];
     for (const [text, message] of cases) {
         const { load } = await configFrom(t, text);

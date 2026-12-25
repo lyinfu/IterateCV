@@ -110,10 +110,10 @@ export class Resolver {
         return this.store.get(collection, id);
     }
 
-    /** Every stored record of a collection, all of them dependencies. */
+    /** Every stored record of a collection, the overlay in place of its own, all of them dependencies. */
     list(collection) {
         this.reads.add(`${collection}/*`);
-        return this.store.list(collection);
+        return this.store.list(collection).map(r => this.#lookUp(collection, r.id));
     }
 
     /** Resolves a stored block by id, following `use`. Throws ResolveError. */

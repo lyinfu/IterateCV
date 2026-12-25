@@ -342,6 +342,8 @@ async function loadLists() {
     api("/api/meta"), api("/api/data/pages"), api("/api/data/blocks"),
   ]);
   renderLists();
+  // The pinned file may have been retitled.
+  $("#pin")?.replaceWith(renderPinButton());
 }
 
 function itemButton(collection, item, label, extraClass = "") {
@@ -1055,6 +1057,8 @@ async function preview() {
   const draftReadable = !o.record.error || state.dirty;
   if (!draftReadable && sameRecord(target, o)) return;
   const seq = ++state.previewSeq;
+  // Until this render answers, nothing is known about what the preview depends on.
+  state.previewDeps = null;
   const body = draftReadable ? { draft: { collection: o.collection, id: o.id, yaml: editorText() } } : {};
   if (target.collection === "pages") body.page = target.id; else body.block = target.id;
   if (target.collection === "blocks" && state.blockScope === "variants") {
@@ -1269,7 +1273,7 @@ function renderNotes(errors, warnings) {
   if (state.previewVariants) {
     notes.append(el("h4", { textContent: "In this preview" }), el("ul", {}, ...state.previewVariants.map(v => el("li",
       { style: `padding-left: ${v.depth * 14}px` },
-      v.id === o.id ? el("strong", { textContent: v.title }) : el("a", { textContent: v.title, onclick: () => openRecord("blocks", v.id) }),
+      o.collection === "blocks" && v.id === o.id ? el("strong", { textContent: v.title }) : el("a", { textContent: v.title, onclick: () => openRecord("blocks", v.id) }),
       el("small", { textContent: v.pages.length ? ` — in ${v.pages.map(p => p.title).join(", ")}` : " — in no page" }),
     ))));
   }

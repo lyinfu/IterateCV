@@ -98,3 +98,9 @@ test('top-level key: no replacement lines remove the key', () => {
     assert.equal(spliceTopLevelKey(src, 'content', []), 'title: T\n# about meta\nmeta: {}\n');
     assert.equal(spliceTopLevelKey('title: T\n', 'content', []), 'title: T\n');
 });
+
+test('top-level key: comments after the last key are kept', () => {
+    const src = 'title: T\ncontent:\n  - a\n#  - old wording\n# trailing\n';
+    assert.equal(spliceTopLevelKey(src, 'content', []), 'title: T\n#  - old wording\n# trailing\n');
+    assert.equal(spliceTopLevelKey(src, 'content', ['content:', '  - b']), 'title: T\ncontent:\n  - b\n#  - old wording\n# trailing\n');
+});

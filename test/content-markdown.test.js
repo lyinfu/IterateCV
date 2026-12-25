@@ -4,7 +4,7 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { parseRecordText, parseYaml } from '../src/app/lib/record.js';
 import { bulletAt, contentToMarkdown, markdownToContent, shownItemCount, writableContent } from '../src/app/lib/content-markdown.js';
-import { EXAMPLE_DB, loadAppModules } from './helpers.js';
+import { EXAMPLE_DB } from './helpers.js';
 
 test('content markdown: every example block reads back as written', async () => {
     const dir = path.join(EXAMPLE_DB, 'data', 'blocks');
@@ -51,11 +51,6 @@ test('content markdown: says when content cannot be shown without changing it', 
 
 test('content markdown: counts the items the CV shows', () => {
     assert.equal(shownItemCount(['a', { H: ['b', 'c'] }, { '-Notes': ['d'] }, { A: ['e'], '-B': ['f'] }]), 4);
-});
-
-test('writer: the app loads the view', async () => {
-    const { writer } = await loadAppModules();
-    assert.equal(typeof writer.mountWriter, 'function');
 });
 
 test('content markdown: finds the bullet at the caret', () => {

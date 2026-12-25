@@ -20,8 +20,8 @@ export function spliceTopLevelKey(source, key, replacement) {
     while (end < lines.length && !isTopKey(lines[end])) {
         end++;
     }
-    // Comments right before the next key belong to it.
-    while (end - 1 > start && /^\s*(#.*)?$/.test(lines[end - 1]) && end < lines.length) {
+    // Comments right before the next key belong to it, and those at the end to no key.
+    while (end - 1 > start && /^\s*(#.*)?$/.test(lines[end - 1])) {
         end--;
     }
     return [...lines.slice(0, start), ...replacement, ...lines.slice(end)].join('\n') + '\n';

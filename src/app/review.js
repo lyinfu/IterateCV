@@ -3,7 +3,7 @@
 // Files are shown side by side, before on the left and after on the right,
 // so every file in a set reads the same way. A set that only creates files,
 // or only deletes them, has one side to show, so it uses the full width.
-import { diffLines, foldUnchanged, sideBySide } from '/line-diff.js';
+import { changedWords, diffLines, foldUnchanged, sideBySide } from '/line-diff.js';
 
 const OPS = {
     create: { label: 'New', noun: 'new' },
@@ -49,21 +49,31 @@ function hangingIndent(text) {
     return width ? `padding-left: ${width}ch; text-indent: -${width}ch` : '';
 }
 
+/** A line's text, with its changed words marked when there are pieces. */
+function lineText(line, pieces) {
+    return pieces
+        ? pieces.map(({ text, changed }) => (changed ? el('span', { className: 'review-word', textContent: text }) : text))
+        : [line?.text ?? ''];
+}
+
 /** One side of a row: the line's number, its sign and its text, or blank cells when this side has no line. */
-function side(line, numberOf) {
+function side(line, numberOf, pieces = null) {
     const kind = line?.kind ?? 'none';
     return [
         el('span', { className: `review-no review-cell--${kind}`, textContent: line ? numberOf(line) : '' }),
         el('span', { className: `review-sign review-cell--${kind}` },
             el('span', { textContent: line ? SIGNS[kind] : '', ariaHidden: 'true' }),
             el('span', { className: 'visually-hidden', textContent: line ? SPOKEN_STATES[kind] : '' })),
-        el('code', { className: `review-text review-cell--${kind}`, textContent: line?.text ?? '', style: hangingIndent(line?.text ?? '') }),
+        el('code', { className: `review-text review-cell--${kind}`, style: hangingIndent(line?.text ?? '') }, ...lineText(line, pieces)),
     ];
 }
 
 function sideBySideRows(lines) {
-    return sideBySide(foldUnchanged(lines)).map(row => (row.kind === 'skipped' ? skippedRow(row)
-        : el('div', { className: 'review-row' }, ...side(row.before, l => l.before), ...side(row.after, l => l.after))));
+    return sideBySide(foldUnchanged(lines)).map(row => {
+        if (row.kind === 'skipped') return skippedRow(row);
+        const words = row.before?.kind === 'removed' && row.after?.kind === 'added' ? changedWords(row.before.text, row.after.text) : null;
+        return el('div', { className: 'review-row' }, ...side(row.before, l => l.before, words?.before), ...side(row.after, l => l.after, words?.after));
+    });
 }
 
 function oneSidedRows(lines, numberOf) {

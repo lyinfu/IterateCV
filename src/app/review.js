@@ -89,7 +89,11 @@ function fileView(change, twoColumns) {
  * Shows `plan` ({title, changes, warnings, notes}) in `dialog` and resolves true when
  * the changes are to be applied, false when the review is cancelled.
  */
-export function reviewChanges(dialog, plan) {
+/**
+ * Shows a plan's changes. The answer is "apply", "cancel" or, given a discardLabel
+ * for a red button before the others, "discard".
+ */
+export function reviewChanges(dialog, plan, { applyLabel = 'Apply', discardLabel } = {}) {
     return new Promise(resolve => {
         // Focus starts on the heading, not on Apply, so the notes and the diff come before the action.
         const heading = el('h2', { className: 'review-title', id: 'review-title', tabIndex: -1, textContent: plan.title });
@@ -104,11 +108,12 @@ export function reviewChanges(dialog, plan) {
             ...list(plan.warnings, 'review-warnings'),
             el('div', { className: 'review-files' }, ...plan.changes.map(change => fileView(change, usesTwoColumns(plan.changes)))),
             el('menu', {},
+                ...(discardLabel ? [el('button', { value: 'discard', className: 'danger', textContent: discardLabel })] : []),
                 el('button', { value: 'cancel', textContent: 'Cancel' }),
-                el('button', { value: 'apply', className: 'primary', textContent: 'Apply' }))));
+                el('button', { value: 'apply', className: 'primary', textContent: applyLabel }))));
         dialog.setAttribute('aria-labelledby', heading.id);
         dialog.returnValue = '';
-        dialog.onclose = () => resolve(dialog.returnValue === 'apply');
+        dialog.onclose = () => resolve(dialog.returnValue || 'cancel');
         dialog.showModal();
         heading.focus();
     });

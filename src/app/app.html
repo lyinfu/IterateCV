@@ -158,6 +158,9 @@
   dialog form { display: grid; gap: 10px; }
   dialog label { display: grid; gap: 4px; }
   dialog menu { display: flex; justify-content: flex-end; gap: 8px; margin: 6px 0 0; padding: 0; }
+  dialog p { margin: 0; }
+  button.danger { color: var(--err); }
+  button.link { border: 0; background: none; padding: 0; color: var(--accent); text-decoration: underline; font-style: italic; font-weight: bold; }
   /* Change review */
   /* The file list scrolls within a height of its own: WebKit collapses a flexible one in a dialog with only a max-height. */
   dialog.review { width: min(1100px, 94vw); min-width: 0; padding: 14px 16px; }
@@ -473,12 +476,47 @@ async function loadBlock(id) {
   }
 }
 
-function confirmDiscard() {
-  return !state.dirty || confirm("Discard unsaved changes?");
+/** Before leaving the open file: true once its changes are saved or discarded, false to stay on it. */
+async function settleUnsaved() {
+  if (!state.dirty) return true;
+  const answer = await askToSave();
+  if (answer === "discard") return true;
+  if (answer === "save") return save({ reopen: false });
+  return false;
+}
+
+/** Asks "Save your changes?"; the answer is "discard", "stay" or "save". Revert and Save in the review answer the same. */
+function askToSave() {
+  const o = state.open;
+  const dialog = $("#dialog");
+  const form = $("#dialog-form");
+  const saveButton = el("button", { value: "save", className: "primary", textContent: "Save" });
+  const review = async () => {
+    const { reviewChanges } = await import("/review.js");
+    const change = { op: "update", collection: o.collection, id: o.id, title: recordTitle(o.record.data, o.id), before: o.yaml, yaml: editorText() };
+    const answer = await reviewChanges($("#review"), { title: "Unsaved changes", changes: [change] }, { applyLabel: "Save", discardLabel: "Revert" });
+    if (answer === "apply") dialog.close("save");
+    else if (answer === "discard") dialog.close("discard");
+    else saveButton.focus();
+  };
+  return new Promise(resolve => {
+    form.replaceChildren(el("strong", { textContent: "Save your changes?" }),
+      el("p", {}, "You can ",
+        el("button", { type: "button", className: "link", textContent: "review the unsaved changes", onclick: review }),
+        " in ", el("strong", { textContent: recordTitle(o.record.data, o.id) }), ", or:"),
+      el("menu", {},
+        el("button", { value: "discard", className: "danger", textContent: "Discard" }),
+        el("button", { value: "stay", textContent: "Stay" }),
+        saveButton));
+    dialog.returnValue = "";
+    dialog.onclose = () => resolve(dialog.returnValue || "stay");
+    dialog.showModal();
+    saveButton.focus();
+  });
 }
 
 async function openRecord(collection, id, { force = false } = {}) {
-  if (!force && !confirmDiscard()) return;
+  if (!force && !await settleUnsaved()) return;
   let record;
   try {
     record = await api(`/api/data/${collection}/${encodeURIComponent(id)}`);
@@ -857,7 +895,8 @@ function renderNotes(errors, warnings) {
   describeDivider("notes");
 }
 
-async function save({ overwriteRev } = {}) {
+/** Saves the editor's text; true once saved. With reopen, the saved file is shown again, as read back. */
+async function save({ overwriteRev, reopen = true } = {}) {
   const o = state.open;
   const yaml = editorText();
   try {
@@ -868,7 +907,8 @@ async function save({ overwriteRev } = {}) {
     state.dirty = false;
     $("#save").disabled = true;
     banner("");
-    await openRecord(o.collection, o.id, { force: true });
+    if (reopen) await openRecord(o.collection, o.id, { force: true });
+    return true;
   } catch (e) {
     if (e.status === 409 && e.details) {
       banner("This file was changed elsewhere since you opened it.", {
@@ -880,6 +920,7 @@ async function save({ overwriteRev } = {}) {
     } else {
       banner(e.message, { error: true });
     }
+    return false;
   }
 }
 
@@ -986,7 +1027,7 @@ async function reviewAndApply(operation, body) {
   const plan = await api(`/api/plans/${encodeURIComponent(operation)}`, { method: "POST", body });
   if (!plan.changes.length) return { outcome: "unchanged", plan };
   const { reviewChanges } = await import("/review.js");
-  if (!await reviewChanges($("#review"), plan)) return { outcome: "cancelled", plan };
+  if (await reviewChanges($("#review"), plan) !== "apply") return { outcome: "cancelled", plan };
   const { applied } = await api("/api/changes", { method: "POST", body: { changes: plan.changes } });
   return { outcome: "applied", plan, applied };
 }
@@ -1016,7 +1057,7 @@ async function createAndOpen(collection, data, idHint) {
 }
 
 $("#new-block").onclick = async () => {
-  if (!confirmDiscard()) return;
+  if (!await settleUnsaved()) return;
   const select = el("select", {}, ...state.meta.types.map(t => el("option", { value: t.id, textContent: t.name })));
   const values = await ask("New block", [
     { name: "type", label: "Type", input: select },
@@ -1032,7 +1073,7 @@ $("#new-block").onclick = async () => {
 };
 
 $("#new-page").onclick = async () => {
-  if (!confirmDiscard()) return;
+  if (!await settleUnsaved()) return;
   const theme = el("select", {}, ...state.meta.themes.map(t => el("option", { value: t.id, textContent: t.name, selected: t.id === state.meta.defaultTheme })));
   const values = await ask("New CV", [
     { name: "title", label: "Title", input: el("input", { placeholder: "e.g. Default (EN)" }) },
@@ -1078,7 +1119,7 @@ async function saveEditorTextAsNew(o) {
 
 async function newVariant() {
   const o = state.open;
-  if (!confirmDiscard()) return;
+  if (!await settleUnsaved()) return;
   const base = recordTitle(o.record.data, o.id);
   createAndOpen("blocks", { title: `${base} (variant)`, use: link(o.id) }, `${base} variant`);
 }
@@ -1086,7 +1127,7 @@ async function newVariant() {
 // ---------- doctor
 
 $("#doctor-btn").onclick = async () => {
-  if (!confirmDiscard()) return;
+  if (!await settleUnsaved()) return;
   state.open = null; state.dirty = false;
   renderLists();
   banner("");

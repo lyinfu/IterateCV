@@ -32,11 +32,32 @@
   select, input { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line);
                   border-radius: 5px; padding: 3px 6px; }
 
-  aside { border-right: 1px solid var(--line); overflow: auto; padding: 12px 10px 24px; }
-  aside h1 { font-size: 15px; margin: 0 4px 12px; display: flex; justify-content: space-between; align-items: center; }
+  aside { border-right: 1px solid var(--line); overflow: auto; padding: 0 10px 24px; }
+  /* The title over the filter, and Doctor centred over back and forward; the left column shrinks,
+     so nothing in the head reaches under the divider. */
+  .aside-head { position: sticky; top: 0; z-index: 2; background: var(--bg); margin: 0 -10px; padding: 12px 10px 8px;
+                border-bottom: 1px solid var(--line); display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 4px; }
+  aside h1 { font-size: 15px; margin: 0 4px; align-self: center; }
+  #doctor-btn { justify-self: center; align-self: center; }
+  .history { display: flex; gap: 4px; }
+  .history-button { font-size: 16px; line-height: 1; padding: 0 9px; }
+  .filter-box { position: relative; min-width: 0; }
+  #filter { width: 100%; padding-right: 26px; }
+  #filter::-webkit-search-cancel-button { display: none; }
+  #clear-filter { position: absolute; right: 3px; top: 50%; transform: translateY(-50%); border: 0; background: none;
+                  color: var(--muted); padding: 0 6px; font-size: 15px; line-height: 1; }
+  #clear-filter:hover { color: var(--ink); }
+  .no-match { color: var(--muted); margin: 4px 6px; }
+  /* While scrolling, a section's title stays under the head, and a type's heading under the title, each until
+     its section or type ends. Their heights are measured into variables, so each knows where to stop. */
   aside h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted);
-             margin: 16px 4px 4px; display: flex; justify-content: space-between; align-items: center; }
-  aside h3 { font-size: 11px; color: var(--muted); font-weight: 600; margin: 8px 4px 2px; }
+             margin: 0 -10px; padding: 6px 14px 4px; display: flex; justify-content: space-between; align-items: center;
+             position: sticky; top: var(--aside-head-height, 0); z-index: 1; background: var(--bg); }
+  aside h3 { font-size: 11px; color: var(--muted); font-weight: 600; margin: 0 -10px; padding: 4px 14px 2px;
+             position: sticky; top: calc(var(--aside-head-height, 0px) + var(--section-head-height, 0px)); background: var(--bg); }
+  /* The space above a title or heading is the margin of what it heads, so a stuck one does not keep it. */
+  aside section { margin-top: 10px; }
+  aside section > div > div { margin-top: 4px; }
   aside ul { list-style: none; margin: 0; padding: 0; }
   aside li button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 3px 6px;
                     border-radius: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -44,6 +65,7 @@
   aside li button.active { background: var(--accent); color: var(--accent-ink); }
   aside li button.variant { padding-left: 18px; }
   aside li button .bad { color: var(--err); }
+  aside li button.context:not(.active) { color: var(--muted); }
   .small { font-size: 11px; padding: 1px 7px; }
 
   main { display: flex; flex-direction: column; min-width: 0; min-height: 0; height: 100vh; }
@@ -198,11 +220,26 @@
 </head>
 <body>
 <aside>
-  <h1>IterateCV <button class="small" id="doctor-btn" title="Check the whole database">Doctor</button></h1>
-  <h2>Pages <button class="small" id="new-page">+ New</button></h2>
-  <div id="pages"></div>
-  <h2>Blocks <button class="small" id="new-block">+ New</button></h2>
-  <div id="blocks"></div>
+  <div class="aside-head">
+    <h1>IterateCV</h1>
+    <button class="small" id="doctor-btn" title="Check the whole database">Doctor</button>
+    <div class="filter-box">
+      <input type="search" id="filter" placeholder="Filter by title or file name" aria-label="Filter pages and blocks by title or file name">
+      <button id="clear-filter" title="Clear the filter" aria-label="Clear the filter" hidden>×</button>
+    </div>
+    <span class="history">
+      <button class="history-button" id="back" aria-label="Back" disabled>‹</button>
+      <button class="history-button" id="forward" aria-label="Forward" disabled>›</button>
+    </span>
+  </div>
+  <section>
+    <h2>Pages <button class="small" id="new-page">+ New</button></h2>
+    <div id="pages"></div>
+  </section>
+  <section>
+    <h2>Blocks <button class="small" id="new-block">+ New</button></h2>
+    <div id="blocks"></div>
+  </section>
 </aside>
 <div id="sidebar-divider"></div>
 
@@ -229,6 +266,10 @@ const state = {
   meta: null, pages: [], blocks: [],
   open: null,      // {collection, id, rev, yaml}
   dirty: false,
+  // Words the sidebar's items must all contain, in their title or file name.
+  filter: "",
+  // The files opened, oldest first, and the place of the open one, as in a browser's history.
+  visits: [], visitAt: -1,
   previewTimer: null, previewSeq: 0, lastPreviewHtml: "",
   // The preview shows one long sheet or printed pages; the choice is remembered.
   previewMode: localStorage.getItem("iteratecv.previewMode") === "pages" ? "pages" : "sheet",
@@ -278,7 +319,10 @@ async function loadLists() {
 
 function itemButton(collection, item, label, extraClass = "") {
   const active = state.open && state.open.collection === collection && state.open.id === item.id;
-  const b = el("button", { className: `${active ? "active" : ""} ${extraClass}`, title: item.id, onclick: () => openRecord(collection, item.id) });
+  // Safari does not focus a clicked button, and the arrow keys move on from the focused item.
+  const b = el("button", { className: `${active ? "active" : ""} ${extraClass}`, title: item.id,
+    onclick: () => { b.focus(); openRecord(collection, item.id); } });
+  Object.assign(b.dataset, { collection, id: item.id });
   if (collection === "blocks") {
     // Drag into a page in the builder; dropped on the text view, it inserts the link.
     b.draggable = true;
@@ -293,18 +337,30 @@ function itemButton(collection, item, label, extraClass = "") {
   return el("li", {}, b);
 }
 
+function matchesFilter(item) {
+  const words = state.filter.toLowerCase().split(/\s+/).filter(Boolean);
+  const text = `${item.title ?? ""} ${item.id}.yml.md`.toLowerCase();
+  return words.every(word => text.includes(word));
+}
+
+function sidebarItems() {
+  return [...document.querySelectorAll("aside li button")];
+}
+
 function renderLists() {
+  const focused = document.activeElement?.closest?.("aside li button")?.dataset;
+  const focusedKey = focused && `${focused.collection}/${focused.id}`;
   // Pages grouped by their `type`.
   const pageGroups = new Map();
-  for (const p of state.pages) {
+  for (const p of state.pages.filter(matchesFilter)) {
     const key = p.type || "(no type)";
     if (!pageGroups.has(key)) pageGroups.set(key, []);
     pageGroups.get(key).push(p);
   }
-  $("#pages").replaceChildren(...[...pageGroups].sort().flatMap(([type, items]) => [
+  // Each type is a group of its own, so its sticky heading leaves when the group ends.
+  $("#pages").replaceChildren(...[...pageGroups].sort().map(([type, items]) => el("div", {},
     el("h3", { textContent: type === "cv" ? "CV" : type }),
-    el("ul", {}, ...items.map(p => itemButton("pages", p, p.title || p.id))),
-  ]));
+    el("ul", {}, ...items.map(p => itemButton("pages", p, p.title || p.id))))));
   // Blocks grouped by type; variants listed under the block they use.
   const byType = new Map();
   for (const b of state.blocks) {
@@ -319,15 +375,153 @@ function renderLists() {
     const ids = new Set(items.map(i => i.id));
     const baseOf = i => (i.use || "").replace(/^\s*\[\[|\]\]\s*$/g, "").split("|")[0].replace(/\.yml(\.md)?$/, "");
     const roots = items.filter(i => !i.use || !ids.has(baseOf(i)));
+    const variantsOf = item => items.filter(i => i.use && baseOf(i) === item.id);
+    // A block that does not match stays, muted, when a variant of it does, so the variant keeps its place.
+    const shown = item => matchesFilter(item) || variantsOf(item).some(shown);
     const list = el("ul");
     const add = (item, depth) => {
-      list.append(itemButton("blocks", item, item.title || item.id, depth ? "variant" : ""));
-      for (const child of items.filter(i => i.use && baseOf(i) === item.id)) add(child, depth + 1);
+      if (!shown(item)) return;
+      const classes = [depth ? "variant" : "", matchesFilter(item) ? "" : "context"].join(" ");
+      list.append(itemButton("blocks", item, item.title || item.id, classes));
+      for (const variant of variantsOf(item)) add(variant, depth + 1);
     };
     roots.forEach(r => add(r, 0));
-    container.append(el("h3", { textContent: typeName(type) }), list);
+    if (list.children.length) container.append(el("div", {}, el("h3", { textContent: typeName(type) }), list));
+  }
+  for (const section of [$("#pages"), container]) {
+    if (!section.children.length && state.filter.trim()) section.append(el("p", { className: "no-match", textContent: "No matches" }));
+  }
+  const refocused = focusedKey && sidebarItems().find(b => `${b.dataset.collection}/${b.dataset.id}` === focusedKey);
+  refocused?.focus();
+  renderVisitButtons();
+  measureSidebarHeads();
+}
+
+// ---------- sidebar keys and visits
+
+function setFilter(text) {
+  state.filter = text;
+  $("#filter").value = text;
+  $("#clear-filter").hidden = !text;
+  renderLists();
+}
+
+$("#filter").addEventListener("input", e => setFilter(e.target.value));
+$("#filter").addEventListener("keydown", e => {
+  if (e.key === "Enter") sidebarItems()[0]?.click();
+  if (e.key === "Escape" && state.filter) setFilter("");
+});
+$("#clear-filter").onclick = () => { setFilter(""); $("#filter").focus(); };
+
+// Comma and period, as typed with any input method: full-width, or the ideographic marks of Chinese and Japanese.
+const BACK_KEYS = [",", "，", "、"];
+const FORWARD_KEYS = [".", "．", "。"];
+
+/** -1 for a key that goes back, 1 for one that goes forward, 0 otherwise. */
+function historyStepOf(e) {
+  // While an input method composes, the key is "Process", and only the physical key tells which it was.
+  const key = e.key === "Process" ? { Comma: ",", Period: "." }[e.code] : e.key;
+  if (BACK_KEYS.includes(key)) return -1;
+  if (FORWARD_KEYS.includes(key)) return 1;
+  return 0;
+}
+
+function focusSidebarItem({ collection, id }) {
+  sidebarItems().find(b => b.dataset.collection === collection && b.dataset.id === id)?.focus();
+}
+
+/** Opens the first item of the type before (-1) or after (1) the one the given item is in. */
+function openNeighbouringType(item, step) {
+  const types = [...document.querySelectorAll("aside ul")].filter(list => list.querySelector("li button"));
+  types[types.indexOf(item.closest("ul")) + step]?.querySelector("li button").click();
+}
+
+// On an item: left and right open the first item of the previous or next type; comma and period go back and forward.
+$("aside").addEventListener("keydown", e => {
+  if (e.altKey || e.ctrlKey || e.metaKey || !sidebarItems().includes(e.target)) return;
+  if (["ArrowLeft", "ArrowRight"].includes(e.key) && !e.shiftKey) {
+    e.preventDefault();
+    openNeighbouringType(e.target, e.key === "ArrowRight" ? 1 : -1);
+    return;
+  }
+  const step = historyStepOf(e);
+  if (step) {
+    e.preventDefault();
+    // The focus follows, so the keys go on from the item opened.
+    goVisit(step).then(opened => opened && focusSidebarItem(state.open));
+  }
+});
+
+// Up and down move to the neighbouring item and open it; up from the first item returns to the filter.
+$("aside").addEventListener("keydown", e => {
+  if (!["ArrowUp", "ArrowDown"].includes(e.key) || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  const items = sidebarItems();
+  const from = e.target === $("#filter") ? -1 : items.indexOf(e.target);
+  if (from === -1 && e.target !== $("#filter")) return;
+  const to = from + (e.key === "ArrowDown" ? 1 : -1);
+  if (to < -1 || to >= items.length || (from === -1 && to === -1)) return;
+  e.preventDefault();
+  if (to === -1) $("#filter").focus();
+  else items[to].click();
+});
+
+// The sticky headings stack below one another, and an item scrolled into view, as a focused one is, stops below them all.
+function measureSidebarHeads() {
+  const aside = $("aside");
+  const heights = [".aside-head", "aside h2", "aside h3"].map(selector => $(selector)?.offsetHeight ?? 0);
+  aside.style.setProperty("--aside-head-height", `${heights[0]}px`);
+  aside.style.setProperty("--section-head-height", `${heights[1]}px`);
+  aside.style.scrollPaddingTop = `${heights[0] + heights[1] + heights[2]}px`;
+}
+
+new ResizeObserver(measureSidebarHeads).observe($(".aside-head"));
+
+const MAX_VISITS = 100;
+
+function recordVisit(collection, id) {
+  const current = state.visits[state.visitAt];
+  if (current?.collection === collection && current.id === id) return;
+  state.visits.splice(state.visitAt + 1, Infinity, { collection, id });
+  if (state.visits.length > MAX_VISITS) state.visits.shift();
+  state.visitAt = state.visits.length - 1;
+}
+
+function visitedItem({ collection, id }) {
+  return (collection === "pages" ? state.pages : state.blocks).find(i => i.id === id);
+}
+
+/** The place in the history one step back (-1) or forward (1), skipping files deleted since; -1 if there is none. */
+function visitTarget(step) {
+  // With nothing open (Doctor, or after a delete), back returns to the file that was open.
+  let at = state.open || step > 0 ? state.visitAt + step : state.visitAt;
+  for (; at >= 0 && at < state.visits.length; at += step) {
+    if (visitedItem(state.visits[at])) return at;
+  }
+  return -1;
+}
+
+function renderVisitButtons() {
+  for (const [button, step, word] of [[$("#back"), -1, "Back"], [$("#forward"), 1, "Forward"]]) {
+    const at = visitTarget(step);
+    const item = at >= 0 && visitedItem(state.visits[at]);
+    button.disabled = !item;
+    button.title = item ? `${word} to ${item.title || item.id}` : word;
   }
 }
+
+/** Opens the file one step back or forward in the visits; true once it is shown. */
+async function goVisit(step) {
+  const at = visitTarget(step);
+  if (at < 0) return false;
+  const { collection, id } = state.visits[at];
+  if (!await openRecord(collection, id, { remember: false })) return false;
+  state.visitAt = at;
+  renderVisitButtons();
+  return true;
+}
+
+$("#back").onclick = () => goVisit(-1);
+$("#forward").onclick = () => goVisit(1);
 
 // ---------- resizable panels
 
@@ -517,15 +711,22 @@ function askToSave() {
   });
 }
 
-async function openRecord(collection, id, { force = false } = {}) {
-  if (!force && !await settleUnsaved()) return;
+let openSeq = 0;
+
+/** Opens a record; true once it is shown. With remember, it is added to the visits, as a new page is to a browser's history. */
+async function openRecord(collection, id, { force = false, remember = true } = {}) {
+  if (!force && !await settleUnsaved()) return false;
+  // When records are opened quickly one after another, as with the arrow keys, only the last one is shown.
+  const seq = ++openSeq;
   let record;
   try {
     record = await api(`/api/data/${collection}/${encodeURIComponent(id)}`);
   } catch (e) {
-    banner(e.message, { error: true });
-    return;
+    if (seq === openSeq) banner(e.message, { error: true });
+    return false;
   }
+  if (seq !== openSeq) return false;
+  if (remember) recordVisit(collection, id);
   const caret = state.open?.collection === collection && state.open.id === id ? editorCaret() : null;
   state.open = { collection, id, rev: record.rev, yaml: record.yaml, record };
   state.dirty = false;
@@ -535,6 +736,7 @@ async function openRecord(collection, id, { force = false } = {}) {
   renderLists();
   preview();
   if (caret) viewShown.then(() => restoreCaret(caret));
+  return true;
 }
 
 /** The caret in the open record's editor, so reopening the record (after a save, say) keeps your place. */

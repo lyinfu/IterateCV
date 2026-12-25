@@ -507,8 +507,13 @@ function renderWork() {
     clearTimeout(state.previewTimer);
     state.previewTimer = setTimeout(preview, 350);
   });
+  // Tab indents; Esc then Tab moves the focus on, as in the Write view.
+  let escaped = false;
   textarea.addEventListener("keydown", e => {
-    if (e.key === "Tab") {
+    if (["Shift", "Control", "Alt", "Meta"].includes(e.key)) return;
+    const tabOut = escaped && e.key === "Tab";
+    escaped = e.key === "Escape";
+    if (e.key === "Tab" && !tabOut) {
       e.preventDefault();
       textarea.setRangeText("  ", textarea.selectionStart, textarea.selectionEnd, "end");
       textarea.dispatchEvent(new Event("input"));

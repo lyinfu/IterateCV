@@ -11,6 +11,24 @@ import {
 
 // ---------- editing keys
 
+const MODIFIER_KEYS = new Set(['Shift', 'Control', 'Alt', 'Meta']);
+
+/**
+ * Whether a keydown is Tab right after Escape, which leaves Tab to move the
+ * focus on instead of nesting: the way out of the textarea for the keyboard.
+ */
+export function tabOutTracker() {
+    let escaped = false;
+    return e => {
+        if (MODIFIER_KEYS.has(e.key)) {
+            return false;
+        }
+        const tabOut = escaped && e.key === 'Tab';
+        escaped = e.key === 'Escape';
+        return tabOut;
+    };
+}
+
 /** Replaces `start`..`end` as if typed, so the browser's undo keeps working. */
 function typeText(area, text, start = area.selectionStart, end = area.selectionEnd) {
     area.focus();
@@ -89,6 +107,40 @@ function withoutContent(text) {
     return spliceTopLevelKey(text, 'content', []);
 }
 
+/** The YAML after typing `markdown` in the view, or null when it stays as it is (or cannot be read). */
+export function yamlAfterTyping(text, markdown) {
+    let saved;
+    try {
+        saved = writableContent(parseYaml(text).content ?? []);
+    } catch {
+        return null;
+    }
+    const content = markdownToContent(markdown);
+    return sameContent(content, saved) ? null : withContent(text, content);
+}
+
+/**
+ * How the view shows the bullets a variant inherits from `base` ({title, content}):
+ * {markdown, message, copy}, where `copy` is what Override writes into the variant.
+ */
+export function inheritedView(base) {
+    const content = writableContent(base.content);
+    if (!content) {
+        return {
+            markdown: '',
+            message: `The bullets inherited from “${base.title}” have a shape the Write view cannot show without changing it. Override copies them as they are, to edit in the text view.`,
+            copy: base.content,
+        };
+    }
+    return {
+        markdown: contentToMarkdown(content),
+        message: content.length
+            ? `These bullets are inherited from “${base.title}”. Override to write this variant’s own, starting from a copy.`
+            : `This variant inherits its bullets from “${base.title}”, which has none yet. Override to write this variant’s own.`,
+        copy: content,
+    };
+}
+
 function statusOf(markdown, offset, focused) {
     const count = shownItemCount(markdownToContent(markdown));
     const total = `${count} ${count === 1 ? 'bullet' : 'bullets'} in the CV`;
@@ -117,9 +169,10 @@ export function mountWriter(container, ctx) {
         className: 'w-text', spellcheck: true, ariaLabel: 'Bullets',
         placeholder: '- A bullet, in **Markdown**\n- A heading\n  - An item under it',
     });
-    const help = el('div', { className: 'w-help', textContent: 'A bullet with indented bullets under it is a heading; start a heading with - to hide it. Tab and Shift-Tab nest and un-nest.' });
+    const help = el('div', { className: 'w-help', textContent: 'A bullet with indented bullets under it is a heading; start a heading with - to hide it. Tab and Shift-Tab nest and un-nest; Esc then Tab moves on.' });
     container.append(el('div', { className: 'w-bar' }, status, actions), notice, area, help);
 
+    const isTabOut = tabOutTracker();
     let shownYaml = null;
     let editable = false;
     let renders = 0;
@@ -176,13 +229,10 @@ export function mountWriter(container, ctx) {
             });
             return;
         }
-        const content = writableContent(base.content) ?? [];
+        const { markdown, message, copy } = inheritedView(base);
         show({
-            markdown: contentToMarkdown(content),
-            message: content.length
-                ? `These bullets are inherited from “${base.title}”. Override to write this variant’s own, starting from a copy.`
-                : `This variant inherits its bullets from “${base.title}”, which has none yet. Override to write this variant’s own.`,
-            buttons: [['Override', 'Copy these bullets into this variant to change them', () => override(content)]],
+            markdown, message,
+            buttons: [['Override', 'Copy these bullets into this variant to change them', () => override(copy)]],
         });
     }
 
@@ -221,21 +271,14 @@ export function mountWriter(container, ctx) {
         if (!editable) {
             return;
         }
-        const content = markdownToContent(area.value);
-        const text = ctx.getText();
-        let saved = null;
-        try {
-            saved = writableContent(parseYaml(text).content ?? []);
-        } catch {
-            // Unreadable YAML is shown as a problem, never edited here.
-        }
-        if (!sameContent(content, saved)) {
-            setYaml(withContent(text, content));
+        const next = yamlAfterTyping(ctx.getText(), area.value);
+        if (next !== null) {
+            setYaml(next);
         }
         updateStatus();
     });
     area.addEventListener('keydown', e => {
-        if (!editable || e.isComposing || e.altKey || e.metaKey || e.ctrlKey) {
+        if (!editable || e.isComposing || e.altKey || e.metaKey || e.ctrlKey || isTabOut(e)) {
             return;
         }
         if (e.key === 'Enter') {

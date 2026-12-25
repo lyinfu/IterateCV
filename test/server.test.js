@@ -83,6 +83,9 @@ test('API: list, read, preview, create, update with conflicts, port, render', as
     assert.deepEqual(extract.changes.map(c => c.op), ['create', 'update']);
     assert.match(extract.changes[0].id, /^stardust-short-[0-9a-z]{6}$/);
     assert.equal((await call('/api/plans/extract-block', { method: 'POST', body: { page: 'parody-en-7xn4dq', section: 1, entry: 0 } })).status, 400);
+    const push = (await call('/api/plans/push-block', { method: 'POST', body: { block: 'speedwagon-parody-5mz1rk' } })).body;
+    assert.deepEqual(push.changes.map(c => [c.op, c.id]), [['update', 'parody-en-7xn4dq'], ['delete', 'speedwagon-parody-5mz1rk']]);
+    assert.equal((await call('/api/plans/push-block', { method: 'POST', body: { block: 'nothing' } })).status, 404);
 
     const copy = await call('/api/data/pages/default-en-3fr8ws/port', { method: 'POST', body: { mode: 'copy' } });
     assert.equal(copy.status, 201);

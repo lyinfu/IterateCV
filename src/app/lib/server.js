@@ -11,6 +11,7 @@ import { BLOCKS, PAGES, Resolver, typeOfNew } from './resolve.js';
 import { planRefreshReferences, withReferences } from './port.js';
 import { applyChanges } from './changes.js';
 import { planExtractBlock } from './extract.js';
+import { planPushBlock } from './push.js';
 import { checkDatabase } from './doctor.js';
 import { dumpYaml, parseYaml } from './record.js';
 import { AppError, NotFoundError } from './errors.js';
@@ -40,6 +41,7 @@ const MAX_BODY = 2 * 1024 * 1024;
 const PLANNERS = {
     'refresh-references': (store, body) => planRefreshReferences(store, store.require(PAGES, String(body.page))),
     'extract-block': (store, body) => planExtractBlock(store, store.require(PAGES, String(body.page)), body),
+    'push-block': (store, body) => planPushBlock(store, store.require(BLOCKS, String(body.block))),
 };
 // The server is for this machine only: there is no setting to listen elsewhere.
 const LISTEN_HOST = '127.0.0.1';

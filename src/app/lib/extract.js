@@ -10,53 +10,16 @@ import { createChange, updateChange } from './changes.js';
 import { AppError } from './errors.js';
 import { parseLink, toLink } from './links.js';
 import { replaceTopLevelKey, withReferences } from './port.js';
-import { dumpYaml, nameOf, parseYaml } from './record.js';
-import { BLOCKS, sameData, typeOfNew } from './resolve.js';
-import { replaceEntryLines } from './section-lines.js';
+import { dumpYaml, nameOf } from './record.js';
+import { BLOCKS, typeOfNew } from './resolve.js';
+import { inReadingOrder, isMapping, overlaid, overridesOf, untouchedFields } from './block-data.js';
+import { withEntriesReplaced } from './page-source.js';
 
 export const PLACEMENTS = { sibling: 'sibling', variant: 'variant' };
-// Keys of an entry that belong to the entry itself, not to the block it renders.
-const ENTRY_KEYS = ['use', 'remarks'];
-
-const isMapping = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 
 /** Whether a page entry holds a block worth making: one written in the page, or overrides of the one it uses. */
 export function isExtractable(entry) {
-    return isMapping(entry) && !('raw' in entry) && Object.keys(entry).some(key => !ENTRY_KEYS.includes(key));
-}
-
-function overridesOf(entry) {
-    return Object.fromEntries(Object.entries(entry).filter(([key]) => !ENTRY_KEYS.includes(key)));
-}
-
-/** What a block written over `own` with `overrides` holds: meta by field, everything else by key. */
-function overlaid(own, overrides) {
-    const merged = { ...own, ...overrides };
-    if (isMapping(own.meta) || isMapping(overrides.meta)) {
-        merged.meta = { ...(own.meta ?? {}), ...(overrides.meta ?? {}) };
-    }
-    return merged;
-}
-
-/** The fields of `own` that `overrides` leaves as they are, e.g. ["meta.Position", "content"]. */
-function untouchedFields(own, overrides) {
-    return Object.keys(own).filter(key => key !== 'title').flatMap(key => {
-        if (key === 'meta' && isMapping(own.meta)) {
-            return Object.keys(own.meta).filter(field => !Object.hasOwn(overrides.meta ?? {}, field)).map(field => `meta.${field}`);
-        }
-        return Object.hasOwn(overrides, key) ? [] : [key];
-    });
-}
-
-/** Written as people read a block: its name and base first, its fields, then its content. */
-function inReadingOrder({ title, use, meta, content, ...rest }) {
-    return {
-        title,
-        ...(use === undefined ? {} : { use }),
-        ...rest,
-        ...(meta === undefined ? {} : { meta }),
-        ...(content === undefined ? {} : { content }),
-    };
+    return isMapping(entry) && !('raw' in entry) && Object.keys(overridesOf(entry)).length > 0;
 }
 
 /**
@@ -85,24 +48,6 @@ function entryAt(pageData, sectionIndex, entryIndex) {
         throw new AppError(`the page has no entry ${entryIndex + 1} in section ${sectionIndex + 1}`);
     }
     return entries[entryIndex];
-}
-
-/**
- * The page's source with one entry replaced. Only that entry's lines change
- * when they can be found, and when the result reads back as `sections`;
- * otherwise `sections` is rewritten whole.
- */
-function withEntryReplaced(source, section, entryIndex, replacement, sections) {
-    const lines = dumpYaml([replacement]).replace(/\s+$/, '').split('\n');
-    const spliced = replaceEntryLines(source, section, entryIndex, lines);
-    try {
-        if (spliced !== null && sameData(parseYaml(spliced).sections, sections)) {
-            return spliced;
-        }
-    } catch {
-        // Falls back to rewriting `sections`.
-    }
-    return replaceTopLevelKey(source, 'sections', sections);
 }
 
 function usedBlock(store, entry) {
@@ -150,7 +95,7 @@ export function planExtractBlock(store, page, { section, entry: entryIndex, titl
     const replacement = { use: toLink(created.id), ...(entry.remarks === undefined ? {} : { remarks: entry.remarks }) };
     const sections = structuredClone(page.data.sections);
     sections[section].blocks[entryIndex] = replacement;
-    let yaml = withEntryReplaced(page.yaml, section, entryIndex, replacement, sections);
+    let yaml = withEntriesReplaced(page.yaml, [{ section, entry: entryIndex, value: replacement }], sections);
     const warnings = [];
     if (page.data.references !== undefined) {
         const refreshed = withReferences(store, { ...page.data, sections }, { collection: BLOCKS, id: created.id, data });

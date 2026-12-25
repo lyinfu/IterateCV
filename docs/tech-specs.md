@@ -250,7 +250,7 @@ An operation that changes files beyond the open one is planned first, as a chang
 - **Planning** (`POST /api/plans/:operation`) never writes. A new file gets its id when planned, so the other changes in the set can link to it. Each change carries the `rev` it was planned against.
 - **Applying** (`POST /api/changes`) writes nothing if any file changed or was created since planning. The app then offers to review again. Otherwise it creates new files first, then changes files, and deletes last, so a failure part-way leaves an extra file, never a broken link, and the error lists what was already applied.
 - A change is `{op: create, collection, id, title, yaml}`, `{op: update, …, rev, before, yaml}` or `{op: delete, …, rev, before}`; `before` and `title` are only for the review.
-- Operations: `refresh-references` (`{page}`) and `extract-block` (`{page, section, entry, title?, placement?}`, see below).
+- Operations: `refresh-references` (`{page}`), `extract-block` (`{page, section, entry, title?, placement?}`) and `push-block` (`{block}`), see below.
 
 ### Making a block from a page entry
 
@@ -261,6 +261,16 @@ An operation that changes files beyond the open one is planned first, as a chang
 - **A block written in the page** becomes a base block.
 - The entry keeps its `remarks`, and only its own lines in the page change. A page with `references` gets them refreshed, so they hold a copy of the new block.
 - The app suggests a name from the block and the page; the id comes from the name, as for any new block.
+
+### Pushing a block into what uses it
+
+**Push into uses**, on a block that pages or variants use, is the way back: for a block used in few places, its fields move into each page entry and variant that uses it, which then use its base instead, and the block is deleted. Everything renders as before, title included.
+
+- **Page entries** get the block's fields along with their own overrides, which still win (meta field by field, other keys whole), and keep their `remarks`. Only their own lines in the page change, and a page with `references` gets them refreshed.
+- **Variants** keep what they wrote as written: the keys they gain go where their `use` was, and the `meta` fields they gain follow their own.
+- **A block without a base**: its page entries become blocks written in the page, and its variants become base blocks.
+- **Remarks** belong to the block and are deleted with it; the review quotes them. So do the fields copied, which no longer follow anything.
+- A block nothing uses is refused: **Delete** removes it.
 
 ### API
 

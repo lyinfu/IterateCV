@@ -523,6 +523,11 @@ function renderToolbar() {
   bar.append(btn("Duplicate", duplicate, { title: "Save a copy of this file under a new id" }));
   if (o.collection === "blocks") {
     bar.append(btn("New variant", newVariant, { title: "A new block that uses this one" }));
+    const used = o.record.usedBy && (o.record.usedBy.pages.length || o.record.usedBy.blocks.length);
+    bar.append(btn("Push into uses", pushBlock, {
+      disabled: !used,
+      title: used ? "Review moving this block's fields into the pages and variants that use it, then deleting it" : "Nothing uses this block",
+    }));
     bar.append(btn("Copy link", () => navigator.clipboard.writeText(link(o.id)).then(() => banner(`Copied ${link(o.id)}`))));
   } else if (o.collection === "pages") {
     bar.append(btn("Refresh references", refreshReferences, { title: "Review and rewrite this page's references with current copies of its blocks" }));
@@ -884,13 +889,36 @@ async function remove() {
   if (!confirm(`Delete ${o.collection}/${o.id}?${warn}`)) return;
   try {
     await api(`/api/data/${o.collection}/${encodeURIComponent(o.id)}?rev=${o.rev}`, { method: "DELETE" });
-    state.open = null; state.dirty = false;
-    $("#toolbar").replaceChildren(el("div", { className: "title", textContent: "Nothing open" }));
-    $("#work").replaceChildren(el("div", { className: "empty", textContent: "Deleted." }));
+    await closeRecord("Deleted.");
     banner("");
-    await loadLists();
   } catch (e) {
     banner(e.message, { error: true });
+  }
+}
+
+/** Leaves nothing open, after the open record is gone; `message` shows where it was. */
+async function closeRecord(message) {
+  state.open = null; state.dirty = false;
+  $("#toolbar").replaceChildren(el("div", { className: "title", textContent: "Nothing open" }));
+  $("#work").replaceChildren(el("div", { className: "empty", textContent: message }));
+  await loadLists();
+}
+
+/** Pushes the open block into the pages and variants that use it (see lib/push.js), then it is gone. */
+async function pushBlock() {
+  const o = state.open;
+  if (state.dirty) { banner("Save first: the saved block is pushed.", { error: true }); return; }
+  try {
+    const { outcome, applied } = await reviewAndApply("push-block", { block: o.id });
+    if (outcome !== "applied") return;
+    const updated = applied.filter(a => a.op === "update");
+    const firstPage = updated.find(a => a.collection === "pages");
+    await closeRecord(`Pushed ${o.id} into what used it, and deleted it.`);
+    banner(`Pushed ${o.id} into ${updated.length} file(s) that used it, and deleted it.`, {
+      actions: firstPage ? [["Open the first page", () => openRecord("pages", firstPage.id)]] : [],
+    });
+  } catch (e) {
+    banner(e.message, { error: true, actions: e.status === 409 ? [["Try again", pushBlock]] : [] });
   }
 }
 

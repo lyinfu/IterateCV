@@ -1,6 +1,6 @@
 // The preview's overlay, the same in both preview modes: the dashed box around
-// each marked block (data-id, and data-entry in a page's preview), with a Write
-// button beside it, double-click, and locating a block: scrolled near the top
+// each marked block (data-id, and data-entry in a page's preview), a Write button
+// beside the block last clicked, double-click, and locating a block: scrolled near the top
 // and briefly flashed. It knows where a block came from, never what can be done
 // with it: every marked block gets the button, and the app decides.
 //
@@ -12,10 +12,11 @@ globalThis.previewOverlay = (() => {
     const MARKED = ['[data-id]', '[data-entry]'];
     const LOCATED = 'iteratecv-located';
     const WRITE = 'iteratecv-write';
-    // Long enough to move the pointer from a block onto its button.
-    const HIDE_DELAY_MS = 300;
-    // The pointer rests this long on a block before the button fades in, so sweeping across the CV shows none.
-    const SHOW_DELAY_MS = 250;
+    const PICKED = 'iteratecv-picked';
+    // How far the pointer may stray from the block or the button, more than the gap between them.
+    const NEAR_PX = 6;
+    // How long the pointer may be away before the button goes, so a quick or slanted move onto it does not lose it.
+    const HIDE_DELAY_MS = 400;
     // Space left above a located block, so its flash shows.
     const LOCATE_GAP = 16;
 
@@ -32,6 +33,7 @@ globalThis.previewOverlay = (() => {
     background: #ffffffd9; color: #2f5d8a; font: 500 10px/15px system-ui, sans-serif; cursor: pointer;
     opacity: 0; pointer-events: none; transition: opacity .15s, background-color .15s, color .15s; }
   .${WRITE}.is-shown { opacity: .8; pointer-events: auto; }
+  .${PICKED} { outline: 1px solid #2f5d8a80; outline-offset: 2px; }
   .${WRITE}:hover { opacity: 1; background: #2f5d8a; border-color: #2f5d8a; color: #fff; }
 }
 @media print { .${WRITE} { display: none; } }`;
@@ -68,21 +70,35 @@ globalThis.previewOverlay = (() => {
         const rect = block.getBoundingClientRect();
         const outside = rect.left - button.offsetWidth - 4;
         button.style.left = `${outside >= 0 ? outside : rect.left + 2}px`;
-        button.style.top = `${Math.max(0, outside >= 0 ? rect.top : rect.top + 2)}px`;
+        button.style.top = `${outside >= 0 ? rect.top : rect.top + 2}px`;
     }
 
-    /** The Write button, shown beside the marked block under the pointer; `onWrite(marker)` on a click. */
+    const isNear = (rect, x, y) => x >= rect.left - NEAR_PX && x <= rect.right + NEAR_PX && y >= rect.top - NEAR_PX && y <= rect.bottom + NEAR_PX;
+
+    /** Whether the pointer is on the block, on its button, or in the margin between them, which it crosses to reach the button. */
+    function isOnBlockOrButton(block, button, x, y) {
+        const b = block.getBoundingClientRect();
+        const w = button.getBoundingClientRect();
+        const margin = { left: Math.min(w.left, b.left), right: b.left, top: Math.min(w.top, b.top), bottom: b.bottom };
+        return isNear(b, x, y) || isNear(w, x, y) || isNear(margin, x, y);
+    }
+
+    /**
+     * The Write button, shown beside a marked block once it is clicked, which
+     * stays outlined; `onWrite(marker)` on a click on the button. It goes shortly
+     * after the pointer leaves the block and the button, as the hover box does, so
+     * the preview stays for reading; at once on a click elsewhere or Escape. It
+     * follows its block as the preview scrolls.
+     */
     function writeButton(doc, onWrite) {
         let button = null;
         let block = null;
         let hideTimer = null;
-        let showTimer = null;
         // Made on first use, after Paged.js has moved the page's content into its sheets.
         function ensure() {
             if (!button) {
                 button = Object.assign(doc.createElement('button'), { type: 'button', className: WRITE, textContent: 'Write', title: 'Write these bullets' });
-                button.addEventListener('click', event => {
-                    event.stopPropagation();
+                button.addEventListener('click', () => {
                     if (block) {
                         onWrite(markerOf(block));
                     }
@@ -96,52 +112,63 @@ globalThis.previewOverlay = (() => {
             clearTimeout(hideTimer);
             hideTimer = null;
         }
-        // Moving on from one block to the next while it is shown, it follows at once.
-        function show(marked) {
-            keep();
-            block = marked;
-            placeButton(ensure(), marked);
-            if (!button.classList.contains('is-shown') && showTimer === null) {
-                showTimer = setTimeout(() => {
-                    showTimer = null;
-                    button.classList.toggle('is-shown', block !== null);
-                }, SHOW_DELAY_MS);
-            }
-        }
-        function hide() {
-            keep();
-            clearTimeout(showTimer);
-            showTimer = null;
-            block = null;
-            button?.classList.remove('is-shown');
-        }
         // Counted from when the pointer left, however it moves on.
         function hideSoon() {
             if (block && hideTimer === null) {
                 hideTimer = setTimeout(hide, HIDE_DELAY_MS);
             }
         }
-        // Also on moves within a block, so the button comes back there after a scroll.
-        doc.addEventListener('mousemove', event => {
+        function show(marked) {
+            keep();
+            block?.classList.remove(PICKED);
+            block = marked;
+            block.classList.add(PICKED);
+            placeButton(ensure(), block);
+            button.classList.add('is-shown');
+        }
+        function hide() {
+            keep();
+            block?.classList.remove(PICKED);
+            block = null;
+            button?.classList.remove('is-shown');
+        }
+        doc.addEventListener('click', event => {
             if (button?.contains(event.target)) {
-                keep();
                 return;
             }
             const marked = event.target.closest?.(MARKED.join(', '));
             if (marked) {
                 show(marked);
             } else {
+                hide();
+            }
+        });
+        doc.addEventListener('mousemove', event => {
+            if (!block) {
+                return;
+            }
+            if (isOnBlockOrButton(block, button, event.clientX, event.clientY)) {
+                keep();
+            } else {
                 hideSoon();
             }
         });
         doc.documentElement.addEventListener('mouseleave', hideSoon);
-        // It would stay where the block was; the next move of the pointer puts it back.
-        doc.defaultView.addEventListener('scroll', hide, { passive: true });
+        doc.addEventListener('keydown', event => {
+            if (event.key === 'Escape') {
+                hide();
+            }
+        });
+        doc.defaultView.addEventListener('scroll', () => {
+            if (block) {
+                placeButton(button, block);
+            }
+        }, { passive: true });
     }
 
     /**
      * Mounts the overlay on `doc`. `onOpen(marker)` is called on a double-click on
-     * a marked block, and `onWrite(marker)` on a click on its Write button.
+     * a marked block, and `onWrite(marker)` on a click on the Write button a click on it shows.
      * Returns {locate(marker)}: scrolls the block near the top, as far as the
      * page scrolls, and flashes it, every part of it when it is split across
      * pages; false when the preview has no such block.

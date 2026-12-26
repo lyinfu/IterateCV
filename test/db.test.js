@@ -306,3 +306,23 @@ test('lang: the page, then the app default, then English', async t => {
     assert.deepEqual(db.registry.labels('employment', 'fr', 'en').present, 'Present');
     assert.deepEqual(db.registry.labels('employment', 'zh', 'en').present, '至今');
 });
+
+test('render: with markEntries, each entry says where it is written, also in a sorted section', async t => {
+    const db = await tempDb();
+    t.after(db.cleanup);
+    const marked = renderPage(db.ctx, 'default-en-3fr8ws', { markEntries: true }).html;
+    const places = [...marked.matchAll(/data-entry="(\d+:\d+)"/g)].map(m => m[1]);
+    assert.deepEqual(places.slice(2, 5), ['2:2', '2:1', '2:0'], 'EXPERIENCE renders newest first');
+    assert.equal(places.length, 13, 'every entry, raw Markdown included');
+    assert.match(marked, /<div class="cv-block cv-block--raw" data-entry="5:3">/);
+    assert.match(marked, /data-id="speedwagon-hamon-focus-7bqd3n" data-entry="2:0"/);
+    assert.doesNotMatch(renderPage(db.ctx, 'default-en-3fr8ws').html, /data-entry/, 'only when asked');
+});
+
+test('render: an entry that cannot be rendered keeps its marker on the error box', async t => {
+    const db = await tempDb();
+    t.after(db.cleanup);
+    const page = await db.store.create('pages', { data: { type: 'cv', title: 'P', sections: [{ blocks: [{ use: '[[nowhere.yml]]' }, { type: 'no-such-type' }] }] } });
+    const { html } = renderPage(db.ctx, page.id, { markEntries: true });
+    assert.equal([...html.matchAll(/class="cv-error" data-entry="0:(\d)"/g)].length, 2);
+});

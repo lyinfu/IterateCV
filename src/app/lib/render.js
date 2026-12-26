@@ -26,17 +26,20 @@ function sortSection(entries, options, lang, warnings, title) {
     return sortEntries(entries, keys, lang);
 }
 
-function errorHtml(message) {
-    return `<div class="cv-error">${escapeHtml(message)}</div>`;
+function errorHtml(message, attributes = '') {
+    return `<div class="cv-error"${attributes}>${escapeHtml(message)}</div>`;
 }
 
-/** Renders one resolved block with the theme's template for its type, or else the type's own. */
-export function renderBlock(registry, block, context, warnings, theme = null) {
+/**
+ * Renders one resolved block with the theme's template for its type, or else
+ * the type's own. `attributes` go on its element, or on the error box in its place.
+ */
+export function renderBlock(registry, block, context, warnings, theme = null, attributes = '') {
     const type = registry.types.get(block.type);
     const label = block.id ? `"${block.id}"` : `an inline ${block.type} block`;
     if (!type) {
         warnings.push(`${label}: unknown type "${block.type}"`);
-        return errorHtml(`${label}: unknown type "${block.type}"`);
+        return errorHtml(`${label}: unknown type "${block.type}"`, attributes);
     }
     for (const problem of registry.validate(block)) {
         warnings.push(`${label} (${block.type}): ${problem}`);
@@ -50,10 +53,10 @@ export function renderBlock(registry, block, context, warnings, theme = null) {
             labels: registry.labels(block.type, context.lang, context.defaultLang),
         });
         const idAttr = block.id ? ` data-id="${escapeHtml(block.id)}"` : '';
-        return `<div class="cv-block cv-block--${escapeHtml(block.type)}"${idAttr}>${inner}</div>`;
+        return `<div class="cv-block cv-block--${escapeHtml(block.type)}"${idAttr}${attributes}>${inner}</div>`;
     } catch (e) {
         warnings.push(`${label}: template error: ${e.message}`);
-        return errorHtml(`${label}: template error: ${e.message}`);
+        return errorHtml(`${label}: template error: ${e.message}`, attributes);
     }
 }
 
@@ -62,8 +65,11 @@ export function renderBlock(registry, block, context, warnings, theme = null) {
  * Renders a page. `overlay` ({collection, id, data}) previews an unsaved
  * draft of the page or of a block it uses. Problems never stop the render:
  * they are listed in `warnings`, and broken blocks show as error boxes.
+ * With `markEntries`, as in the app's preview, each entry's element carries
+ * where it is written in the page: data-entry="section:entry", counted from 0
+ * in the written order, whatever order the section is sorted in.
  */
-export function renderPage({ store, registry, config = {} }, pageId, { overlay = null } = {}) {
+export function renderPage({ store, registry, config = {} }, pageId, { overlay = null, markEntries = false } = {}) {
     const resolver = new Resolver(store, overlay);
     const record = resolver.record(PAGES, pageId);
     if (!record) {
@@ -72,10 +78,10 @@ export function renderPage({ store, registry, config = {} }, pageId, { overlay =
     if (record.error) {
         throw new AppError(`page "${pageId}" cannot be read: ${record.error}`);
     }
-    return renderPageData({ store, registry, config, resolver }, pageId, record.data);
+    return renderPageData({ store, registry, config, resolver }, pageId, record.data, { markEntries });
 }
 
-export function renderPageData({ registry, config = {}, resolver }, pageId, data) {
+export function renderPageData({ registry, config = {}, resolver }, pageId, data, { markEntries = false } = {}) {
     if (data.type !== undefined && !PAGE_TYPES.includes(data.type)) {
         throw new AppError(`page "${pageId}" is of type "${data.type}", which cannot be rendered; known types: ${PAGE_TYPES.join(', ')}`);
     }
@@ -105,12 +111,13 @@ export function renderPageData({ registry, config = {}, resolver }, pageId, data
         if (!section || typeof section !== 'object' || (section.blocks !== undefined && !Array.isArray(section.blocks))) {
             warnings.push(`section ${index + 1}: must be a mapping whose "blocks" is a list`);
         } else {
-            entries = (section.blocks ?? []).map(entry => {
+            entries = (section.blocks ?? []).map((entry, at) => {
+                const place = `${index}:${at}`;
                 try {
-                    return resolver.entry(entry, data, warnings);
+                    return { ...resolver.entry(entry, data, warnings), place };
                 } catch (e) {
                     warnings.push(`section "${title}": ${e.message}`);
-                    return { kind: 'error', message: e.message };
+                    return { kind: 'error', message: e.message, place };
                 }
             });
         }
@@ -118,13 +125,14 @@ export function renderPageData({ registry, config = {}, resolver }, pageId, data
         // Block templates get `options`: the page's, overridden by the section's.
         const sectionContext = { ...context, section: { title, options, index }, options: { ...pageOptions, ...options } };
         const blocks = entries.map(entry => {
+            const marker = markEntries ? ` data-entry="${entry.place}"` : '';
             if (entry.kind === 'raw') {
-                return { html: `<div class="cv-block cv-block--raw">${md.render(entry.markdown)}</div>` };
+                return { html: `<div class="cv-block cv-block--raw"${marker}>${md.render(entry.markdown)}</div>` };
             }
             if (entry.kind === 'error') {
-                return { html: errorHtml(entry.message) };
+                return { html: errorHtml(entry.message, marker) };
             }
-            return { html: renderBlock(registry, entry.block, sectionContext, warnings, theme) };
+            return { html: renderBlock(registry, entry.block, sectionContext, warnings, theme, marker) };
         });
         const classes = ['cv-section', `cv-section--${index + 1}`];
         if (options.compact) {

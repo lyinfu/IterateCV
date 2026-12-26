@@ -313,3 +313,11 @@ test('blob: SVGs are served with a policy that blocks scripts', async t => {
     const png = await fetch(`http://127.0.0.1:${port}/blob/x.png`);
     assert.equal(png.headers.get('content-security-policy'), null);
 });
+
+test('API: the preview marks a page\'s entries; a block\'s preview and saved pages have none', async t => {
+    const { call } = await serve(t);
+    const preview = async body => (await call('/api/preview', { method: 'POST', body })).body.html;
+    assert.match(await preview({ page: 'default-en-3fr8ws' }), /data-entry="0:0"/);
+    assert.doesNotMatch(await preview({ block: 'speedwagon-parody-5mz1rk', variants: true }), /data-entry/);
+    assert.doesNotMatch((await call('/render/default-en-3fr8ws')).body, /data-entry/, 'Open in tab and print are left as they were');
+});

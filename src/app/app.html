@@ -532,7 +532,9 @@ function sidebarMenu(item) {
             title: state.open ? "Keep the preview on this file while you open others" : "Open a file first: the preview shows beside it" },
     ],
     [{ label: "Open in new tab", items: views }],
-    isBlock ? [{ label: "Copy link", run: () => copyLink(target.id) }] : [],
+    isBlock ? [fileActionItem("copyLink", target)] : [],
+    [fileActionItem("duplicate", target), isBlock && fileActionItem("newVariant", target)].filter(Boolean),
+    [fileActionItem("remove", target)],
   ];
 }
 
@@ -863,20 +865,21 @@ function renderToolbar() {
   const btn = (label, fn, extra = {}) => el("button", { textContent: label, onclick: fn, ...extra });
   bar.append(btn("Save", save, { className: "primary", id: "save", disabled: !state.dirty, title: "⌘S" }));
   bar.append(btn("Revert", () => openRecord(o.collection, o.id, { force: true })));
-  bar.append(btn("Duplicate", duplicate, { title: "Save a copy of this file under a new id" }));
+  const action = key => fileActionButton(key, o);
+  bar.append(action("duplicate"));
   if (o.collection === "blocks") {
-    bar.append(btn("New variant", newVariant, { title: "A new block that uses this one" }));
+    bar.append(action("newVariant"));
     const used = o.record.usedBy && (o.record.usedBy.pages.length || o.record.usedBy.blocks.length);
     bar.append(btn("Push into uses", pushBlock, {
       disabled: !used,
       title: used ? "Review moving this block's fields into the pages and variants that use it, then deleting it" : "Nothing uses this block",
     }));
-    bar.append(btn("Copy link", () => copyLink(o.id)));
+    bar.append(action("copyLink"));
   } else if (o.collection === "pages") {
     bar.append(btn("Refresh references", refreshReferences, { title: "Review and rewrite this page's references with current copies of its blocks" }));
     bar.append(btn("Standalone copy", standaloneCopy, { title: "Save a new page that carries every block it uses" }));
   }
-  bar.append(btn("Delete", remove));
+  bar.append(action("remove"));
 }
 
 function renderWork() {
@@ -1385,16 +1388,31 @@ async function save({ overwriteRev, reopen = true } = {}) {
   }
 }
 
-async function remove() {
-  const o = state.open;
-  const used = o.record.usedBy;
-  const warn = used && (used.pages.length || used.blocks.length)
-    ? `\n\nIt is used by ${used.pages.length} page(s) and ${used.blocks.length} variant(s), which will break.` : "";
-  if (!confirm(`Delete ${o.collection}/${o.id}?${warn}`)) return;
+function isOpenRecord(target) {
+  return !!state.open && sameRecord(state.open, target);
+}
+
+/** The record as last saved: the open one as it was opened, any other as stored now. */
+function savedRecord(target) {
+  return isOpenRecord(target) ? state.open.record : api(`/api/data/${target.collection}/${encodeURIComponent(target.id)}`);
+}
+
+async function remove(target) {
   try {
-    await api(`/api/data/${o.collection}/${encodeURIComponent(o.id)}?rev=${o.rev}`, { method: "DELETE" });
-    await closeRecord("Deleted.");
-    banner("");
+    const record = await savedRecord(target);
+    const used = record.usedBy;
+    const warn = used && (used.pages.length || used.blocks.length)
+      ? `\n\nIt is used by ${used.pages.length} page(s) and ${used.blocks.length} variant(s), which will break.` : "";
+    if (!confirm(`Delete ${target.collection}/${target.id}?${warn}`)) return;
+    const rev = isOpenRecord(target) ? state.open.rev : record.rev;
+    await api(`/api/data/${target.collection}/${encodeURIComponent(target.id)}?rev=${rev}`, { method: "DELETE" });
+    if (isOpenRecord(target)) {
+      await closeRecord("Deleted.");
+      banner("");
+    } else {
+      await loadLists();
+      banner(`Deleted ${target.collection}/${target.id}.`);
+    }
   } catch (e) {
     banner(e.message, { error: true });
   }
@@ -1556,38 +1574,65 @@ $("#new-page").onclick = async () => {
   }, values.title || undefined);
 };
 
-async function duplicate() {
-  const o = state.open;
-  if (!o.deleted && state.dirty && !confirm("Duplicate copies the saved file, without your unsaved changes. Continue?")) return;
+/** Saves a copy of the target under a new id and opens it; for the open file, one deleted elsewhere is saved from the editor's text. */
+async function duplicate(target) {
+  const isOpen = isOpenRecord(target);
+  if (isOpen && !state.open.deleted && state.dirty && !confirm("Duplicate copies the saved file, without your unsaved changes. Continue?")) return;
+  if (!isOpen && !await settleUnsaved()) return;
   try {
-    const { record, fromEditor } = await duplicateSavedFile(o).catch(e => {
-      if (e.status !== 404) throw e;
-      return saveEditorTextAsNew(o);
+    const { record, fromEditor } = await duplicateSavedFile(target).catch(e => {
+      if (e.status !== 404 || !isOpen) throw e;
+      return saveEditorTextAsNew(target);
     });
     state.dirty = false;
     await loadLists();
-    await openRecord(o.collection, record.id, { force: true });
-    banner(fromEditor ? `The file was gone, so your text was saved as ${record.id}.` : `Duplicated ${o.id} as ${record.id}.`);
+    await openRecord(target.collection, record.id, { force: true });
+    banner(fromEditor ? `The file was gone, so your text was saved as ${record.id}.` : `Duplicated ${target.id} as ${record.id}.`);
   } catch (e) {
     banner(e.message, { error: true });
   }
 }
 
-async function duplicateSavedFile(o) {
-  const record = await api(`/api/data/${o.collection}/${encodeURIComponent(o.id)}/duplicate`, { method: "POST", body: {} });
+async function duplicateSavedFile({ collection, id }) {
+  const record = await api(`/api/data/${collection}/${encodeURIComponent(id)}/duplicate`, { method: "POST", body: {} });
   return { record, fromEditor: false };
 }
 
-async function saveEditorTextAsNew(o) {
-  const record = await api(`/api/data/${o.collection}`, { method: "POST", body: { yaml: editorText() } });
+async function saveEditorTextAsNew({ collection }) {
+  const record = await api(`/api/data/${collection}`, { method: "POST", body: { yaml: editorText() } });
   return { record, fromEditor: true };
 }
 
-async function newVariant() {
-  const o = state.open;
+async function newVariant(target) {
   if (!await settleUnsaved()) return;
-  const base = recordTitle(o.record.data, o.id);
-  createAndOpen("blocks", { title: `${base} (variant)`, use: link(o.id) }, `${base} variant`);
+  let base;
+  try {
+    base = recordTitle((await savedRecord(target)).data, target.id);
+  } catch (e) {
+    banner(e.message, { error: true });
+    return;
+  }
+  createAndOpen("blocks", { title: `${base} (variant)`, use: link(target.id) }, `${base} variant`);
+}
+
+// ---------- file actions
+
+// What can be done to a file, from the toolbar for the open one and from the sidebar's menu for any.
+const FILE_ACTIONS = {
+  duplicate: { label: "Duplicate", title: "Save a copy of this file under a new id", run: duplicate },
+  newVariant: { label: "New variant", title: "A new block that uses this one", run: newVariant },
+  copyLink: { label: "Copy link", title: "Copy the link that uses this block", run: target => copyLink(target.id) },
+  remove: { label: "Delete", title: "Delete this file", run: remove },
+};
+
+function fileActionButton(key, target) {
+  const { label, title, run } = FILE_ACTIONS[key];
+  return el("button", { textContent: label, title, onclick: () => run(target) });
+}
+
+function fileActionItem(key, target) {
+  const { label, title, run } = FILE_ACTIONS[key];
+  return { label, title, run: () => run(target) };
 }
 
 // ---------- doctor

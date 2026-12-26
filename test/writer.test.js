@@ -60,3 +60,35 @@ test('writer: entries without bullets to write say why', () => {
     assert.match(writer.entryContent(0, 0).read('sections: [\n').problem, /cannot be read/);
     assert.match(writer.inheritedView({ title: 'Base', content: ['a'] }, writer.entryContent(0, 0)).message, /bullets for this page only/);
 });
+
+const outlineOf = page => writer.pageOutline(page, entry => ({ label: String(entry?.use ?? entry?.meta?.FormalName ?? 'raw') }));
+
+test('writer: a page\'s entries are listed by section, with what each shows', () => {
+    const outline = outlineOf({
+        sections: [
+            { blocks: [{ use: '[[a]]' }] },
+            { title: 'EXPERIENCE', blocks: [{ use: '[[b]]', content: ['x'] }, { type: 'employment', meta: { FormalName: 'C' } }, { raw: '*x*' }] },
+        ],
+    });
+    assert.deepEqual(outline.map(s => s.title), ['Section 1, untitled', 'EXPERIENCE']);
+    assert.deepEqual(outline[1].entries.map(e => [e.label, e.state, e.writable]), [
+        ['[[b]]', 'own bullets', true], ['C', 'in this page', true], ['raw', 'Markdown', false],
+    ]);
+    assert.equal(outline[0].entries[0].state, 'inherited');
+});
+
+test('writer: the entry shown follows it when entries move, and stays in place otherwise', () => {
+    const page = uses => outlineOf({ sections: [{ blocks: uses.map(id => ({ use: `[[${id}]]` })) }] });
+    const before = page(['a', 'b', 'c']);
+    const at = (outline, selection) => {
+        const e = writer.followSelection(outline, selection);
+        return e && [e.si, e.bi];
+    };
+    const onB = { si: 0, bi: 1, key: before[0].entries[1].key };
+    assert.deepEqual(at(page(['b', 'a', 'c']), onB), [0, 0], 'moved');
+    assert.deepEqual(at(page(['a', 'x', 'c']), onB), [0, 1], 'replaced: the same place');
+    assert.deepEqual(at(page(['a']), onB), [0, 0], 'gone: the nearest');
+    assert.deepEqual(at(page(['a', 'b', 'b']), { si: 0, bi: 2 }), [0, 2], 'no key, as from the builder: by place');
+    assert.deepEqual(at(page(['a']), null), [0, 0], 'nothing picked yet: the first');
+    assert.equal(writer.followSelection(outlineOf({ sections: [{ blocks: [{ raw: 'x' }] }] }), null), null);
+});

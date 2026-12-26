@@ -56,6 +56,9 @@ export function isExtractable(entry) {
     return isMapping(entry) && !('raw' in entry) && ownKeys(entry).length > 0;
 }
 
+/** Whether the Write view can show an entry's bullets: any block, used or written in the page. */
+export const isWritable = entry => isMapping(entry) && !('raw' in entry);
+
 // ---------- the view
 
 const el = (tag, props = {}, ...children) => {
@@ -80,6 +83,36 @@ function firstContent(content) {
         first = Object.keys(first)[0];
     }
     return first === undefined || first === null ? '' : plain(first).split(/:\s/)[0];
+}
+
+/**
+ * How the builder and the Write view name an entry: {label, badge, bad, id, extra}.
+ * `ctx` gives blockInfo(id), {title, type} of a stored block or null, and typeName(typeId).
+ */
+export function describeEntry(entry, ctx) {
+    if (!isMapping(entry)) {
+        return { label: short(JSON.stringify(entry)), badge: 'not a block', bad: true };
+    }
+    if ('raw' in entry) {
+        return { label: short(plain(entry.raw)) || '(empty)', badge: 'Markdown' };
+    }
+    if (entry.use !== undefined) {
+        const id = parseLink(entry.use);
+        const info = id ? ctx.blockInfo(id) : null;
+        const overrides = ownKeys(entry);
+        return {
+            id,
+            label: info?.title || id || String(entry.use),
+            badge: info ? ctx.typeName(info.type) : 'missing',
+            bad: !info,
+            extra: overrides.length ? `overrides ${overrides.join(', ')}` : '',
+        };
+    }
+    return {
+        label: plain(entry.meta?.FormalName ?? entry.title ?? firstContent(entry.content)) || '(untitled)',
+        badge: `${ctx.typeName(entry.type) || 'no type'} · in this page`,
+        bad: !entry.type,
+    };
 }
 
 /** Section order as the select shows it: date, oldest, none, or custom (a rule written in the page). */
@@ -109,6 +142,7 @@ function describeSort(sort) {
  *   typeName(typeId)           a type's display name
  *   openBlock(id)              opens a block record
  *   extractBlock(place)        makes a block from an entry: {section, entry, label, usedId}
+ *   writeEntry(si, bi)         switches to the Write view on an entry's bullets
  *   showInText(line)           switches to the text view at a line (-1: just switch)
  */
 export function mountBuilder(container, ctx) {
@@ -161,32 +195,6 @@ export function mountBuilder(container, ctx) {
             section.blocks = [];
         }
         return section.blocks;
-    }
-
-    function describe(entry) {
-        if (!isMapping(entry)) {
-            return { label: short(JSON.stringify(entry)), badge: 'not a block', bad: true };
-        }
-        if ('raw' in entry) {
-            return { label: short(plain(entry.raw)) || '(empty)', badge: 'Markdown' };
-        }
-        if (entry.use !== undefined) {
-            const id = parseLink(entry.use);
-            const info = id ? ctx.blockInfo(id) : null;
-            const overrides = ownKeys(entry);
-            return {
-                id,
-                label: info?.title || id || String(entry.use),
-                badge: info ? ctx.typeName(info.type) : 'missing',
-                bad: !info,
-                extra: overrides.length ? `overrides ${overrides.join(', ')}` : '',
-            };
-        }
-        return {
-            label: plain(entry.meta?.FormalName ?? entry.title ?? firstContent(entry.content)) || '(untitled)',
-            badge: `${ctx.typeName(entry.type) || 'no type'} · in this page`,
-            bad: !entry.type,
-        };
     }
 
     // Drag starts only from a handle, so text in inputs can still be selected.
@@ -352,7 +360,7 @@ export function mountBuilder(container, ctx) {
     }
 
     function blockView(entry, si, bi) {
-        const d = describe(entry);
+        const d = describeEntry(entry, ctx);
         const handle = el('span', { className: 'b-handle', title: 'Drag to move this block', textContent: '⋮⋮' });
         const remarks = isMapping(entry) && entry.remarks
             ? el('span', { className: 'b-note', title: String(entry.remarks), textContent: 'note' }) : null;
@@ -369,6 +377,7 @@ export function mountBuilder(container, ctx) {
                     title: d.id ? 'Save these overrides as a block of their own, which this entry then uses' : 'Save this block as a block of its own, which this entry then uses',
                     onclick: () => ctx.extractBlock({ section: si, entry: bi, label: d.label, usedId: d.id ?? null }),
                 }) : null,
+                isWritable(entry) ? el('button', { className: 'small', textContent: 'Write', title: 'Write this entry\'s bullets in the Write view', onclick: () => ctx.writeEntry(si, bi) }) : null,
                 el('button', { className: 'small', textContent: 'Text', title: 'Edit this entry in the text view', onclick: () => ctx.showInText(locate(ctx.getText(), si, bi)) }),
                 el('button', { className: 'small', textContent: '×', title: 'Remove from this page (the block itself is kept)', onclick: () => change(data => blocksOf(sectionsOf(data)[si]).splice(bi, 1)) })));
         draggableFrom(item, handle, () => ({ kind: 'block', si, bi }));

@@ -32,6 +32,7 @@ test('API: list, read, preview, create, update with conflicts, port, render', as
 
     assert.match((await call('/')).body, /<title>IterateCV<\/title>/);
     assert.match((await call('/builder.js')).body, /export function mountBuilder/);
+    assert.match((await call('/context-menu.js')).body, /export function showContextMenu/);
     assert.match((await call('/writer.js')).body, /export function mountWriter/);
     assert.match((await call('/content-markdown.js')).body, /export function markdownToContent/);
     assert.match((await call('/top-level-key.js')).body, /export function spliceTopLevelKey/);
@@ -126,6 +127,8 @@ test('API: list, read, preview, create, update with conflicts, port, render', as
     assert.doesNotMatch(html.body, /paged\.polyfill/);
     const pagedRender = await call('/render/default-en-3fr8ws?pages&print');
     assert.match(pagedRender.body, /<script src="\/paged-preview\.js"><\/script><script src="\/vendor\/paged\.polyfill\.js"><\/script><\/head>/);
+    // The sidebar menu's Pages view: the same document, as paged-preview.js reads `print` in the browser.
+    assert.equal((await call('/render/default-en-3fr8ws?pages')).body, pagedRender.body);
 
     assert.equal((await call('/api/data/blocks/..%2Fdb')).status, 404);
     assert.equal((await call('/api/data/..%2F..')).status, 400);
@@ -164,6 +167,7 @@ test('API: a block previews with its whole family, the open one marked, drafts i
     const savedFamily = await call('/render/block/speedwagon-parody-5mz1rk?variants&pages&print');
     assert.match(savedFamily.body, /deployed Hamon techniques/);
     assert.match(savedFamily.body, /<script src="\/paged-preview\.js"><\/script>/);
+    assert.equal((await call('/render/block/speedwagon-parody-5mz1rk?variants&pages')).body, savedFamily.body);
     assert.equal((await call('/render/block/no-such-block')).status, 404);
 
     const gone = await preview('deleted-elsewhere-1abc23', 'title: Gone\nuse: "[[speedwagon-anti-vampire-programme-2hx8c5.yml]]"\ncontent: [Only in the editor]\n');

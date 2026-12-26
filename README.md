@@ -81,7 +81,9 @@ Each command reads `config.yaml`. Add `-c config.example.yaml` to run it against
 
 To see where the pages break before printing, switch the preview from **Sheet** to **Pages**; you can zoom it from the same bar. To export a PDF, use **Print pages…** in the same bar and choose *Save as PDF* in the print dialog: the pages break exactly as in the **Pages** view. (**Open in tab** opens the page as is; printed from there, the browser decides where pages break.) The theme's stylesheet sets the paper size and margins using `@page`.
 
-To keep a CV in view while you work through its blocks, press **Pin** above the preview: it stays on that CV as you open other files, and still updates as you edit anything it shows.
+To keep a CV in view while you work through its blocks, press **Pin** above the preview, or right-click the CV in the sidebar and choose **Pin in preview**: it stays on that CV as you open other files, and still updates as you edit anything it shows. **Current file** switches the preview back to what you are editing without losing the pin; **×** removes it.
+
+Right-click a page or block in the sidebar for more: open it in a new tab, copy its link, duplicate it, make a variant, or delete it, without opening it first.
 
 ## Technical Design
 

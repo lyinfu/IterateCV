@@ -6,7 +6,7 @@ import { isExtractable, planExtractBlock } from '../src/app/lib/extract.js';
 import { refreshReferencesSource } from '../src/app/lib/port.js';
 import { dumpYaml } from '../src/app/lib/record.js';
 import { Resolver } from '../src/app/lib/resolve.js';
-import { replaceEntryLines } from '../src/app/lib/section-lines.js';
+import { replaceEntryLines, spliceEntryKey } from '../src/app/lib/section-lines.js';
 
 const { builder } = await loadAppModules();
 const PARODY = 'parody-en-7xn4dq';
@@ -145,4 +145,27 @@ test('extract: only the entry\'s lines are replaced, comments around them kept',
     assert.equal(replaceEntryLines(text, 0, 1, ['- use: "[[n]]"', '  remarks: r']),
         'sections:\n  - blocks:\n      # first\n      - use: "[[a]]"\n        content: ["x"]\n      # before b\n      - use: "[[n]]"\n        remarks: r\n');
     assert.equal(replaceEntryLines('sections:\n  - blocks: [{use: "[[a]]", content: []}]\n', 0, 0, ['- use: x']), null, 'a flow-style list cannot be spliced');
+});
+
+test('section lines: one key of an entry is replaced, removed or added, every other line kept', () => {
+    const text = 'sections:\n  - blocks:\n      - use: "[[a]]" # a\n        content:\n          - x\n        # about meta\n        meta:\n          A: 1\n      - use: "[[b]]"\n        # last\n';
+    assert.equal(spliceEntryKey(text, 0, 0, 'content', ['content:', '  - y']),
+        'sections:\n  - blocks:\n      - use: "[[a]]" # a\n        content:\n          - y\n        # about meta\n        meta:\n          A: 1\n      - use: "[[b]]"\n        # last\n');
+    assert.equal(spliceEntryKey(text, 0, 0, 'content', []),
+        'sections:\n  - blocks:\n      - use: "[[a]]" # a\n        # about meta\n        meta:\n          A: 1\n      - use: "[[b]]"\n        # last\n');
+    assert.equal(spliceEntryKey(text, 0, 1, 'content', ['content:', '  - z']),
+        'sections:\n  - blocks:\n      - use: "[[a]]" # a\n        content:\n          - x\n        # about meta\n        meta:\n          A: 1\n      - use: "[[b]]"\n        content:\n          - z\n        # last\n');
+    assert.equal(spliceEntryKey(text, 0, 1, 'content', []), text, 'removing a missing key changes nothing');
+});
+
+test('section lines: a sequence at the key\'s own indent belongs to it', () => {
+    const text = 'sections:\n  - blocks:\n      - use: "[[a]]"\n        content:\n        - x\n        remarks: r\n';
+    assert.equal(spliceEntryKey(text, 0, 0, 'content', ['content: []']),
+        'sections:\n  - blocks:\n      - use: "[[a]]"\n        content: []\n        remarks: r\n');
+});
+
+test('section lines: an entry that cannot be spliced line by line', () => {
+    assert.equal(spliceEntryKey('sections:\n  - blocks:\n      - {use: "[[a]]"}\n', 0, 0, 'content', ['content: []']), null, 'flow style');
+    assert.equal(spliceEntryKey('sections:\n  - blocks:\n      - content: [x]\n        use: "[[a]]"\n', 0, 0, 'content', []), null, 'the key on the first line');
+    assert.equal(spliceEntryKey('sections:\n  - blocks:\n      - use: "[[a]]"\n', 0, 3, 'content', []), null, 'no such entry');
 });

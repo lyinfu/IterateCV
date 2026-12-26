@@ -84,3 +84,47 @@ export function replaceEntryLines(text, si, bi, replacement) {
     const indent = ' '.repeat(indentOf(lines[item.start]));
     return [...lines.slice(0, item.start), ...replacement.map(line => indent + line), ...lines.slice(end)].join('\n');
 }
+
+const escapeRegExp = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * Puts `replacement` (the YAML lines of one key at no indent, or none to
+ * remove it) in place of that key of `sections[si].blocks[bi]`, leaving every
+ * other line as written; a missing key is added at the end of the entry. Null
+ * when it cannot be done line by line: the entry cannot be found, is written
+ * in flow style, or has the key on its first line, after the "- ".
+ */
+export function spliceEntryKey(text, si, bi, key, replacement) {
+    const lines = text.split('\n');
+    const item = itemOf(lines, si, bi);
+    const dash = item && /^(\s*)-\s+(?=\S)/.exec(lines[item.start]);
+    if (!dash || /^[{[]/.test(lines[item.start].slice(dash[0].length))) {
+        return null;
+    }
+    const keyIndent = dash[0].length;
+    const keyLine = new RegExp(`^(["']?)${escapeRegExp(key)}\\1\\s*:`);
+    if (keyLine.test(lines[item.start].slice(keyIndent))) {
+        return null;
+    }
+    let end = item.end;
+    while (end - 1 > item.start && isBlank(lines[end - 1])) {
+        end--;
+    }
+    const isKeyAt = i => indentOf(lines[i]) === keyIndent && keyLine.test(lines[i].trimStart());
+    let start = item.start + 1;
+    while (start < end && !isKeyAt(start)) {
+        start++;
+    }
+    let keyEnd = start + 1;
+    // A block sequence may be written at the key's own indent.
+    const belongsToKey = line => isBlank(line) || indentOf(line) > keyIndent || /^-(\s|$)/.test(line.trimStart());
+    while (keyEnd < end && belongsToKey(lines[keyEnd])) {
+        keyEnd++;
+    }
+    while (keyEnd - 1 > start && isBlank(lines[keyEnd - 1])) {
+        keyEnd--;
+    }
+    const indented = replacement.map(line => ' '.repeat(keyIndent) + line);
+    const [from, to] = start < end ? [start, keyEnd] : [end, end];
+    return [...lines.slice(0, from), ...indented, ...lines.slice(to)].join('\n');
+}

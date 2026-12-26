@@ -1,9 +1,11 @@
-// The Write view: a block's `content` as a Markdown list (see
-// lib/content-markdown.js), for writing bullets as prose instead of YAML
-// strings. Like the builder, it works on the editor's text: typing rewrites
-// only the `content` key of the YAML, so Save, Revert and the preview work as
+// The Write view: `content` as a Markdown list (see lib/content-markdown.js),
+// for writing bullets as prose instead of YAML strings. It edits a target, the
+// place in the editor's YAML the bullets are kept: a block's own `content`, or
+// that of one entry of a page. Like the builder, it works on the editor's text:
+// typing rewrites only that `content`, so Save, Revert and the preview work as
 // usual.
 import { dumpYaml, parseLink, parseYaml } from '/builder.js';
+import { locate, replaceEntryLines, spliceEntryKey } from '/section-lines.js';
 import { spliceTopLevelKey } from '/top-level-key.js';
 import {
     BULLET, bulletAt, contentToMarkdown, markdownToContent, sameContent, shownItemCount, writableContent,
@@ -95,6 +97,97 @@ function shiftLines(area, outdent) {
     }
 }
 
+// ---------- targets: where the bullets are kept
+//
+// A target reads the editor's text as {data} (the mapping holding `content`)
+// or {problem}, writes `content` back (undefined removes it), and gives the
+// line to show in the text view. `subject` and `own` word its messages.
+
+const isMapping = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+const sameData = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+function readYaml(text) {
+    try {
+        return { data: parseYaml(text) };
+    } catch (e) {
+        return { problem: `The YAML cannot be read, so the Write view cannot show it: ${e.message}` };
+    }
+}
+
+const contentLines = content => (content === undefined ? [] : dumpYaml({ content }).replace(/\s+$/, '').split('\n'));
+
+/** A block's own bullets: the `content` key of its YAML. */
+export const blockContent = {
+    subject: 'variant',
+    own: 'this variant’s own',
+    read: readYaml,
+    write: (text, content) => spliceTopLevelKey(text, 'content', contentLines(content)),
+    line: () => -1,
+};
+
+function readEntry(text, si, bi) {
+    const { data, problem } = readYaml(text);
+    if (problem) {
+        return { problem };
+    }
+    const entry = data.sections?.[si]?.blocks?.[bi];
+    if (entry === undefined) {
+        return { problem: 'This entry is no longer on the page.' };
+    }
+    if (!isMapping(entry)) {
+        return { problem: 'This entry is not a mapping of keys to values, so it has no bullets to show. Edit it in the text view.' };
+    }
+    if ('raw' in entry) {
+        return { problem: 'This entry is raw Markdown, written as one piece rather than as bullets. Edit it in the text view.' };
+    }
+    return { data: entry };
+}
+
+function parsesAs(text, data) {
+    try {
+        return sameData(parseYaml(text), data);
+    } catch {
+        return false;
+    }
+}
+
+/**
+ * The page with `content` of `sections[si].blocks[bi]` replaced: only those
+ * lines change when they can be found, then only the entry's lines, and only
+ * failing both is the page rewritten whole, as the builder does.
+ */
+function withEntryContent(text, si, bi, content) {
+    const page = parseYaml(text);
+    const entry = page.sections[si].blocks[bi];
+    if (content === undefined) {
+        delete entry.content;
+    } else {
+        entry.content = content;
+    }
+    const splices = [
+        () => spliceEntryKey(text, si, bi, 'content', contentLines(content)),
+        () => replaceEntryLines(text, si, bi, dumpYaml([entry]).replace(/\s+$/, '').split('\n')),
+    ];
+    for (const splice of splices) {
+        const spliced = splice();
+        if (spliced !== null && parsesAs(spliced, page)) {
+            return spliced;
+        }
+    }
+    return dumpYaml(page);
+}
+
+/** The bullets of a page's `sections[si].blocks[bi]`, which override those of the block it uses for this page only. */
+export function entryContent(si, bi) {
+    return {
+        subject: 'entry',
+        own: 'bullets for this page only',
+        read: text => readEntry(text, si, bi),
+        write: (text, content) => withEntryContent(text, si, bi, content),
+        line: text => locate(text, si, bi),
+    };
+}
+
 // ---------- the view
 
 const el = (tag, props = {}, ...children) => {
@@ -103,31 +196,21 @@ const el = (tag, props = {}, ...children) => {
     return node;
 };
 
-function withContent(text, content) {
-    return spliceTopLevelKey(text, 'content', dumpYaml({ content }).replace(/\s+$/, '').split('\n'));
-}
-
-function withoutContent(text) {
-    return spliceTopLevelKey(text, 'content', []);
-}
-
 /** The YAML after typing `markdown` in the view, or null when it stays as it is (or cannot be read). */
-export function yamlAfterTyping(text, markdown) {
-    let saved;
-    try {
-        saved = writableContent(parseYaml(text).content ?? []);
-    } catch {
+export function yamlAfterTyping(text, markdown, target = blockContent) {
+    const { data } = target.read(text);
+    if (!data) {
         return null;
     }
     const content = markdownToContent(markdown);
-    return sameContent(content, saved) ? null : withContent(text, content);
+    return sameContent(content, writableContent(data.content ?? [])) ? null : target.write(text, content);
 }
 
 /**
- * How the view shows the bullets a variant inherits from `base` ({title, content}):
- * {markdown, message, copy}, where `copy` is what Override writes into the variant.
+ * How the view shows the bullets the target inherits from `base` ({title, content}):
+ * {markdown, message, copy}, where `copy` is what Override writes into the target.
  */
-export function inheritedView(base) {
+export function inheritedView(base, target = blockContent) {
     const content = writableContent(base.content);
     if (!content) {
         return {
@@ -139,8 +222,8 @@ export function inheritedView(base) {
     return {
         markdown: contentToMarkdown(content, LEVEL),
         message: content.length
-            ? `These bullets are inherited from “${base.title}”. Override to write this variant’s own, starting from a copy.`
-            : `This variant inherits its bullets from “${base.title}”, which has none yet. Override to write this variant’s own.`,
+            ? `These bullets are inherited from “${base.title}”. Override to write ${target.own}, starting from a copy.`
+            : `This ${target.subject} inherits its bullets from “${base.title}”, which has none yet. Override to write ${target.own}.`,
         copy: content,
     };
 }
@@ -160,12 +243,12 @@ function statusOf(markdown, offset, focused) {
 }
 
 /**
- * Mounts the Write view in `container`. `ctx` connects it to the app:
+ * Mounts the Write view in `container`, on the bullets of `target`. `ctx` connects it to the app:
  *   getText(), setText(text)   the editor's YAML
  *   loadBlock(id)              Promise of {title, content} of a stored block, resolved; null if missing
  *   showInText(line)           switches to the text view at a line (-1: just switch)
  */
-export function mountWriter(container, ctx) {
+export function mountWriter(container, ctx, target = blockContent) {
     const status = el('span', { className: 'w-status' });
     const actions = el('span', { className: 'w-actions' });
     const notice = el('div', { className: 'w-notice', hidden: true });
@@ -202,19 +285,19 @@ export function mountWriter(container, ctx) {
     }
 
     function showProblem(message) {
-        show({ message, buttons: [['Text', 'Edit the YAML in the text view', () => ctx.showInText(-1)]] });
+        show({ message, buttons: [['Text', 'Edit the YAML in the text view', () => ctx.showInText(target.line(ctx.getText()))]] });
         status.textContent = '';
     }
 
     function override(content) {
-        ctx.setText(withContent(ctx.getText(), content));
+        ctx.setText(target.write(ctx.getText(), content));
         render();
         area.focus();
     }
 
     function useBase() {
-        if (confirm('Remove this variant’s own bullets, so it shows the ones it inherits?')) {
-            ctx.setText(withoutContent(ctx.getText()));
+        if (confirm(`Remove ${target.own}, so it shows the bullets it inherits?`)) {
+            ctx.setText(target.write(ctx.getText(), undefined));
             render();
         }
     }
@@ -228,15 +311,15 @@ export function mountWriter(container, ctx) {
         }
         if (!base) {
             show({
-                message: 'This variant has no bullets of its own, and the block it uses cannot be found.',
-                buttons: [['Write own bullets', 'Give this variant bullets of its own', () => override([])]],
+                message: `This ${target.subject} has no bullets of its own, and the block it uses cannot be found.`,
+                buttons: [['Write own bullets', `Give this ${target.subject} bullets of its own`, () => override([])]],
             });
             return;
         }
-        const { markdown, message, copy } = inheritedView(base);
+        const { markdown, message, copy } = inheritedView(base, target);
         show({
             markdown, message,
-            buttons: [['Override', 'Copy these bullets into this variant to change them', () => override(copy)]],
+            buttons: [['Override', `Copy these bullets into this ${target.subject} to change them`, () => override(copy)]],
         });
     }
 
@@ -247,11 +330,9 @@ export function mountWriter(container, ctx) {
         }
         shownYaml = text;
         const renderId = ++renders;
-        let data;
-        try {
-            data = parseYaml(text);
-        } catch (e) {
-            showProblem(`The YAML cannot be read, so the Write view cannot show it: ${e.message}`);
+        const { data, problem } = target.read(text);
+        if (problem) {
+            showProblem(problem);
             return;
         }
         const isVariant = data.use !== undefined && data.use !== null;
@@ -267,7 +348,7 @@ export function mountWriter(container, ctx) {
         show({
             markdown: contentToMarkdown(content, LEVEL),
             canEdit: true,
-            buttons: isVariant ? [['Use inherited', 'Remove this variant’s own bullets, so it shows the ones it inherits', useBase]] : [],
+            buttons: isVariant ? [['Use inherited', `Remove ${target.own}, so it shows the bullets it inherits`, useBase]] : [],
         });
     }
 
@@ -275,7 +356,7 @@ export function mountWriter(container, ctx) {
         if (!editable) {
             return;
         }
-        const next = yamlAfterTyping(ctx.getText(), area.value);
+        const next = yamlAfterTyping(ctx.getText(), area.value, target);
         if (next !== null) {
             setYaml(next);
         }

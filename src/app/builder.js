@@ -288,7 +288,7 @@ export function mountBuilder(container, ctx) {
         }));
 
         head.append(handle, title, el('label', { className: 'b-order-label' }, 'Order ', order),
-            el('button', { className: 'small', textContent: 'Text', title: 'Edit this section in the text view', onclick: () => ctx.showInText(locate(ctx.getText(), si)) }),
+            el('button', { className: 'small', textContent: 'Raw', title: 'Edit this section in the Raw view', onclick: () => ctx.showInText(locate(ctx.getText(), si)) }),
             el('button', {
                 className: 'small', textContent: '×', title: 'Remove this section',
                 onclick: () => {
@@ -378,7 +378,7 @@ export function mountBuilder(container, ctx) {
                     onclick: () => ctx.extractBlock({ section: si, entry: bi, label: d.label, usedId: d.id ?? null }),
                 }) : null,
                 isWritable(entry) ? el('button', { className: 'small', textContent: 'Write', title: 'Write this entry\'s bullets in the Write view', onclick: () => ctx.writeEntry(si, bi) }) : null,
-                el('button', { className: 'small', textContent: 'Text', title: 'Edit this entry in the text view', onclick: () => ctx.showInText(locate(ctx.getText(), si, bi)) }),
+                el('button', { className: 'small', textContent: 'Raw', title: 'Edit this entry in the Raw view', onclick: () => ctx.showInText(locate(ctx.getText(), si, bi)) }),
                 el('button', { className: 'small', textContent: '×', title: 'Remove from this page (the block itself is kept)', onclick: () => change(data => blocksOf(sectionsOf(data)[si]).splice(bi, 1)) })));
         draggableFrom(item, handle, () => ({ kind: 'block', si, bi }));
         return item;
@@ -389,12 +389,12 @@ export function mountBuilder(container, ctx) {
         container.replaceChildren();
         if (error) {
             container.append(el('div', { className: 'b-error' },
-                `The YAML cannot be read, so the builder cannot show it: ${error}`, el('br'),
-                el('button', { textContent: 'Fix it in the text view', onclick: () => ctx.showInText(-1) })));
+                `The YAML cannot be read, so the Build view cannot show it: ${error}`, el('br'),
+                el('button', { textContent: 'Fix it in the Raw view', onclick: () => ctx.showInText(-1) })));
             return;
         }
         if (data.sections !== undefined && !Array.isArray(data.sections)) {
-            container.append(el('div', { className: 'b-error' }, '"sections" is not a list; fix it in the text view.'));
+            container.append(el('div', { className: 'b-error' }, '"sections" is not a list; fix it in the Raw view.'));
             return;
         }
         const sections = data.sections ?? [];

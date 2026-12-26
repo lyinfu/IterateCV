@@ -745,8 +745,8 @@ window.addEventListener("resize", describeDividers);
 
 // Pages can be edited in the builder, both pages and blocks in the Write view, and both as text.
 const EDITOR_VIEWS = {
-  pages: { storageKey: "iteratecv.pageView", fallback: "text", views: [["builder", "Builder"], ["write", "Write"], ["text", "Text"]] },
-  blocks: { storageKey: "iteratecv.blockView", fallback: "write", views: [["write", "Write"], ["text", "Text"]] },
+  pages: { storageKey: "iteratecv.pageView", fallback: "text", views: [["builder", "Build"], ["write", "Write"], ["text", "Raw"]] },
+  blocks: { storageKey: "iteratecv.blockView", fallback: "write", views: [["write", "Write"], ["text", "Raw"]] },
 };
 for (const [collection, { storageKey, fallback, views }] of Object.entries(EDITOR_VIEWS)) {
   const saved = localStorage.getItem(storageKey);

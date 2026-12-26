@@ -4,10 +4,9 @@
 // and briefly flashed. It knows where a block came from, never what can be done
 // with it: every marked block gets the button, and the app decides.
 //
-// Sheet mode runs no scripts in its frame, so the app mounts this on the frame's
-// document from outside. Pages mode's frame has no same-origin access, so
-// paged-preview.js mounts it inside the frame and passes it on by messages.
-// A classic script, since that frame cannot load modules: it sets `globalThis.previewOverlay`.
+// It runs inside the preview's frame in both modes, mounted by preview-frame.js,
+// which passes what happens on to the app by messages. A classic script, since
+// the frame, without same-origin access, cannot load modules: it sets `globalThis.previewOverlay`.
 
 globalThis.previewOverlay = (() => {
     const MARKED = ['[data-id]', '[data-entry]'];
@@ -15,6 +14,8 @@ globalThis.previewOverlay = (() => {
     const WRITE = 'iteratecv-write';
     // Long enough to move the pointer from a block onto its button.
     const HIDE_DELAY_MS = 300;
+    // The pointer rests this long on a block before the button fades in, so sweeping across the CV shows none.
+    const SHOW_DELAY_MS = 250;
     // Space left above a located block, so its flash shows.
     const LOCATE_GAP = 16;
 
@@ -27,10 +28,11 @@ globalThis.previewOverlay = (() => {
     from { outline: 2px solid #2f5d8a; outline-offset: 2px; background-color: #2f5d8a1f; }
     to { outline: 2px solid #2f5d8a00; outline-offset: 2px; background-color: #2f5d8a00; }
   }
-  .${WRITE} { position: fixed; z-index: 2147483647; margin: 0; padding: 1px 7px; border: 1px solid #2f5d8a; border-radius: 4px;
-    background: #2f5d8a; color: #fff; font: 600 11px/1.5 system-ui, sans-serif; cursor: pointer; box-shadow: 0 1px 3px #0003; }
-  .${WRITE}:hover { background: #24496d; }
-  .${WRITE}[hidden] { display: none; }
+  .${WRITE} { position: fixed; z-index: 2147483647; margin: 0; padding: 0 5px; border: 1px solid #2f5d8a59; border-radius: 3px;
+    background: #ffffffd9; color: #2f5d8a; font: 500 10px/15px system-ui, sans-serif; cursor: pointer;
+    opacity: 0; pointer-events: none; transition: opacity .15s, background-color .15s, color .15s; }
+  .${WRITE}.is-shown { opacity: .8; pointer-events: auto; }
+  .${WRITE}:hover { opacity: 1; background: #2f5d8a; border-color: #2f5d8a; color: #fff; }
 }
 @media print { .${WRITE} { display: none; } }`;
 
@@ -74,6 +76,7 @@ globalThis.previewOverlay = (() => {
         let button = null;
         let block = null;
         let hideTimer = null;
+        let showTimer = null;
         // Made on first use, after Paged.js has moved the page's content into its sheets.
         function ensure() {
             if (!button) {
@@ -93,18 +96,24 @@ globalThis.previewOverlay = (() => {
             clearTimeout(hideTimer);
             hideTimer = null;
         }
+        // Moving on from one block to the next while it is shown, it follows at once.
         function show(marked) {
             keep();
             block = marked;
-            ensure().hidden = false;
-            placeButton(button, marked);
+            placeButton(ensure(), marked);
+            if (!button.classList.contains('is-shown') && showTimer === null) {
+                showTimer = setTimeout(() => {
+                    showTimer = null;
+                    button.classList.toggle('is-shown', block !== null);
+                }, SHOW_DELAY_MS);
+            }
         }
         function hide() {
             keep();
+            clearTimeout(showTimer);
+            showTimer = null;
             block = null;
-            if (button) {
-                button.hidden = true;
-            }
+            button?.classList.remove('is-shown');
         }
         // Counted from when the pointer left, however it moves on.
         function hideSoon() {

@@ -44,6 +44,7 @@ test('API: list, read, preview, create, update with conflicts, port, render', as
     assert.equal(paged.status, 200);
     assert.match(paged.body, /PagedPolyfill/);
     assert.match((await call('/paged-preview.js')).body, /window\.PagedConfig/);
+    assert.match((await call('/preview-overlay.js')).body, /globalThis\.previewOverlay = /);
     const meta = (await call('/api/meta')).body;
     assert.deepEqual(meta.types.map(x => x.id), ['award', 'education', 'employment', 'profile', 'skill', 'statement']);
     assert.equal(meta.defaultLang, 'fr');

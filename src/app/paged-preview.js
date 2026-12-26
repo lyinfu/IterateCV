@@ -1,5 +1,6 @@
 // Prepares Paged.js (/vendor/paged.polyfill.js), loaded right after it, in two places:
-// - the preview's Pages mode, an iframe with scripts but no same-origin access, which talks to the app by messages;
+// - the preview's Pages mode, an iframe with scripts but no same-origin access, which talks to the app by messages,
+//   and which loads /preview-overlay.js before this;
 // - /render/:page?pages, a page laid out the same way, which opens the print dialog when given `print`.
 
 const IN_PREVIEW = window.parent !== window;
@@ -13,7 +14,6 @@ const SCREEN_CSS = `
   html, body { background: #e9e9e6; margin: 0; }
   .pagedjs_pages { display: flex; flex-direction: column; gap: 16px; width: max-content; margin: 0 auto; padding: 24px; }
   .pagedjs_page { background: #fff; box-shadow: 0 1px 6px rgba(0, 0, 0, .12); }
-  ${IN_PREVIEW ? '[data-id] { cursor: pointer; } [data-id]:hover { outline: 1px dashed #2f5d8a80; outline-offset: 2px; }' : ''}
 }`;
 
 // Paged.js justifies the last line of an element split across pages, so the line
@@ -141,6 +141,7 @@ window.PagedConfig = {
         keepSiblingRulesWithPseudoElements();
         if (IN_PREVIEW) {
             window.PagedPolyfill?.chunker?.on('renderedPage', noteProgress);
+            globalThis.previewOverlay?.mountOverlay(document, { onOpen: marker => parent.postMessage({ open: marker }, '*') });
         }
     },
     after() {
@@ -154,10 +155,3 @@ window.PagedConfig = {
     },
 };
 
-// Double-clicking a block opens it in the app.
-document.addEventListener('dblclick', event => {
-    const target = event.target.closest?.('[data-id]');
-    if (target && IN_PREVIEW) {
-        parent.postMessage({ openBlock: target.dataset.id }, '*');
-    }
-});

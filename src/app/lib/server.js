@@ -32,6 +32,7 @@ const APP_FILES = {
     '/content-markdown.js': path.join(APP_DIR, 'lib', 'content-markdown.js'),
     '/line-diff.js': path.join(APP_DIR, 'lib', 'line-diff.js'),
     '/paged-preview.js': path.join(APP_DIR, 'paged-preview.js'),
+    '/preview-overlay.js': path.join(APP_DIR, 'preview-overlay.js'),
     '/review.js': path.join(APP_DIR, 'review.js'),
     '/section-lines.js': path.join(APP_DIR, 'lib', 'section-lines.js'),
     '/top-level-key.js': path.join(APP_DIR, 'lib', 'top-level-key.js'),

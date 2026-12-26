@@ -202,6 +202,14 @@
   dialog p { margin: 0; }
   button.danger { color: var(--err); }
   button.link { border: 0; background: none; padding: 0; color: var(--accent); text-decoration: underline; font-style: italic; font-weight: bold; }
+  /* Sidebar context menu */
+  .context-menu { position: fixed; z-index: 10; min-width: 200px; padding: 4px; display: grid; background: var(--panel);
+                  border: 1px solid var(--line); border-radius: 7px; box-shadow: 0 4px 16px rgba(0, 0, 0, .16); }
+  .context-menu [role="menuitem"] { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 4px 10px; border-radius: 4px; }
+  .context-menu [role="menuitem"]:focus { background: var(--accent); color: var(--accent-ink); outline: none; }
+  .context-menu [role="group"] [role="menuitem"] { padding-left: 22px; }
+  .context-menu__heading { padding: 4px 10px 2px; color: var(--muted); font-size: 11px; }
+  .context-menu__separator { height: 1px; margin: 4px 6px; background: var(--line); }
   /* Change review */
   /* The file list scrolls within a height of its own: WebKit collapses a flexible one in a dialog with only a max-height. */
   dialog.review { width: min(1100px, 94vw); min-width: 0; padding: 14px 16px; }
@@ -493,6 +501,67 @@ $("aside").addEventListener("keydown", e => {
   e.preventDefault();
   if (to === -1) $("#filter").focus();
   else items[to].click();
+});
+
+// ---------- sidebar context menu
+
+function copyLink(id) {
+  return navigator.clipboard.writeText(link(id)).then(() => banner(`Copied ${link(id)}`));
+}
+
+function openInNewTab(target, options) {
+  window.open(renderUrl(target, options), "_blank");
+}
+
+function sidebarMenu(item) {
+  const target = { collection: item.dataset.collection, id: item.dataset.id };
+  const isBlock = target.collection === "blocks";
+  const pinned = state.pinned && sameRecord(state.pinned, target);
+  const views = [
+    { label: "Sheet view", run: () => openInNewTab(target) },
+    isBlock && { label: "Sheet view (all variants)", run: () => openInNewTab(target, { variants: true }) },
+    { label: "Pages view", run: () => openInNewTab(target, { pages: true }) },
+    isBlock && { label: "Pages view (all variants)", run: () => openInNewTab(target, { pages: true, variants: true }) },
+  ].filter(Boolean);
+  return [
+    [
+      { label: "Open", run: () => item.click() },
+      pinned
+        ? { label: "Unpin from preview", run: () => setPinned(null) }
+        : { label: "Pin in preview", run: () => setPinned(target), disabled: !state.open,
+            title: state.open ? "Keep the preview on this file while you open others" : "Open a file first: the preview shows beside it" },
+    ],
+    [{ label: "Open in new tab", items: views }],
+    isBlock ? [{ label: "Copy link", run: () => copyLink(target.id) }] : [],
+  ];
+}
+
+async function showSidebarMenu(item, point) {
+  const { showContextMenu } = await import("/context-menu.js");
+  showContextMenu(sidebarMenu(item), { point, anchor: item });
+}
+
+// Right-clicked, the menu opens at the pointer; from the keyboard, under the item.
+function menuPoint(item, e) {
+  const rect = item.getBoundingClientRect();
+  const atPointer = e && e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom;
+  return atPointer ? { x: e.clientX, y: e.clientY } : { x: rect.left + 6, y: rect.bottom };
+}
+
+$("aside").addEventListener("contextmenu", e => {
+  const item = e.target.closest("aside li button");
+  if (!item) return;
+  e.preventDefault();
+  item.focus();
+  showSidebarMenu(item, menuPoint(item, e));
+});
+
+// The context menu key and Shift+F10, which not every browser turns into a contextmenu event.
+$("aside").addEventListener("keydown", e => {
+  const asked = e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey);
+  if (!asked || !sidebarItems().includes(e.target)) return;
+  e.preventDefault();
+  showSidebarMenu(e.target, menuPoint(e.target));
 });
 
 // The sticky headings stack below one another, and an item scrolled into view, as a focused one is, stops below them all.
@@ -802,7 +871,7 @@ function renderToolbar() {
       disabled: !used,
       title: used ? "Review moving this block's fields into the pages and variants that use it, then deleting it" : "Nothing uses this block",
     }));
-    bar.append(btn("Copy link", () => navigator.clipboard.writeText(link(o.id)).then(() => banner(`Copied ${link(o.id)}`))));
+    bar.append(btn("Copy link", () => copyLink(o.id)));
   } else if (o.collection === "pages") {
     bar.append(btn("Refresh references", refreshReferences, { title: "Review and rewrite this page's references with current copies of its blocks" }));
     bar.append(btn("Standalone copy", standaloneCopy, { title: "Save a new page that carries every block it uses" }));
@@ -946,7 +1015,7 @@ function renderPreviewbar() {
   bar.append(el("div", { className: "gap", role: "group", ariaLabel: "Open or print" },
     el("button", {
       textContent: "Open in tab", title: `Open the saved ${saved} on its own; printed from there, the browser decides where pages break`,
-      onclick: () => window.open(renderUrl(), "_blank"),
+      onclick: () => window.open(previewedRenderUrl(), "_blank"),
     }),
     el("button", {
       textContent: "Print pages…", title: `Print the saved ${saved} as laid out in the Pages view; to get a PDF, choose Save as PDF`,
@@ -984,18 +1053,25 @@ function previewTarget() {
 
 const sameRecord = (a, b) => a.collection === b.collection && a.id === b.id;
 
-/** The previewed record as a standalone document: a page, or a block as its preview shows it (alone or with its variants). */
-function renderUrl(params = []) {
-  const target = previewTarget();
-  const path = target.collection === "pages" ? `/render/${encodeURIComponent(target.id)}` : `/render/block/${encodeURIComponent(target.id)}`;
-  const query = target.collection === "blocks" && state.blockScope === "variants" ? ["variants", ...params] : params;
+/**
+ * A saved record as a standalone document: a page, or a block alone or with its variants;
+ * laid out as printed pages, and then printed, when asked.
+ */
+function renderUrl({ collection, id }, { variants = false, pages = false, print = false } = {}) {
+  const path = collection === "pages" ? `/render/${encodeURIComponent(id)}` : `/render/block/${encodeURIComponent(id)}`;
+  const query = [collection === "blocks" && variants && "variants", pages && "pages", print && "print"].filter(Boolean);
   return query.length ? `${path}?${query.join("&")}` : path;
+}
+
+/** The previewed record as a standalone document, as the preview shows it. */
+function previewedRenderUrl(options = {}) {
+  return renderUrl(previewTarget(), { variants: state.blockScope === "variants", ...options });
 }
 
 function printPages() {
   const unsavedShown = state.dirty && previewDependsOn(state.open.collection, state.open.id, draftBase());
   if (unsavedShown && !confirm("Printing uses the saved files, without your unsaved changes. Continue?")) return;
-  window.open(renderUrl(["pages", "print"]), "_blank");
+  window.open(previewedRenderUrl({ pages: true, print: true }), "_blank");
 }
 
 const ZOOM_LEVELS = [0.5, 0.67, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];

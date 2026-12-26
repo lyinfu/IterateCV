@@ -28,6 +28,7 @@ const PAGEDJS_DIST = path.join(path.dirname(fileURLToPath(import.meta.resolve('p
 // Scripts app.html loads.
 const APP_FILES = {
     '/builder.js': path.join(APP_DIR, 'builder.js'),
+    '/context-menu.js': path.join(APP_DIR, 'context-menu.js'),
     '/content-markdown.js': path.join(APP_DIR, 'lib', 'content-markdown.js'),
     '/line-diff.js': path.join(APP_DIR, 'lib', 'line-diff.js'),
     '/paged-preview.js': path.join(APP_DIR, 'paged-preview.js'),

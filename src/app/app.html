@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>IterateCV</title>
 <!-- settings -->
+<script src="/preview-overlay.js"></script>
 <script>
   // ui.theme in config.yaml: light, dark, or auto to follow the system.
   {
@@ -1159,7 +1160,7 @@ function rememberedScroll() {
   return state.previewScroll.get(previewScrollKey()) ?? { x: 0, y: 0 };
 }
 
-/** In Sheet mode: restores the scroll position and keeps track of it; double-clicking a block opens it. */
+/** In Sheet mode: restores the scroll position and keeps track of it, and mounts the overlay (see /preview-overlay.js). */
 function wirePreview(iframe) {
   const doc = iframe.contentDocument;
   if (!doc) return;
@@ -1167,13 +1168,12 @@ function wirePreview(iframe) {
   const { x, y } = rememberedScroll();
   win.scrollTo(x, y);
   win.addEventListener("scroll", () => rememberScroll({ x: win.scrollX, y: win.scrollY }), { passive: true });
-  doc.head.append(Object.assign(doc.createElement("style"), {
-    textContent: "[data-id]{cursor:pointer}[data-id]:hover{outline:1px dashed #2f5d8a80;outline-offset:2px}",
-  }));
-  doc.addEventListener("dblclick", e => {
-    const target = e.target.closest?.("[data-id]");
-    if (target) openRecord("blocks", target.dataset.id);
-  });
+  window.previewOverlay.mountOverlay(doc, { onOpen: openFromPreview });
+}
+
+/** Double-clicking a block in the preview opens the stored block it shows. */
+function openFromPreview(marker) {
+  if (typeof marker?.id === "string") openRecord("blocks", marker.id);
 }
 
 /** Renders the previewed record, with the open file's unsaved text in place of its saved file. */
@@ -1263,7 +1263,7 @@ const PAGED_HEAD = `<script src="/paged-preview.js"><\/script><script src="/vend
 
 function pagedHead() {
   // The frame sends its position back with this key, so a late message can't land on another record or mode.
-  return `<script>window.previewScroll = ${JSON.stringify({ key: previewScrollKey() }).replace(/</g, "\\u003c")};<\/script>${PAGED_HEAD}`;
+  return `<script>window.previewScroll = ${JSON.stringify({ key: previewScrollKey() }).replace(/</g, "\\u003c")};<\/script><script src="/preview-overlay.js"><\/script>${PAGED_HEAD}`;
 }
 
 function createPreviewFrame(mode) {
@@ -1363,7 +1363,7 @@ window.addEventListener("message", e => {
   }
   const iframe = shownPreviewFrame();
   if (!iframe || e.source !== iframe.contentWindow) return;
-  if (typeof e.data?.openBlock === "string") openRecord("blocks", e.data.openBlock);
+  if (e.data?.open) openFromPreview(e.data.open);
   const position = e.data?.previewScroll;
   if (Number.isFinite(position?.x) && Number.isFinite(position?.y) && typeof position.key === "string") {
     rememberScroll({ x: position.x, y: position.y }, position.key);

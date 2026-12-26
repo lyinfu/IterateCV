@@ -207,13 +207,14 @@ Unknown types, broken links, cycles, schema violations and template errors becom
 
 ## The app
 
-- **Pages open in a Builder view or a Text view**, with a switch above the editor; the choice is remembered. In the builder you can:
+- **Pages open in a Builder, a Write or a Text view**, with a switch above the editor; the choice is remembered. In the builder you can:
   - add a section (**+ Section**) and edit its heading in place;
   - drag blocks from the list on the left into a section;
   - drag the ⋮⋮ handles to reorder blocks, within or across sections, and to reorder sections;
   - set a section's order: newest first (the default), oldest first, or as arranged. Sections sort by date by default, so a new arrangement only shows in the CV once the section is set to "As arranged"; the builder says so when you reorder a sorted section;
   - remove a block from the page (the block itself is kept) or a whole section, and **Undo**;
-  - **Make block**: turn an entry's overrides, or a block written in the page, into a block of its own, which the entry then uses (below).
+  - **Make block**: turn an entry's overrides, or a block written in the page, into a block of its own, which the entry then uses (below);
+  - **Write**: open the Write view on an entry's bullets.
 
   Other fields, overrides and remarks are edited as text: each section and block has a **Text** button that switches to the text view at its line. Builder changes rewrite the page's YAML in the server's format and are unsaved until you **Save**, like typing; just switching views changes nothing. If the YAML cannot be read, the builder says so and points to the text view. A block dropped on the text view inserts its link.
 - **Blocks open in a Write view or a Text view**, with the same kind of switch; the choice is remembered, and Write is the default. The Write view shows `content` as a Markdown list in a prose font, with spellcheck:
@@ -234,6 +235,10 @@ Unknown types, broken links, cycles, schema violations and template errors becom
   - Content the view cannot show without changing it (items nested deeper, values other than text, a multi-line item that looks like a list) is left to the text view, and the Write view says so.
   - Saving, here or in the text view, keeps the caret where it was.
   - The `writer` settings in `config.yaml` set its font family and size, its text and background colours for the light and the dark theme (empty: the app's own), and `indentSize`, how wide a nesting level looks, in spaces. The view shows each level as a tab, sized by CSS `tab-size`; the YAML is written the same whatever the setting. Read-only bullets (inherited ones) are shown in a mix of the writer's text and background colours, so they stay readable on any background.
+- **A page's Write view** shows the bullets of one entry at a time, in the same editor as a block's. A menu lists the page's entries grouped by section (an untitled section as "Section N, untitled"), each with what its bullets are: *inherited* from the block it uses, its *own bullets* (overridden for this page only), or *in this page* for a block written in the page. Raw Markdown entries are listed but cannot be picked. **‹** and **›** step to the entry before or after, across sections.
+  - An entry that uses a block shows that block's bullets, read-only: **Override** copies them into the entry, for this page only, and **Use inherited** removes the entry's own again. The block itself is not changed; to change it, open it.
+  - Typing rewrites only the entry's `content` lines, leaving the page's other lines and comments as written. An entry written in flow style (`- {use: …}`), or with `content` on its first line, is rewritten whole instead, and failing that the page is, as the builder does.
+  - The entry shown is kept per page until the app is reloaded, and follows the entry when entries are moved, here or in the other views; when it is gone, the nearest entry is shown. `meta` overrides are edited in the text view.
 - **The UI theme** follows the system by default; `ui.theme` in `config.yaml` sets it to `light` or `dark` instead. The server writes these settings into the app's head as it serves it, so the app opens in the right colours. Setting values are checked when the config is read and go into the CSS as written, so they cannot contain `;`, `{`, `}`, `<`, `>` or `\`. A change takes effect when the app is restarted and reloaded.
 - The sidebar's head (the title and **Doctor**, then the filter with **‹ ›** beside it) stays in place as the lists scroll, and so do the title of the section being scrolled (**Pages** or **Blocks**, with its **+ New**) and the heading of its type, below it, until that section or type ends. The filter shows the pages and blocks whose title or file name contains every word typed, in any case; a block that does not match stays, muted, when a variant of it does. Enter opens the first item; **×** in the filter, or Escape, clears it.
 - **‹** and **›** go back and forward through the files opened, as in a browser, skipping files deleted since. The history lasts until the app is reloaded.

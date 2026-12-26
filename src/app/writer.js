@@ -4,7 +4,7 @@
 // that of one entry of a page. Like the builder, it works on the editor's text:
 // typing rewrites only that `content`, so Save, Revert and the preview work as
 // usual.
-import { dumpYaml, parseLink, parseYaml } from '/builder.js';
+import { describeEntry, dumpYaml, isWritable, parseLink, parseYaml } from '/builder.js';
 import { locate, replaceEntryLines, spliceEntryKey } from '/section-lines.js';
 import { spliceTopLevelKey } from '/top-level-key.js';
 import {
@@ -381,6 +381,164 @@ export function mountWriter(container, ctx, target = blockContent) {
     for (const event of ['keyup', 'click', 'focus', 'blur']) {
         area.addEventListener(event, updateStatus);
     }
+
+    render();
+    return { render };
+}
+
+// ---------- a page: one entry at a time
+
+function entryState(entry) {
+    if (!isMapping(entry)) {
+        return 'not a block';
+    }
+    if ('raw' in entry) {
+        return 'Markdown';
+    }
+    if (entry.use === undefined || entry.use === null) {
+        return 'in this page';
+    }
+    return entry.content === undefined || entry.content === null ? 'inherited' : 'own bullets';
+}
+
+/** What tells an entry apart when others move: the block it uses, or for one written in the page, its keys but the bullets. */
+function entryKey(entry) {
+    if (!isMapping(entry)) {
+        return JSON.stringify(entry);
+    }
+    if (entry.use !== undefined && entry.use !== null) {
+        return `use ${entry.use}`;
+    }
+    const { content, ...keys } = entry;
+    return JSON.stringify(keys);
+}
+
+/**
+ * The page's entries grouped by section, as the picker lists them:
+ * [{title, entries: [{si, bi, key, label, state, writable}]}]. `describe(entry)` names an entry.
+ */
+export function pageOutline(page, describe) {
+    const sections = Array.isArray(page.sections) ? page.sections : [];
+    return sections.map((section, si) => ({
+        title: isMapping(section) && section.title ? String(section.title) : `Section ${si + 1}, untitled`,
+        entries: (Array.isArray(section?.blocks) ? section.blocks : []).map((entry, bi) => ({
+            si, bi, key: entryKey(entry), label: describe(entry).label, state: entryState(entry), writable: isWritable(entry),
+        })),
+    }));
+}
+
+/**
+ * The entry a selection {si, bi, key} points at once the page has changed: the
+ * one in its place while it is the same entry, else the nearest with its key,
+ * else the one in its place or the nearest that can be written. A selection
+ * without a key is taken by place. Null when no entry can be written.
+ */
+export function followSelection(outline, selection) {
+    const writable = outline.flatMap(section => section.entries).filter(entry => entry.writable);
+    if (!writable.length) {
+        return null;
+    }
+    if (!selection) {
+        return writable[0];
+    }
+    const inPlace = writable.find(entry => entry.si === selection.si && entry.bi === selection.bi);
+    if (inPlace && (selection.key === undefined || inPlace.key === selection.key)) {
+        return inPlace;
+    }
+    const distance = entry => Math.abs(entry.si - selection.si) * 1000 + Math.abs(entry.bi - selection.bi);
+    const nearest = entries => entries.reduce((a, b) => (distance(b) < distance(a) ? b : a));
+    const sameKey = writable.filter(entry => entry.key === selection.key);
+    return sameKey.length ? nearest(sameKey) : inPlace ?? nearest(writable);
+}
+
+/**
+ * Mounts the Write view of a page in `container`: one entry's bullets at a
+ * time, picked by section. `ctx` is as for mountWriter, with:
+ *   blockInfo(id), typeName(typeId)   for naming entries, as in the builder
+ *   getSelection(), setSelection(s)   the entry shown, {si, bi, key}, kept by the app
+ */
+export function mountPageWriter(container, ctx) {
+    const picker = el('select', { className: 'w-picker', ariaLabel: 'Entry to write' });
+    const previous = el('button', { className: 'small', textContent: '‹', title: 'The entry before' });
+    const next = el('button', { className: 'small', textContent: '›', title: 'The entry after' });
+    const notice = el('div', { className: 'w-notice', hidden: true });
+    const pane = el('div', { className: 'w-pane' });
+    container.append(el('div', { className: 'w-bar' }, previous, picker, next), notice, pane);
+
+    const describe = entry => describeEntry(entry, ctx);
+    const writerCtx = { ...ctx, setText: text => { ctx.setText(text); render(); } };
+    let writer = null;
+    let shown = null;
+    let pickerSignature = '';
+    let steps = [];
+
+    function select(entry) {
+        if (!entry) {
+            return;
+        }
+        ctx.setSelection(entry && { si: entry.si, bi: entry.bi, key: entry.key });
+        render();
+    }
+
+    function fillPicker(outline, selected) {
+        const signature = JSON.stringify(outline);
+        if (signature !== pickerSignature) {
+            pickerSignature = signature;
+            picker.replaceChildren(...outline.map(section => el('optgroup', { label: section.title },
+                ...section.entries.map(entry => el('option', {
+                    value: `${entry.si}:${entry.bi}`, textContent: `${entry.label} · ${entry.state}`, disabled: !entry.writable,
+                })))));
+        }
+        picker.value = selected ? `${selected.si}:${selected.bi}` : '';
+        steps = outline.flatMap(section => section.entries).filter(entry => entry.writable);
+        const at = steps.indexOf(selected);
+        previous.disabled = at <= 0;
+        next.disabled = at < 0 || at >= steps.length - 1;
+    }
+
+    function showNotice(message, button) {
+        notice.replaceChildren(message, ...(button ? [' ', button] : []));
+        notice.hidden = false;
+        pane.replaceChildren();
+        writer = null;
+        shown = null;
+    }
+
+    function render() {
+        let outline;
+        try {
+            outline = pageOutline(parseYaml(ctx.getText()), describe);
+        } catch (e) {
+            fillPicker([], null);
+            showNotice(`The YAML cannot be read, so the Write view cannot show it: ${e.message}`,
+                el('button', { className: 'small', textContent: 'Text', title: 'Edit the YAML in the text view', onclick: () => ctx.showInText(-1) }));
+            return;
+        }
+        const selected = followSelection(outline, ctx.getSelection());
+        ctx.setSelection(selected && { si: selected.si, bi: selected.bi, key: selected.key });
+        fillPicker(outline, selected);
+        if (!selected) {
+            showNotice('This page has no blocks with bullets to write yet. Add some in the builder.');
+            return;
+        }
+        notice.hidden = true;
+        const samePlace = shown?.si === selected.si && shown.bi === selected.bi;
+        shown = selected;
+        if (samePlace) {
+            writer.render();
+            return;
+        }
+        pane.replaceChildren();
+        writer = mountWriter(pane, writerCtx, entryContent(selected.si, selected.bi));
+    }
+
+    picker.addEventListener('change', () => {
+        const [si, bi] = picker.value.split(':').map(Number);
+        select(steps.find(entry => entry.si === si && entry.bi === bi));
+    });
+    const shownStep = () => steps.findIndex(entry => entry.si === shown?.si && entry.bi === shown?.bi);
+    previous.addEventListener('click', () => select(steps[shownStep() - 1]));
+    next.addEventListener('click', () => select(steps[shownStep() + 1]));
 
     render();
     return { render };

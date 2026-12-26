@@ -153,7 +153,9 @@
   textarea { display: block; width: 100%; height: 100%; resize: none; border: 0; outline: none; padding: 12px 14px; tab-size: 2;
              font: 12.5px/1.5 var(--mono); background: var(--panel); color: var(--ink); }
   /* Write view */
-  .view.write:not([hidden]) { display: flex; flex-direction: column; overflow: hidden; }
+  .view.write:not([hidden]), .w-pane { display: flex; flex-direction: column; overflow: hidden; }
+  .w-pane { flex: 1; min-height: 0; }
+  .w-picker { flex: 1; min-width: 0; }
   .w-bar { display: flex; gap: 8px; align-items: center; min-height: 32px; padding: 4px 14px; border-bottom: 1px solid var(--line); }
   .w-status { flex: 1; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
   .w-actions { display: flex; gap: 4px; }
@@ -320,8 +322,10 @@ const state = {
   previewScroll: new Map(),
   // Each collection's editor view (see EDITOR_VIEWS); the choice is remembered.
   editorView: {},
-  // The open record's builder or Write view, once mounted.
-  structuredView: null,
+  // The open record's views other than text, by name, once shown: {container, instance}.
+  structuredViews: {},
+  // The entry each page's Write view shows, by page id; kept until the app is reloaded.
+  writeSelections: new Map(),
 };
 
 async function api(path, { method = "GET", body } = {}) {
@@ -731,9 +735,9 @@ window.addEventListener("resize", describeDividers);
 
 // ---------- opening and editing
 
-// Pages can be edited in the builder, blocks in the Write view, and both as text.
+// Pages can be edited in the builder, both pages and blocks in the Write view, and both as text.
 const EDITOR_VIEWS = {
-  pages: { storageKey: "iteratecv.pageView", fallback: "text", views: [["builder", "Builder"], ["text", "Text"]] },
+  pages: { storageKey: "iteratecv.pageView", fallback: "text", views: [["builder", "Builder"], ["write", "Write"], ["text", "Text"]] },
   blocks: { storageKey: "iteratecv.blockView", fallback: "write", views: [["write", "Write"], ["text", "Text"]] },
 };
 for (const [collection, { storageKey, fallback, views }] of Object.entries(EDITOR_VIEWS)) {
@@ -752,19 +756,32 @@ const STRUCTURED_VIEWS = {
       typeName: id => state.meta.types.find(t => t.id === id)?.name || id,
       openBlock: id => openRecord("blocks", id),
       extractBlock,
+      writeEntry,
       showInText,
     }),
   },
   write: {
     module: "/writer.js",
-    mount: (mod, container) => mod.mountWriter(container, {
-      getText: editorText,
-      setText: setEditorText,
-      loadBlock,
-      showInText,
-    }),
+    mount: (mod, container) => {
+      const ctx = { getText: editorText, setText: setEditorText, loadBlock, showInText };
+      if (state.open.collection === "blocks") return mod.mountWriter(container, ctx);
+      const pageId = state.open.id;
+      return mod.mountPageWriter(container, {
+        ...ctx,
+        blockInfo: id => state.blocks.find(b => b.id === id) || null,
+        typeName: id => state.meta.types.find(t => t.id === id)?.name || id,
+        getSelection: () => state.writeSelections.get(pageId) ?? null,
+        setSelection: selection => state.writeSelections.set(pageId, selection),
+      });
+    },
   },
 };
+
+/** From the builder: the Write view on the page's `sections[si].blocks[bi]`. */
+function writeEntry(si, bi) {
+  state.writeSelections.set(state.open.id, { si, bi });
+  showView("write");
+}
 
 function recordTitle(data, id) {
   return data?.title || data?.meta?.FormalName || id;
@@ -855,7 +872,7 @@ function editorCaret() {
 }
 
 function restoreCaret({ inText, start, end, scrollTop }) {
-  const area = $(inText ? "#text-view textarea" : "#structured-view textarea");
+  const area = $(inText ? "#text-view textarea" : ".view.structured:not([hidden]) textarea");
   if (!area || area.hidden || area.readOnly) return;
   area.focus();
   area.setSelectionRange(start, end);
@@ -915,19 +932,18 @@ function renderWork() {
   iframe.dataset.blank = "";
   const previewFrame = el("div", { className: "preview-frame", id: "preview-frame" }, iframe);
   const textView = el("div", { className: "view", id: "text-view" }, textarea);
-  const structuredView = el("div", { className: "view", id: "structured-view", hidden: true });
   const viewbar = el("div", { className: "viewbar", id: "viewbar", role: "group", ariaLabel: "Editor view" });
   for (const [view, label] of EDITOR_VIEWS[o.collection].views) {
     const b = el("button", { textContent: label, onclick: () => showView(view) });
     b.dataset.view = view;
     viewbar.append(b);
   }
-  state.structuredView = null;
+  state.structuredViews = {};
   state.lastPreviewHtml = "";
   state.pagedLayout = null;
   state.queuedPagesHtml = null;
   work.replaceChildren(
-    el("div", { className: "editor" }, viewbar, textView, structuredView,
+    el("div", { className: "editor" }, viewbar, textView,
       divider("notes", "Resize the warnings and notes"), el("div", { className: "notes", id: "notes" })),
     divider("editor", "Resize the editor and the preview"),
     el("div", { className: "preview" }, renderPreviewbar(), previewFrame),
@@ -956,29 +972,34 @@ async function showView(view) {
   for (const b of document.querySelectorAll("#viewbar button")) {
     b.setAttribute("aria-pressed", String(b.dataset.view === view));
   }
-  const container = $("#structured-view");
   $("#text-view").hidden = view !== "text";
-  container.hidden = view === "text";
-  container.className = `view ${view}`;
+  const views = state.structuredViews;
+  for (const [name, { container }] of Object.entries(views)) container.hidden = name !== view;
   if (view === "text") return;
-  if (state.structuredView) {
-    state.structuredView.render(); // the text may have changed in the text view
+  if (views[view]) {
+    // The text may have changed in another view.
+    views[view].instance?.render();
     return;
   }
-  const { module, mount } = STRUCTURED_VIEWS[view];
+  const container = el("div", { className: `view structured ${view}` });
+  $("#text-view").after(container);
+  views[view] = { container };
   let mod;
   try {
-    mod = await import(module);
+    mod = await import(STRUCTURED_VIEWS[view].module);
   } catch (e) {
     container.textContent = `This view could not load: ${e.message}`;
     return;
   }
-  if (container !== $("#structured-view")) return; // another record was opened meanwhile
-  state.structuredView = mount(mod, container);
+  // Another record was opened meanwhile.
+  if (views !== state.structuredViews) return;
+  views[view].instance = STRUCTURED_VIEWS[view].mount(mod, container);
 }
 
-function isStructuredViewShown() {
-  return state.open && state.editorView[state.open.collection] !== "text" && !$("#structured-view")?.hidden;
+/** The open record's builder or Write view, when it is the one shown. */
+function shownStructuredView() {
+  const view = state.open && state.editorView[state.open.collection];
+  return view && view !== "text" ? state.structuredViews[view]?.instance ?? null : null;
 }
 
 /** Switches to the text view with `line` (0-based) selected; -1 just switches. */
@@ -1694,7 +1715,7 @@ events.onmessage = async msg => {
   const event = JSON.parse(msg.data);
   clearTimeout(listTimer);
   listTimer = setTimeout(() => loadLists().then(() => {
-    if (isStructuredViewShown()) state.structuredView?.render();
+    shownStructuredView()?.render();
   }).catch(() => {}), 150);
   if (event.deleted && state.pinned && sameRecord(event, state.pinned)) {
     banner(`The pinned ${event.collection === "pages" ? "page" : "block"} ${event.id} was deleted, so the preview shows the open file again.`);

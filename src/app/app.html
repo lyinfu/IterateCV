@@ -175,7 +175,7 @@
   .preview { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
   .preview .viewbar { align-items: center; flex-wrap: wrap; row-gap: 4px; }
   .preview .viewbar button { white-space: nowrap; }
-  #pin { max-width: 18em; overflow: hidden; text-overflow: ellipsis; }
+  #pin-target { max-width: 18em; overflow: hidden; text-overflow: ellipsis; }
   .preview .viewbar > div { display: flex; gap: 2px; }
   .preview .push { margin-left: auto; }
   .preview .gap { margin-left: 8px; }
@@ -304,6 +304,8 @@ const state = {
   pagedLayout: null, queuedPagesHtml: null,
   // The file the preview stays on, {collection, id}, whichever file is open; null to follow the open file.
   pinned: null,
+  // Whether the preview shows the pinned file; while false, it shows the open file and the pin waits.
+  showingPinned: false,
   // What the last preview was rendered from (see Resolver#reads); null to render on any change.
   previewDeps: null,
   // The preview shows one long sheet or printed pages; the choice is remembered.
@@ -351,7 +353,7 @@ async function loadLists() {
   ]);
   renderLists();
   // The pinned file may have been retitled.
-  $("#pin")?.replaceWith(renderPinButton());
+  $("#pin")?.replaceWith(renderPinControl());
 }
 
 function itemButton(collection, item, label, extraClass = "") {
@@ -517,6 +519,12 @@ function sidebarMenu(item) {
   const target = { collection: item.dataset.collection, id: item.dataset.id };
   const isBlock = target.collection === "blocks";
   const pinned = state.pinned && sameRecord(state.pinned, target);
+  const pinItem = !pinned
+    ? { label: "Pin in preview", run: () => setPinned(target), disabled: !state.open,
+        title: state.open ? "Keep the preview on this file while you open others" : "Open a file first: the preview shows beside it" }
+    : state.showingPinned
+      ? { label: "Unpin from preview", run: () => setPinned(null) }
+      : { label: "Show pinned in preview", run: () => setShowingPinned(true) };
   const views = [
     { label: "Sheet view", run: () => openInNewTab(target) },
     isBlock && { label: "Sheet view (all variants)", run: () => openInNewTab(target, { variants: true }) },
@@ -526,10 +534,7 @@ function sidebarMenu(item) {
   return [
     [
       { label: "Open", run: () => item.click() },
-      pinned
-        ? { label: "Unpin from preview", run: () => setPinned(null) }
-        : { label: "Pin in preview", run: () => setPinned(target), disabled: !state.open,
-            title: state.open ? "Keep the preview on this file while you open others" : "Open a file first: the preview shows beside it" },
+      pinItem,
     ],
     [{ label: "Open in new tab", items: views }],
     isBlock ? [fileActionItem("copyLink", target)] : [],
@@ -1003,7 +1008,7 @@ function renderPreviewbar() {
     el("button", { textContent: "+", title: "Zoom in", onclick: () => stepZoom(1) }),
   );
   const layoutStatus = el("span", { id: "layout-status", className: "gap", role: "status", textContent: "Laying out…", hidden: !state.pagedLayout });
-  bar.append(modes, layoutStatus, renderPinButton());
+  bar.append(modes, layoutStatus, renderPinControl());
   if (target.collection === "blocks") {
     const variantsToggle = el("button", {
       id: "variants-toggle", className: "gap", textContent: "All variants",
@@ -1028,30 +1033,51 @@ function renderPreviewbar() {
   return bar;
 }
 
-function renderPinButton() {
+/** Pin, for no pin; with one, a choice between the open file and the pinned one, and a button to unpin. */
+function renderPinControl() {
   const pinned = state.pinned;
-  const button = el("button", {
-    id: "pin", className: "gap",
-    textContent: pinned ? `Pinned: ${listedItem(pinned)?.title || pinned.id}` : "Pin",
-    title: pinned
-      ? "The preview stays on this file, and follows changes to what it uses; press to preview the open file again"
-      : "Keep the preview on this file while you open others",
-    onclick: () => setPinned(pinned ? null : { collection: state.open.collection, id: state.open.id }),
-  });
-  button.setAttribute("aria-pressed", String(!!pinned));
-  return button;
+  if (!pinned) {
+    return el("button", {
+      id: "pin", className: "gap", textContent: "Pin", title: "Keep the preview on this file while you open others",
+      onclick: () => setPinned({ collection: state.open.collection, id: state.open.id }),
+    });
+  }
+  const choice = (showingPinned, props) => {
+    const button = el("button", { onclick: () => setShowingPinned(showingPinned), ...props });
+    button.setAttribute("aria-pressed", String(state.showingPinned === showingPinned));
+    return button;
+  };
+  return el("div", { id: "pin", className: "gap", role: "group", ariaLabel: "Preview the open file or the pinned one" },
+    choice(false, { textContent: "Current file", title: "Preview the current file; the pin stays" }),
+    choice(true, {
+      id: "pin-target", textContent: `Pinned: ${listedItem(pinned)?.title || pinned.id}`,
+      title: "Preview the pinned file, which follows changes to what it uses",
+    }),
+    el("button", { textContent: "×", title: "Unpin", ariaLabel: "Unpin", onclick: () => setPinned(null) }));
 }
 
+/** Pins a file and shows it, or with null removes the pin. */
 function setPinned(pinned) {
   state.pinned = pinned;
+  state.showingPinned = !!pinned;
+  refreshPreviewTarget();
+}
+
+function setShowingPinned(showingPinned) {
+  if (state.showingPinned === showingPinned) return;
+  state.showingPinned = showingPinned;
+  refreshPreviewTarget();
+}
+
+function refreshPreviewTarget() {
   $("#previewbar")?.replaceWith(renderPreviewbar());
   applyZoom();
   preview();
 }
 
-/** What the preview shows: the pinned file, or else the open one. */
+/** What the preview shows: the pinned file while it is shown, or else the open one. */
 function previewTarget() {
-  return state.pinned ?? state.open;
+  return state.pinned && state.showingPinned ? state.pinned : state.open;
 }
 
 const sameRecord = (a, b) => a.collection === b.collection && a.id === b.id;

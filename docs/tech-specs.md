@@ -158,7 +158,7 @@ sort:
 - **Ties and blocks without a value:** blocks that tie, and blocks with no value for any of the fields, keep the order they are written in. Raw entries have no values.
 - **Ongoing jobs:** an ongoing job has no `EndDate`, so "latest end first" is `{by: EndDate, order: desc, missing: first}`.
 - **Bad rules:** a section whose rule is not valid keeps the written order, with a warning.
-- **Builder:** the Order menu shows a rule as "By …". It keeps the rule until you pick another order.
+- **Build view:** the Order menu shows a rule as "By …". It keeps the rule until you pick another order.
 
 A rule is part of the page, so a standalone copy sorts the same way in any database.
 
@@ -209,17 +209,17 @@ Unknown types, broken links, cycles, schema violations and template errors becom
 
 ## The app
 
-- **Pages open in a Builder, a Write or a Text view**, with a switch above the editor; the choice is remembered. In the builder you can:
+- **Pages open in a Build, a Write or a Raw view**, with a switch above the editor; the choice is remembered. In the Build view you can:
   - add a section (**+ Section**) and edit its heading in place;
   - drag blocks from the list on the left into a section;
   - drag the ⋮⋮ handles to reorder blocks, within or across sections, and to reorder sections;
-  - set a section's order: newest first (the default), oldest first, or as arranged. Sections sort by date by default, so a new arrangement only shows in the CV once the section is set to "As arranged"; the builder says so when you reorder a sorted section;
+  - set a section's order: newest first (the default), oldest first, or as arranged. Sections sort by date by default, so a new arrangement only shows in the CV once the section is set to "As arranged"; the Build view says so when you reorder a sorted section;
   - remove a block from the page (the block itself is kept) or a whole section, and **Undo**;
   - **Make block**: turn an entry's overrides, or a block written in the page, into a block of its own, which the entry then uses (below);
   - **Write**: open the Write view on an entry's bullets.
 
-  Other fields, overrides and remarks are edited as text: each section and block has a **Text** button that switches to the text view at its line. Builder changes rewrite the page's YAML in the server's format and are unsaved until you **Save**, like typing; just switching views changes nothing. If the YAML cannot be read, the builder says so and points to the text view. A block dropped on the text view inserts its link.
-- **Blocks open in a Write view or a Text view**, with the same kind of switch; the choice is remembered, and Write is the default. The Write view shows `content` as a Markdown list in a prose font, with spellcheck:
+  Other fields, overrides and remarks are edited as text: each section and block has a **Raw** button that switches to the Raw view at its line. Build view changes rewrite the page's YAML in the server's format and are unsaved until you **Save**, like typing; just switching views changes nothing. If the YAML cannot be read, the Build view says so and points to the Raw view. A block dropped on the Raw view inserts its link.
+- **Blocks open in a Write view or a Raw view**, with the same kind of switch; the choice is remembered, and Write is the default. The Write view shows `content` as a Markdown list in a prose font, with spellcheck:
 
   ```markdown
   - An item, in **Markdown**
@@ -230,17 +230,17 @@ Unknown types, broken links, cycles, schema violations and template errors becom
   ```
 
   - A bullet with indented bullets under it is a heading, so the list maps to `content` both ways, order included. Deeper bullets join the heading above them; an empty bullet under a heading keeps a heading with no items yet. Lines that are not bullets continue the bullet above them, and blank lines and empty bullets are dropped. `*` and `+` bullets are read too, for pasting.
-  - Enter starts a bullet at the same level, and on an empty bullet moves it out a level or ends the list; Shift-Enter continues a bullet on a new line; Tab and Shift-Tab nest and un-nest the selected lines, and Esc then Tab moves the focus on (in the text view too, where Tab indents). Edits go through the browser's own undo.
+  - Enter starts a bullet at the same level, and on an empty bullet moves it out a level or ends the list; Shift-Enter continues a bullet on a new line; Tab and Shift-Tab nest and un-nest the selected lines, and Esc then Tab moves the focus on (in the Raw view too, where Tab indents). Edits go through the browser's own undo.
   - Typing rewrites only the `content` key of the YAML, in the server's format, leaving the other keys and comments as written, and only when the content changed: a blank line or a re-typed bullet changes nothing. Numbers in `content` are written back as text, and an entry with several headings is split into one per heading, which renders the same.
   - A status line counts the bullets the CV shows and the characters of the bullet at the caret, or the items of a heading.
-  - A variant with no `content` of its own shows the bullets it inherits, read-only, from its base's saved file, and the notice above them names that block as a link that opens it: **Override** copies them into the variant to change them. Inherited bullets the view cannot show are copied as they are, to edit in the text view. A variant with its own bullets has **Use inherited**, which removes them.
-  - Content the view cannot show without changing it (items nested deeper, values other than text, a multi-line item that looks like a list) is left to the text view, and the Write view says so.
-  - Saving, here or in the text view, keeps the caret where it was.
+  - A variant with no `content` of its own shows the bullets it inherits, read-only, from its base's saved file, and the notice above them names that block as a link that opens it: **Override** copies them into the variant to change them. Inherited bullets the view cannot show are copied as they are, to edit in the Raw view. A variant with its own bullets has **Use inherited**, which removes them.
+  - Content the view cannot show without changing it (items nested deeper, values other than text, a multi-line item that looks like a list) is left to the Raw view, and the Write view says so.
+  - Saving, here or in the Raw view, keeps the caret where it was.
   - The `writer` settings in `config.yaml` set its font family and size, its text and background colours for the light and the dark theme (empty: the app's own), and `indentSize`, how wide a nesting level looks, in spaces. The view shows each level as a tab, sized by CSS `tab-size`; the YAML is written the same whatever the setting. Read-only bullets (inherited ones) are shown in a mix of the writer's text and background colours, so they stay readable on any background.
-- **A page's Write view** shows the bullets of one entry at a time, in the same editor as a block's. A menu lists the page's entries grouped by section (an untitled section as "Section N, untitled"), each with what its bullets are: *inherited* from the block it uses, its *own bullets* (overridden for this page only), or *in this page* for a block written in the page. Raw Markdown entries are listed but cannot be picked in the menu; asked for from the preview's Write button, one is shown with a notice and a **Text** button to its line. **‹** and **›** step to the entry before or after that can be written, across sections.
+- **A page's Write view** shows the bullets of one entry at a time, in the same editor as a block's. A menu lists the page's entries grouped by section (an untitled section as "Section N, untitled"), each with what its bullets are: *inherited* from the block it uses, its *own bullets* (overridden for this page only), or *in this page* for a block written in the page. Raw Markdown entries are listed but cannot be picked in the menu; asked for from the preview's Write button, one is shown with a notice and a **Raw** button to its line. **‹** and **›** step to the entry before or after that can be written, across sections.
   - An entry that uses a block shows that block's bullets, read-only: **Override** copies them into the entry, for this page only, and **Use inherited** removes the entry's own again. The block itself is not changed; to change it, open it.
-  - Typing rewrites only the entry's `content` lines, leaving the page's other lines and comments as written. An entry written in flow style (`- {use: …}`), or with `content` on its first line, is rewritten whole instead, and failing that the page is, as the builder does.
-  - The entry shown is kept per page until the app is reloaded, and follows the entry when entries are moved, here or in the other views; when it is gone, the nearest entry is shown. `meta` overrides are edited in the text view.
+  - Typing rewrites only the entry's `content` lines, leaving the page's other lines and comments as written. An entry written in flow style (`- {use: …}`), or with `content` on its first line, is rewritten whole instead, and failing that the page is, as the Build view does.
+  - The entry shown is kept per page until the app is reloaded, and follows the entry when entries are moved, here or in the other views; when it is gone, the nearest entry is shown. `meta` overrides are edited in the Raw view.
 - **Locate**, in the Write view of a block or a page, scrolls the preview to the block of the bullets shown, near the top as far as the preview scrolls, and flashes it, every part of one split across pages. The preview is searched as it is shown: a block is found in its own preview, among its variants, or in a pinned page that uses it; a page's entry only in that page's preview, since entries are told apart by their place in the page. When the pinned file is shown and the block is not in it, the banner says so and offers **Show current file**, which switches the preview to the open file, keeping the pin, and locates the block there. While the preview is loading, or Pages mode is laying out, Locate waits for it.
 - **The UI theme** follows the system by default; `ui.theme` in `config.yaml` sets it to `light` or `dark` instead. The server writes these settings into the app's head as it serves it, so the app opens in the right colours. Setting values are checked when the config is read and go into the CSS as written, so they cannot contain `;`, `{`, `}`, `<`, `>` or `\`. A change takes effect when the app is restarted and reloaded.
 - The sidebar's head (the title and **Doctor**, then the filter with **‹ ›** beside it) stays in place as the lists scroll, and so do the title of the section being scrolled (**Pages** or **Blocks**, with its **+ New**) and the heading of its type, below it, until that section or type ends. The filter shows the pages and blocks whose title or file name contains every word typed, in any case; a block that does not match stays, muted, when a variant of it does. Enter opens the first item; **×** in the filter, or Escape, clears it.
@@ -273,7 +273,7 @@ An operation that changes files beyond the open one is planned first, as a chang
 
 ### Making a block from a page entry
 
-**Make block**, on a builder entry that has something of its own, saves it as a new block and makes the entry use it. The page renders as before; only the new block's `title`, its name, is new. The page has to be saved first, since the block is made from the saved file.
+**Make block**, on a Build view entry that has something of its own, saves it as a new block and makes the entry use it. The page renders as before; only the new block's `title`, its name, is new. The page has to be saved first, since the block is made from the saved file.
 
 - **An entry that overrides a variant** V (of base B) becomes, by default, another variant of B next to V. It takes V's own fields along with the entry's overrides (meta field by field, other keys whole), and the review lists the fields copied from V, which no longer follow V. **Under V** instead makes it a variant of V with only the overrides.
 - **An entry that overrides a base block** becomes a variant of it, with the overrides.

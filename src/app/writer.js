@@ -135,10 +135,10 @@ function readEntry(text, si, bi) {
         return { problem: 'This entry is no longer on the page.' };
     }
     if (!isMapping(entry)) {
-        return { problem: 'This entry is not a mapping of keys to values, so it has no bullets to show. Edit it in the text view.' };
+        return { problem: 'This entry is not a mapping of keys to values, so it has no bullets to show. Edit it in the Raw view.' };
     }
     if ('raw' in entry) {
-        return { problem: 'This entry is raw Markdown, written as one piece rather than as bullets. Edit it in the text view.' };
+        return { problem: 'This entry is raw Markdown, written as one piece rather than as bullets. Edit it in the Raw view.' };
     }
     return { data: entry };
 }
@@ -217,7 +217,7 @@ export function inheritedView(base, target = blockContent) {
     if (!content) {
         return {
             markdown: '',
-            message: ['The bullets inherited from “', source, '” have a shape the Write view cannot show without changing it. Override copies them as they are, to edit in the text view.'],
+            message: ['The bullets inherited from “', source, '” have a shape the Write view cannot show without changing it. Override copies them as they are, to edit in the Raw view.'],
             copy: base.content,
         };
     }
@@ -295,7 +295,7 @@ export function mountWriter(container, ctx, target = blockContent) {
     }
 
     function showProblem(message) {
-        show({ message, buttons: [['Text', 'Edit the YAML in the text view', () => ctx.showInText(target.line(ctx.getText()))]] });
+        show({ message, buttons: [['Raw', 'Edit the YAML in the Raw view', () => ctx.showInText(target.line(ctx.getText()))]] });
         status.textContent = '';
     }
 
@@ -352,7 +352,7 @@ export function mountWriter(container, ctx, target = blockContent) {
         }
         const content = writableContent(data.content ?? []);
         if (!content) {
-            showProblem('This content has a shape the Write view cannot show without changing it, such as items nested more than one level or values other than text. Edit it in the text view.');
+            showProblem('This content has a shape the Write view cannot show without changing it, such as items nested more than one level or values other than text. Edit it in the Raw view.');
             return;
         }
         show({
@@ -540,7 +540,7 @@ export function mountPageWriter(container, ctx) {
         } catch (e) {
             fillPicker([], null);
             showNotice(`The YAML cannot be read, so the Write view cannot show it: ${e.message}`,
-                el('button', { className: 'small', textContent: 'Text', title: 'Edit the YAML in the text view', onclick: () => ctx.showInText(-1) }));
+                el('button', { className: 'small', textContent: 'Raw', title: 'Edit the YAML in the Raw view', onclick: () => ctx.showInText(-1) }));
             return;
         }
         const selected = followSelection(outline, ctx.getSelection());
@@ -549,7 +549,7 @@ export function mountPageWriter(container, ctx) {
         shown = selected;
         fillPicker(outline, selected);
         if (!selected) {
-            showNotice('This page has no blocks with bullets to write yet. Add some in the builder.');
+            showNotice('This page has no blocks with bullets to write yet. Add some in the Build view.');
             return;
         }
         notice.hidden = true;

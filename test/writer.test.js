@@ -92,3 +92,15 @@ test('writer: the entry shown follows it when entries move, and stays in place o
     assert.deepEqual(at(page(['a']), null), [0, 0], 'nothing picked yet: the first');
     assert.equal(writer.followSelection(outlineOf({ sections: [{ blocks: [{ raw: 'x' }] }] }), null), null);
 });
+
+test('writer: an entry asked for is shown even when it cannot be written, so the view can say why', () => {
+    const outline = outlineOf({ sections: [{ blocks: [{ use: '[[a]]' }, { raw: '*x*' }, { use: '[[b]]' }] }] });
+    const at = selection => {
+        const e = writer.followSelection(outline, selection);
+        return e && [e.si, e.bi];
+    };
+    assert.deepEqual(at({ si: 0, bi: 1 }), [0, 1], 'raw Markdown picked in the preview');
+    assert.deepEqual(at({ si: 0, bi: 1, key: outline[0].entries[1].key }), [0, 1], 'and kept while it stays');
+    assert.deepEqual(at({ si: 0, bi: 1, key: 'gone' }), [0, 0], 'replaced: the nearest that can be written, not the raw one in its place');
+    assert.deepEqual(at(null), [0, 0], 'nothing asked for: the first that can be written');
+});

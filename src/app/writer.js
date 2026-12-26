@@ -247,6 +247,7 @@ function statusOf(markdown, offset, focused) {
  *   getText(), setText(text)   the editor's YAML
  *   loadBlock(id)              Promise of {title, content} of a stored block, resolved; null if missing
  *   showInText(line)           switches to the text view at a line (-1: just switch)
+ *   locate()                   optional: shows the block of these bullets in the preview
  */
 export function mountWriter(container, ctx, target = blockContent) {
     const status = el('span', { className: 'w-status' });
@@ -257,7 +258,10 @@ export function mountWriter(container, ctx, target = blockContent) {
         placeholder: '- A bullet, in **Markdown**\n- A heading\n  - An item under it',
     });
     const help = el('div', { className: 'w-help', textContent: 'A bullet with indented bullets under it is a heading; start a heading with - to hide it. Tab and Shift-Tab nest and un-nest; Esc then Tab moves on.' });
-    container.append(el('div', { className: 'w-bar' }, status, actions), notice, area, help);
+    const locate = ctx.locate
+        ? el('button', { className: 'small', textContent: 'Locate', title: 'Scroll the preview to the block of these bullets', onclick: () => ctx.locate() })
+        : null;
+    container.append(el('div', { className: 'w-bar' }, status, locate, actions), notice, area, help);
 
     const isTabOut = tabOutTracker();
     let shownYaml = null;
@@ -431,24 +435,25 @@ export function pageOutline(page, describe) {
  * The entry a selection {si, bi, key} points at once the page has changed: the
  * one in its place while it is the same entry, else the nearest with its key,
  * else the one in its place or the nearest that can be written. A selection
- * without a key is taken by place. Null when no entry can be written.
+ * without a key is taken by place. The entry asked for is kept even when it
+ * cannot be written, such as raw Markdown picked in the preview, so the view
+ * can say why; with nothing asked for, the first that can be written. Null
+ * when there is no such entry.
  */
 export function followSelection(outline, selection) {
-    const writable = outline.flatMap(section => section.entries).filter(entry => entry.writable);
-    if (!writable.length) {
-        return null;
-    }
+    const entries = outline.flatMap(section => section.entries);
+    const writable = entries.filter(entry => entry.writable);
     if (!selection) {
-        return writable[0];
+        return writable[0] ?? null;
     }
-    const inPlace = writable.find(entry => entry.si === selection.si && entry.bi === selection.bi);
+    const inPlace = entries.find(entry => entry.si === selection.si && entry.bi === selection.bi);
     if (inPlace && (selection.key === undefined || inPlace.key === selection.key)) {
         return inPlace;
     }
     const distance = entry => Math.abs(entry.si - selection.si) * 1000 + Math.abs(entry.bi - selection.bi);
-    const nearest = entries => entries.reduce((a, b) => (distance(b) < distance(a) ? b : a));
-    const sameKey = writable.filter(entry => entry.key === selection.key);
-    return sameKey.length ? nearest(sameKey) : inPlace ?? nearest(writable);
+    const nearest = candidates => (candidates.length ? candidates.reduce((a, b) => (distance(b) < distance(a) ? b : a)) : null);
+    const sameKey = entries.filter(entry => entry.key === selection.key);
+    return nearest(sameKey) ?? (inPlace?.writable ? inPlace : nearest(writable));
 }
 
 /**
@@ -456,6 +461,7 @@ export function followSelection(outline, selection) {
  * time, picked by section. `ctx` is as for mountWriter, with:
  *   blockInfo(id), typeName(typeId)   for naming entries, as in the builder
  *   getSelection(), setSelection(s)   the entry shown, {si, bi, key}, kept by the app
+ *   locate(marker)                    optional: shows the entry in the preview, as {entry: "si:bi"}
  */
 export function mountPageWriter(container, ctx) {
     const picker = el('select', { className: 'w-picker', ariaLabel: 'Entry to write' });
@@ -466,11 +472,15 @@ export function mountPageWriter(container, ctx) {
     container.append(el('div', { className: 'w-bar' }, previous, picker, next), notice, pane);
 
     const describe = entry => describeEntry(entry, ctx);
-    const writerCtx = { ...ctx, setText: text => { ctx.setText(text); render(); } };
+    const writerCtx = {
+        ...ctx,
+        setText: text => { ctx.setText(text); render(); },
+        locate: ctx.locate && (() => ctx.locate({ entry: `${shown.si}:${shown.bi}` })),
+    };
     let writer = null;
     let shown = null;
     let pickerSignature = '';
-    let steps = [];
+    let entries = [];
 
     function select(entry) {
         if (!entry) {
@@ -490,10 +500,23 @@ export function mountPageWriter(container, ctx) {
                 })))));
         }
         picker.value = selected ? `${selected.si}:${selected.bi}` : '';
-        steps = outline.flatMap(section => section.entries).filter(entry => entry.writable);
-        const at = steps.indexOf(selected);
-        previous.disabled = at <= 0;
-        next.disabled = at < 0 || at >= steps.length - 1;
+        entries = outline.flatMap(section => section.entries);
+        previous.disabled = !step(-1);
+        next.disabled = !step(1);
+    }
+
+    /** The nearest entry that can be written before (-1) or after (1) the one shown, which itself may not be one. */
+    function step(direction) {
+        const at = entries.findIndex(entry => entry.si === shown?.si && entry.bi === shown?.bi);
+        if (at < 0) {
+            return null;
+        }
+        for (let i = at + direction; i >= 0 && i < entries.length; i += direction) {
+            if (entries[i].writable) {
+                return entries[i];
+            }
+        }
+        return null;
     }
 
     function showNotice(message, button) {
@@ -516,14 +539,14 @@ export function mountPageWriter(container, ctx) {
         }
         const selected = followSelection(outline, ctx.getSelection());
         ctx.setSelection(selected && { si: selected.si, bi: selected.bi, key: selected.key });
+        const samePlace = shown?.si === selected?.si && shown?.bi === selected?.bi;
+        shown = selected;
         fillPicker(outline, selected);
         if (!selected) {
             showNotice('This page has no blocks with bullets to write yet. Add some in the builder.');
             return;
         }
         notice.hidden = true;
-        const samePlace = shown?.si === selected.si && shown.bi === selected.bi;
-        shown = selected;
         if (samePlace) {
             writer.render();
             return;
@@ -534,11 +557,10 @@ export function mountPageWriter(container, ctx) {
 
     picker.addEventListener('change', () => {
         const [si, bi] = picker.value.split(':').map(Number);
-        select(steps.find(entry => entry.si === si && entry.bi === bi));
+        select(entries.find(entry => entry.si === si && entry.bi === bi && entry.writable));
     });
-    const shownStep = () => steps.findIndex(entry => entry.si === shown?.si && entry.bi === shown?.bi);
-    previous.addEventListener('click', () => select(steps[shownStep() - 1]));
-    next.addEventListener('click', () => select(steps[shownStep() + 1]));
+    previous.addEventListener('click', () => select(step(-1)));
+    next.addEventListener('click', () => select(step(1)));
 
     render();
     return { render };

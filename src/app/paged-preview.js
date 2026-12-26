@@ -96,7 +96,13 @@ function reportScroll() {
 function repaintScrolled() {
     const { scrollX: x, scrollY: y } = window;
     window.scrollTo(x, y > 0 ? y - 1 : y + 1);
-    requestAnimationFrame(() => window.scrollTo(x, y));
+    const nudged = window.scrollY;
+    // Unless something else scrolled meanwhile, such as Locate.
+    requestAnimationFrame(() => {
+        if (window.scrollY === nudged) {
+            window.scrollTo(x, y);
+        }
+    });
 }
 
 // After an error, a layout that lays out no page for a while has stopped, and
@@ -116,10 +122,16 @@ function noteProgress() {
     }
 }
 
+// Mounted as the layout starts; the app asks it to locate blocks only once laid out.
+let overlay = null;
+
 if (IN_PREVIEW) {
     window.addEventListener('message', event => {
         if (event.source !== parent) {
             return;
+        }
+        if (event.data?.locate) {
+            parent.postMessage({ located: overlay?.locate(event.data.locate) ?? false, request: event.data.request }, '*');
         }
         const to = event.data?.scrollTo;
         if (Number.isFinite(to?.x) && Number.isFinite(to?.y)) {
@@ -141,7 +153,10 @@ window.PagedConfig = {
         keepSiblingRulesWithPseudoElements();
         if (IN_PREVIEW) {
             window.PagedPolyfill?.chunker?.on('renderedPage', noteProgress);
-            globalThis.previewOverlay?.mountOverlay(document, { onOpen: marker => parent.postMessage({ open: marker }, '*') });
+            overlay = globalThis.previewOverlay?.mountOverlay(document, {
+                onOpen: marker => parent.postMessage({ open: marker }, '*'),
+                onWrite: marker => parent.postMessage({ write: marker }, '*'),
+            }) ?? null;
         }
     },
     after() {

@@ -327,6 +327,12 @@ const state = {
   structuredViews: {},
   // The entry each page's Write view shows, by page id; kept until the app is reloaded.
   writeSelections: new Map(),
+  // A block to locate once the preview is ready: {marker, resolve}; and the Pages frame's answer awaited: {request, resolve}.
+  pendingLocate: null,
+  locateReply: null,
+  locateRequests: 0,
+  // What Locate last said in the banner, so a later success can take it down.
+  locateMessage: null,
 };
 
 async function api(path, { method = "GET", body } = {}) {
@@ -765,7 +771,10 @@ const STRUCTURED_VIEWS = {
     module: "/writer.js",
     mount: (mod, container) => {
       const ctx = { getText: editorText, setText: setEditorText, loadBlock, showInText };
-      if (state.open.collection === "blocks") return mod.mountWriter(container, ctx);
+      if (state.open.collection === "blocks") {
+        const blockId = state.open.id;
+        return mod.mountWriter(container, { ...ctx, locate: () => locateFromWriter({ id: blockId }) });
+      }
       const pageId = state.open.id;
       return mod.mountPageWriter(container, {
         ...ctx,
@@ -773,6 +782,7 @@ const STRUCTURED_VIEWS = {
         typeName: id => state.meta.types.find(t => t.id === id)?.name || id,
         getSelection: () => state.writeSelections.get(pageId) ?? null,
         setSelection: selection => state.writeSelections.set(pageId, selection),
+        locate: locateFromWriter,
       });
     },
   },
@@ -1160,6 +1170,9 @@ function rememberedScroll() {
   return state.previewScroll.get(previewScrollKey()) ?? { x: 0, y: 0 };
 }
 
+// Each Sheet frame's overlay, once its document has loaded.
+const sheetOverlays = new WeakMap();
+
 /** In Sheet mode: restores the scroll position and keeps track of it, and mounts the overlay (see /preview-overlay.js). */
 function wirePreview(iframe) {
   const doc = iframe.contentDocument;
@@ -1168,12 +1181,102 @@ function wirePreview(iframe) {
   const { x, y } = rememberedScroll();
   win.scrollTo(x, y);
   win.addEventListener("scroll", () => rememberScroll({ x: win.scrollX, y: win.scrollY }), { passive: true });
-  window.previewOverlay.mountOverlay(doc, { onOpen: openFromPreview });
+  sheetOverlays.set(iframe, window.previewOverlay.mountOverlay(doc, { onOpen: openFromPreview, onWrite: writeFromPreview }));
+  runPendingLocate();
 }
 
 /** Double-clicking a block in the preview opens the stored block it shows. */
 function openFromPreview(marker) {
   if (typeof marker?.id === "string") openRecord("blocks", marker.id);
+}
+
+/**
+ * The Write button on a block in the preview: in a page's preview, the page's
+ * Write view on that entry (overriding it for this page only); in a block's,
+ * that block's Write view. Opens the previewed file first when it is not the
+ * open one, such as a pinned page.
+ */
+async function writeFromPreview(marker) {
+  const shown = previewTarget();
+  const entry = shown.collection === "pages" && typeof marker?.entry === "string" ? marker.entry.split(":").map(Number) : null;
+  const target = entry ? shown : typeof marker?.id === "string" ? { collection: "blocks", id: marker.id } : null;
+  if (!target) return;
+  if (!sameRecord(target, state.open) && !await openRecord(target.collection, target.id)) return;
+  if (entry) state.writeSelections.set(target.id, { si: entry[0], bi: entry[1] });
+  showView("write");
+}
+
+// ---------- locating a block in the preview
+
+/** Whether the shown frame can locate blocks now: loaded, or for Pages laid out with no newer layout under way. */
+function isPreviewReady(frame) {
+  if (!frame) return false;
+  if (state.previewMode === "sheet") return sheetOverlays.has(frame);
+  return !state.pagedLayout && "laidOut" in frame.dataset;
+}
+
+/**
+ * Scrolls the preview to `marker`'s block and flashes it (see /preview-overlay.js):
+ * at once when the preview is ready, else once it is. With `afterRender`, waits
+ * for the render under way, as after switching what the preview shows.
+ * Resolves to whether the block is in the preview, or null when a later Locate replaced this one.
+ */
+function locateInPreview(marker, { afterRender = false } = {}) {
+  state.pendingLocate?.resolve(null);
+  return new Promise(resolve => {
+    state.pendingLocate = { marker, resolve };
+    if (!afterRender) runPendingLocate();
+  });
+}
+
+function runPendingLocate() {
+  const pending = state.pendingLocate;
+  const frame = shownPreviewFrame();
+  if (!pending || !isPreviewReady(frame)) return;
+  state.pendingLocate = null;
+  if (state.previewMode === "sheet") {
+    pending.resolve(sheetOverlays.get(frame).locate(pending.marker));
+    return;
+  }
+  state.locateReply?.resolve(null);
+  state.locateReply = { request: ++state.locateRequests, resolve: pending.resolve };
+  frame.contentWindow.postMessage({ locate: pending.marker, request: state.locateReply.request }, "*");
+}
+
+/**
+ * From a Write view: shows its bullets' block in the preview, `marker` being
+ * {entry} for a page's entry or {id} for a block. The preview is searched as it
+ * is; when it shows the pinned file and the block is not there, the banner
+ * offers to show the current file instead, keeping the pin.
+ */
+async function locateFromWriter(marker) {
+  const shown = previewTarget();
+  const inPinned = !sameRecord(shown, state.open);
+  const pinnedName = `“${listedItem(shown)?.title || shown.id}”`;
+  const showCurrent = ["Show current file", async () => {
+    banner("");
+    setShowingPinned(false);
+    reportLocated(await locateInPreview(marker, { afterRender: true }), "This block is not in the preview.");
+  }];
+  // A page's entries are told apart by their place in that page, which means nothing in another file.
+  if (marker.entry !== undefined && inPinned) {
+    reportLocated(false, `The preview shows the pinned file ${pinnedName}, not this page.`, [showCurrent]);
+    return;
+  }
+  const found = await locateInPreview(marker);
+  if (inPinned) reportLocated(found, `The pinned file ${pinnedName} does not show this block.`, [showCurrent]);
+  else reportLocated(found, "This block is not in the preview.");
+}
+
+/** Says so when the block was not found; once it is, takes down what an earlier Locate said, and nothing else. */
+function reportLocated(found, message, actions = []) {
+  if (found === null) return;
+  if (!found) {
+    state.locateMessage = message;
+    banner(message, { actions });
+  } else if ($("#banner span")?.textContent === state.locateMessage) {
+    banner("");
+  }
 }
 
 /** Renders the previewed record, with the open file's unsaved text in place of its saved file. */
@@ -1201,6 +1304,7 @@ async function preview() {
     state.previewVariants = null;
     state.previewDeps = null;
     renderNotes([e.message], []);
+    runPendingLocate();
     return;
   }
   if (seq !== state.previewSeq) return;
@@ -1210,6 +1314,8 @@ async function preview() {
   if (result.html !== state.lastPreviewHtml) {
     state.lastPreviewHtml = result.html;
     showPreview(result.html);
+  } else {
+    runPendingLocate();
   }
   renderNotes([], result.warnings);
 }
@@ -1288,6 +1394,7 @@ function showPreview(html) {
   delete iframe.dataset.blank;
   // The sandbox applies from the next load, which setting srcdoc starts.
   iframe.sandbox = PREVIEW_SANDBOX[state.previewMode];
+  sheetOverlays.delete(iframe);
   iframe.srcdoc = html;
 }
 
@@ -1331,10 +1438,12 @@ function revealLaidOutPages(layout) {
 }
 
 function finishPagedLayout() {
+  if (state.pagedLayout) state.pagedLayout.frame.dataset.laidOut = "";
   setPagedLayout(null);
   const queued = state.queuedPagesHtml;
   state.queuedPagesHtml = null;
   if (queued !== null) showPreview(queued);
+  runPendingLocate();
 }
 
 function cancelPagedLayout() {
@@ -1364,6 +1473,11 @@ window.addEventListener("message", e => {
   const iframe = shownPreviewFrame();
   if (!iframe || e.source !== iframe.contentWindow) return;
   if (e.data?.open) openFromPreview(e.data.open);
+  if (e.data?.write) writeFromPreview(e.data.write);
+  if (typeof e.data?.located === "boolean" && state.locateReply?.request === e.data.request) {
+    state.locateReply.resolve(e.data.located);
+    state.locateReply = null;
+  }
   const position = e.data?.previewScroll;
   if (Number.isFinite(position?.x) && Number.isFinite(position?.y) && typeof position.key === "string") {
     rememberScroll({ x: position.x, y: position.y }, position.key);

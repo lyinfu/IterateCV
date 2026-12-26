@@ -299,7 +299,7 @@ An operation that changes files beyond the open one is planned first, as a chang
 | `GET /api/data/:collection` | list records |
 | `GET/PUT/DELETE /api/data/:collection/:id` | read; write `{yaml \| data, rev}`; delete `?rev=` |
 | `POST /api/data/:collection` | create `{yaml \| data, idHint}` |
-| `POST /api/preview` | `{page \| block, draft?: {collection, id, yaml}, variants?, focus?}` → `{html, warnings, deps, variants?}`; the draft may be any record the preview reads, and `deps` lists them as `collection/id` (`collection/*` for a whole collection); `focus` marks that block among the variants |
+| `POST /api/preview` | `{page \| block, draft?: {collection, id, yaml}, variants?, focus?}` → `{html, warnings, deps, variants?}`; the draft may be any record the preview reads, and `deps` lists them as `collection/id` (`collection/*` for a whole collection); `focus` marks that block among the variants; in a page's preview each entry's element carries `data-entry="section:entry"`, its place in the page's `sections` counted from 0 in the written order (sorted sections render in another), raw Markdown and error boxes included; pages rendered by `/render` and the CLI have no such marker |
 | `POST /api/data/:collection/:id/duplicate` | copy a record under a new id; `{title?}` |
 | `POST /api/data/pages/:id/port` | `{mode: "copy"}`: save a standalone copy |
 | `POST /api/plans/:operation` | plan a change set without writing: `{title, changes, warnings}` |

@@ -247,7 +247,7 @@ export async function handle(app, req, res) {
         const body = await readJson(req);
         const overlay = overlayFrom(body);
         if (body.page) {
-            return send(res, 200, renderPage(ctx, body.page, { overlay }));
+            return send(res, 200, renderPage(ctx, body.page, { overlay, markEntries: true }));
         }
         if (body.block) {
             const renderBlock = body.variants ? renderVariantsPreview : renderBlockPreview;

@@ -31,10 +31,12 @@ globalThis.previewOverlay = (() => {
   }
   .${WRITE} { position: fixed; z-index: 2147483647; margin: 0; padding: 0 5px; border: 1px solid #2f5d8a59; border-radius: 3px;
     background: #ffffffd9; color: #2f5d8a; font: 500 10px/15px system-ui, sans-serif; cursor: pointer;
-    opacity: 0; pointer-events: none; transition: opacity .15s, background-color .15s, color .15s; }
-  .${WRITE}.is-shown { opacity: .8; pointer-events: auto; }
+    opacity: 0; visibility: hidden; transition: opacity .15s, visibility 0s .15s, background-color .15s, color .15s; }
+  /* Hidden, it is out of the tab order and the accessibility tree too; visible at once, it then fades in. */
+  .${WRITE}.is-shown { opacity: .8; visibility: visible; transition: opacity .15s, visibility 0s, background-color .15s, color .15s; }
   .${PICKED} { outline: 1px solid #2f5d8a80; outline-offset: 2px; }
-  .${WRITE}:hover { opacity: 1; background: #2f5d8a; border-color: #2f5d8a; color: #fff; }
+  .${WRITE}:hover, .${WRITE}:focus-visible { opacity: 1; background: #2f5d8a; border-color: #2f5d8a; color: #fff; }
+  .${WRITE}:focus-visible { outline: 2px solid #2f5d8a; outline-offset: 2px; }
 }
 @media print { .${WRITE} { display: none; } }`;
 

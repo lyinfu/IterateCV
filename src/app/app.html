@@ -5,7 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>IterateCV</title>
 <!-- settings -->
-<script src="/preview-overlay.js"></script>
 <script>
   // ui.theme in config.yaml: light, dark, or auto to follow the system.
   {
@@ -162,6 +161,8 @@
   .w-actions { display: flex; gap: 4px; }
   .w-notice { padding: 8px 14px; color: var(--muted); border-bottom: 1px solid var(--line); background: var(--bg); }
   .w-notice[hidden] { display: none; }
+  .w-link { border: 0; padding: 0; background: none; font: inherit; color: var(--accent); text-decoration: underline; cursor: pointer; }
+  .w-link:hover { color: var(--ink); }
   textarea.w-text { flex: 1; height: auto; min-height: 0; padding: 14px 18px; color: var(--writer-ink); background: var(--writer-bg);
                     font: var(--writer-font-size)/1.65 var(--writer-font-family); tab-size: var(--writer-indent); }
   /* Faded from the writer's own colours, so it stays readable on any background they set. */
@@ -770,7 +771,7 @@ const STRUCTURED_VIEWS = {
   write: {
     module: "/writer.js",
     mount: (mod, container) => {
-      const ctx = { getText: editorText, setText: setEditorText, loadBlock, showInText };
+      const ctx = { getText: editorText, setText: setEditorText, loadBlock, showInText, openBlock: id => openRecord("blocks", id) };
       if (state.open.collection === "blocks") {
         const blockId = state.open.id;
         return mod.mountWriter(container, { ...ctx, locate: () => locateFromWriter({ id: blockId }) });
@@ -939,7 +940,7 @@ function renderWork() {
       textarea.dispatchEvent(new Event("input"));
     }
   });
-  const iframe = createPreviewFrame(state.previewMode);
+  const iframe = createPreviewFrame();
   iframe.dataset.blank = "";
   const previewFrame = el("div", { className: "preview-frame", id: "preview-frame" }, iframe);
   const textView = el("div", { className: "view", id: "text-view" }, textarea);
@@ -1170,21 +1171,6 @@ function rememberedScroll() {
   return state.previewScroll.get(previewScrollKey()) ?? { x: 0, y: 0 };
 }
 
-// Each Sheet frame's overlay, once its document has loaded.
-const sheetOverlays = new WeakMap();
-
-/** In Sheet mode: restores the scroll position and keeps track of it, and mounts the overlay (see /preview-overlay.js). */
-function wirePreview(iframe) {
-  const doc = iframe.contentDocument;
-  if (!doc) return;
-  const win = iframe.contentWindow;
-  const { x, y } = rememberedScroll();
-  win.scrollTo(x, y);
-  win.addEventListener("scroll", () => rememberScroll({ x: win.scrollX, y: win.scrollY }), { passive: true });
-  sheetOverlays.set(iframe, window.previewOverlay.mountOverlay(doc, { onOpen: openFromPreview, onWrite: writeFromPreview }));
-  runPendingLocate();
-}
-
 /** Double-clicking a block in the preview opens the stored block it shows. */
 function openFromPreview(marker) {
   if (typeof marker?.id === "string") openRecord("blocks", marker.id);
@@ -1208,11 +1194,9 @@ async function writeFromPreview(marker) {
 
 // ---------- locating a block in the preview
 
-/** Whether the shown frame can locate blocks now: loaded, or for Pages laid out with no newer layout under way. */
+/** Whether the shown frame can locate blocks now: it said it is ready (see /preview-frame.js), with no newer layout under way. */
 function isPreviewReady(frame) {
-  if (!frame) return false;
-  if (state.previewMode === "sheet") return sheetOverlays.has(frame);
-  return !state.pagedLayout && "laidOut" in frame.dataset;
+  return !!frame && "ready" in frame.dataset && !state.pagedLayout;
 }
 
 /**
@@ -1234,10 +1218,6 @@ function runPendingLocate() {
   const frame = shownPreviewFrame();
   if (!pending || !isPreviewReady(frame)) return;
   state.pendingLocate = null;
-  if (state.previewMode === "sheet") {
-    pending.resolve(sheetOverlays.get(frame).locate(pending.marker));
-    return;
-  }
   state.locateReply?.resolve(null);
   state.locateReply = { request: ++state.locateRequests, resolve: pending.resolve };
   frame.contentWindow.postMessage({ locate: pending.marker, request: state.locateReply.request }, "*");
@@ -1360,22 +1340,34 @@ function setBlockScope(scope) {
   preview();
 }
 
-// Never both tokens: scripts with same-origin access would let a record's HTML out of the sandbox.
-// Sheet needs same-origin for wirePreview; Pages needs scripts for Paged.js, and double-clicks come back as messages.
-const PREVIEW_SANDBOX = { sheet: "allow-same-origin", pages: "allow-scripts" };
+// Never with allow-same-origin: scripts with same-origin access would let a record's HTML out of the sandbox.
+// Both modes run /preview-frame.js inside the frame, which talks to the app by messages; Pages also runs Paged.js.
+const PREVIEW_SANDBOX = "allow-scripts";
 
 // Paged.js lays the page out as printed sheets; /paged-preview.js prepares it. The server's PAGED_HEAD matches.
 const PAGED_HEAD = `<script src="/paged-preview.js"><\/script><script src="/vendor/paged.polyfill.js"><\/script>`;
 
-function pagedHead() {
-  // The frame sends its position back with this key, so a late message can't land on another record or mode.
-  return `<script>window.previewScroll = ${JSON.stringify({ key: previewScrollKey() }).replace(/</g, "\\u003c")};<\/script><script src="/preview-overlay.js"><\/script>${PAGED_HEAD}`;
+/**
+ * What the preview's frame gets in its head: the key it reports its scroll
+ * position with, so a late message can't land on another record or mode, and
+ * /preview-frame.js with the overlay it mounts. Sheet mode scrolls back to the
+ * remembered place itself; Pages mode is told to, once laid out.
+ */
+function frameHead(mode) {
+  const settings = mode === "sheet" ? { key: previewScrollKey(), restore: rememberedScroll() } : { key: previewScrollKey() };
+  const scripts = `<script>window.previewScroll = ${JSON.stringify(settings).replace(/</g, "\\u003c")};<\/script>`
+    + `<script src="/preview-overlay.js"><\/script><script src="/preview-frame.js"><\/script>`;
+  return mode === "sheet" ? `${scripts}<script>previewFrame.readyWhenLoaded();<\/script>` : scripts + PAGED_HEAD;
 }
 
-function createPreviewFrame(mode) {
-  const iframe = el("iframe", { title: "Preview", sandbox: PREVIEW_SANDBOX[mode] });
-  iframe.addEventListener("load", () => wirePreview(iframe));
-  return iframe;
+function withFrameHead(html, mode) {
+  const head = frameHead(mode);
+  const at = html.search(/<\/head>/i);
+  return at < 0 ? head + html : html.slice(0, at) + head + html.slice(at);
+}
+
+function createPreviewFrame() {
+  return el("iframe", { title: "Preview", sandbox: PREVIEW_SANDBOX });
 }
 
 function shownPreviewFrame() {
@@ -1392,10 +1384,8 @@ function showPreview(html) {
   const iframe = shownPreviewFrame();
   if (!iframe) return;
   delete iframe.dataset.blank;
-  // The sandbox applies from the next load, which setting srcdoc starts.
-  iframe.sandbox = PREVIEW_SANDBOX[state.previewMode];
-  sheetOverlays.delete(iframe);
-  iframe.srcdoc = html;
+  delete iframe.dataset.ready;
+  iframe.srcdoc = withFrameHead(html, "sheet");
 }
 
 /**
@@ -1408,7 +1398,7 @@ function layOutPages(html) {
   if (!shown) return;
   const { x, y } = rememberedScroll();
   const inPlace = "blank" in shown.dataset && x === 0 && y === 0;
-  const frame = createPreviewFrame("pages");
+  const frame = createPreviewFrame();
   if (inPlace) {
     shown.replaceWith(frame);
   } else {
@@ -1417,7 +1407,7 @@ function layOutPages(html) {
     frame.tabIndex = -1;
     shown.after(frame);
   }
-  frame.srcdoc = withPagedHead(html);
+  frame.srcdoc = withFrameHead(html, "pages");
   setPagedLayout({ frame, inPlace });
 }
 
@@ -1438,7 +1428,7 @@ function revealLaidOutPages(layout) {
 }
 
 function finishPagedLayout() {
-  if (state.pagedLayout) state.pagedLayout.frame.dataset.laidOut = "";
+  if (state.pagedLayout) state.pagedLayout.frame.dataset.ready = "";
   setPagedLayout(null);
   const queued = state.queuedPagesHtml;
   state.queuedPagesHtml = null;
@@ -1458,20 +1448,19 @@ function setPagedLayout(layout) {
   if (status) status.hidden = !layout;
 }
 
-function withPagedHead(html) {
-  const head = pagedHead();
-  const at = html.search(/<\/head>/i);
-  return at < 0 ? head + html : html.slice(0, at) + head + html.slice(at);
-}
-
 window.addEventListener("message", e => {
   const layout = state.pagedLayout;
   if (layout && e.source === layout.frame.contentWindow) {
-    if (e.data?.laidOut) onPagesLaidOut(layout);
+    if (e.data?.ready) onPagesLaidOut(layout);
     if (e.data?.scrolled && !layout.inPlace) revealLaidOutPages(layout);
   }
   const iframe = shownPreviewFrame();
   if (!iframe || e.source !== iframe.contentWindow) return;
+  // A Pages frame is ready once its layout is finished, above.
+  if (e.data?.ready && !layout) {
+    iframe.dataset.ready = "";
+    runPendingLocate();
+  }
   if (e.data?.open) openFromPreview(e.data.open);
   if (e.data?.write) writeFromPreview(e.data.write);
   if (typeof e.data?.located === "boolean" && state.locateReply?.request === e.data.request) {

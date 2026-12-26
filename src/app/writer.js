@@ -207,23 +207,25 @@ export function yamlAfterTyping(text, markdown, target = blockContent) {
 }
 
 /**
- * How the view shows the bullets the target inherits from `base` ({title, content}):
+ * How the view shows the bullets the target inherits from `base` ({id, title, content}):
  * {markdown, message, copy}, where `copy` is what Override writes into the target.
+ * `message` is a list of text and {block: id, text}, a link to the block.
  */
 export function inheritedView(base, target = blockContent) {
+    const source = { block: base.id, text: base.title };
     const content = writableContent(base.content);
     if (!content) {
         return {
             markdown: '',
-            message: `The bullets inherited from “${base.title}” have a shape the Write view cannot show without changing it. Override copies them as they are, to edit in the text view.`,
+            message: ['The bullets inherited from “', source, '” have a shape the Write view cannot show without changing it. Override copies them as they are, to edit in the text view.'],
             copy: base.content,
         };
     }
     return {
         markdown: contentToMarkdown(content, LEVEL),
         message: content.length
-            ? `These bullets are inherited from “${base.title}”. Override to write ${target.own}, starting from a copy.`
-            : `This ${target.subject} inherits its bullets from “${base.title}”, which has none yet. Override to write ${target.own}.`,
+            ? ['These bullets are inherited from “', source, `”. Override to write ${target.own}, starting from a copy.`]
+            : [`This ${target.subject} inherits its bullets from “`, source, `”, which has none yet. Override to write ${target.own}.`],
         copy: content,
     };
 }
@@ -247,6 +249,7 @@ function statusOf(markdown, offset, focused) {
  *   getText(), setText(text)   the editor's YAML
  *   loadBlock(id)              Promise of {title, content} of a stored block, resolved; null if missing
  *   showInText(line)           switches to the text view at a line (-1: just switch)
+ *   openBlock(id)              opens a stored block, such as the one bullets are inherited from
  *   locate()                   optional: shows the block of these bullets in the preview
  */
 export function mountWriter(container, ctx, target = blockContent) {
@@ -282,8 +285,11 @@ export function mountWriter(container, ctx, target = blockContent) {
         area.readOnly = !canEdit;
         area.hidden = !canEdit && !markdown;
         area.value = markdown;
-        notice.hidden = !message;
-        notice.textContent = message;
+        const parts = [].concat(message);
+        notice.hidden = !parts.length || parts.every(part => !part);
+        notice.replaceChildren(...parts.map(part => (typeof part === 'string' ? part : el('button', {
+            className: 'w-link', textContent: part.text, title: 'Open this block', onclick: () => ctx.openBlock(part.block),
+        }))));
         actions.replaceChildren(...buttons.map(([label, title, onclick]) => el('button', { className: 'small', textContent: label, title, onclick })));
         updateStatus();
     }
@@ -320,7 +326,7 @@ export function mountWriter(container, ctx, target = blockContent) {
             });
             return;
         }
-        const { markdown, message, copy } = inheritedView(base, target);
+        const { markdown, message, copy } = inheritedView({ ...base, id }, target);
         show({
             markdown, message,
             buttons: [['Override', `Copy these bullets into this ${target.subject} to change them`, () => override(copy)]],

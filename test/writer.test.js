@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { loadAppModules } from './helpers.js';
 
 const { writer } = await loadAppModules();
+const textOf = message => message.map(part => part.text ?? part).join('');
 
 test('writer: the app loads the view', () => {
     assert.equal(typeof writer.mountWriter, 'function');
@@ -19,10 +20,10 @@ test('writer: inherited bullets it cannot show are copied as they are', () => {
     const deep = [{ H: [{ deeper: ['x'] }] }];
     const unshowable = writer.inheritedView({ title: 'Base', content: deep });
     assert.equal(unshowable.markdown, '');
-    assert.match(unshowable.message, /cannot show/);
+    assert.match(textOf(unshowable.message), /cannot show/);
     assert.deepEqual(unshowable.copy, deep);
     const empty = writer.inheritedView({ title: 'Base', content: [] });
-    assert.match(empty.message, /has none yet/);
+    assert.match(textOf(empty.message), /has none yet/);
     assert.deepEqual(empty.copy, []);
     const plain = writer.inheritedView({ title: 'Base', content: ['a', 2] });
     assert.equal(plain.markdown, '- a\n- 2');
@@ -58,7 +59,7 @@ test('writer: entries without bullets to write say why', () => {
     assert.match(writer.entryContent(0, 1).read(page).problem, /not a mapping/);
     assert.match(writer.entryContent(0, 2).read(page).problem, /no longer on the page/);
     assert.match(writer.entryContent(0, 0).read('sections: [\n').problem, /cannot be read/);
-    assert.match(writer.inheritedView({ title: 'Base', content: ['a'] }, writer.entryContent(0, 0)).message, /bullets for this page only/);
+    assert.match(textOf(writer.inheritedView({ title: 'Base', content: ['a'] }, writer.entryContent(0, 0)).message), /bullets for this page only/);
 });
 
 const outlineOf = page => writer.pageOutline(page, entry => ({ label: String(entry?.use ?? entry?.meta?.FormalName ?? 'raw') }));
@@ -103,4 +104,11 @@ test('writer: an entry asked for is shown even when it cannot be written, so the
     assert.deepEqual(at({ si: 0, bi: 1, key: outline[0].entries[1].key }), [0, 1], 'and kept while it stays');
     assert.deepEqual(at({ si: 0, bi: 1, key: 'gone' }), [0, 0], 'replaced: the nearest that can be written, not the raw one in its place');
     assert.deepEqual(at(null), [0, 0], 'nothing asked for: the first that can be written');
+});
+
+test('writer: the notice about inherited bullets links to the block they come from', () => {
+    const { message } = writer.inheritedView({ id: 'base-1a', title: 'Base', content: ['a'] }, writer.entryContent(0, 0));
+    assert.deepEqual(message.filter(part => typeof part !== 'string'), [{ block: 'base-1a', text: 'Base' }]);
+    assert.equal(textOf(message),
+        'These bullets are inherited from “Base”. Override to write bullets for this page only, starting from a copy.');
 });

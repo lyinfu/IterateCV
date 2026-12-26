@@ -1,6 +1,5 @@
 // Prepares Paged.js (/vendor/paged.polyfill.js), loaded right after it, in two places:
-// - the preview's Pages mode, an iframe with scripts but no same-origin access, which talks to the app by messages,
-//   and which loads /preview-overlay.js before this;
+// - the preview's Pages mode, which loads /preview-frame.js before this: once the pages are laid out, it is ready;
 // - /render/:page?pages, a page laid out the same way, which opens the print dialog when given `print`.
 
 const IN_PREVIEW = window.parent !== window;
@@ -61,50 +60,6 @@ function keepSiblingRulesWithPseudoElements() {
     };
 }
 
-// In the preview, the pages are laid out out of sight while the previous version
-// stays shown. Once laid out, the frame says so; the app answers with the place
-// to scroll to, and shows the frame once it is there. Positions are reported
-// from then on, with the key the app puts in `window.previewScroll`.
-const scrollKey = window.previewScroll?.key ?? null;
-let laidOutReported = false;
-
-function reportLaidOut() {
-    if (laidOutReported) {
-        return;
-    }
-    laidOutReported = true;
-    parent.postMessage({ laidOut: true }, '*');
-    window.addEventListener('scroll', reportScroll, { passive: true });
-    reportScroll();
-}
-
-let reportQueued = false;
-
-function reportScroll() {
-    if (reportQueued) {
-        return;
-    }
-    reportQueued = true;
-    requestAnimationFrame(() => {
-        reportQueued = false;
-        parent.postMessage({ previewScroll: { x: window.scrollX, y: window.scrollY, key: scrollKey } }, '*');
-    });
-}
-
-// Safari leaves a frame scrolled while out of sight unpainted once shown, until
-// it scrolls again: moving a pixel and back, out of sight in the next frame, paints it.
-function repaintScrolled() {
-    const { scrollX: x, scrollY: y } = window;
-    window.scrollTo(x, y > 0 ? y - 1 : y + 1);
-    const nudged = window.scrollY;
-    // Unless something else scrolled meanwhile, such as Locate.
-    requestAnimationFrame(() => {
-        if (window.scrollY === nudged) {
-            window.scrollTo(x, y);
-        }
-    });
-}
-
 // After an error, a layout that lays out no page for a while has stopped, and
 // is shown as it is rather than holding back every later update. Errors that
 // Paged.js gets past leave it laying out pages, and it reports as usual.
@@ -122,26 +77,13 @@ function noteProgress() {
     }
 }
 
-// Mounted as the layout starts; the app asks it to locate blocks only once laid out.
-let overlay = null;
+// The pages are laid out out of sight while the previous version stays shown;
+// the frame is ready (see preview-frame.js) once they are.
+function reportLaidOut() {
+    globalThis.previewFrame?.ready();
+}
 
 if (IN_PREVIEW) {
-    window.addEventListener('message', event => {
-        if (event.source !== parent) {
-            return;
-        }
-        if (event.data?.locate) {
-            parent.postMessage({ located: overlay?.locate(event.data.locate) ?? false, request: event.data.request }, '*');
-        }
-        const to = event.data?.scrollTo;
-        if (Number.isFinite(to?.x) && Number.isFinite(to?.y)) {
-            window.scrollTo(to.x, to.y);
-            parent.postMessage({ scrolled: true }, '*');
-        }
-        if (event.data?.shown) {
-            repaintScrolled();
-        }
-    });
     window.addEventListener('error', watchForStall);
     window.addEventListener('unhandledrejection', watchForStall);
 }
@@ -153,10 +95,6 @@ window.PagedConfig = {
         keepSiblingRulesWithPseudoElements();
         if (IN_PREVIEW) {
             window.PagedPolyfill?.chunker?.on('renderedPage', noteProgress);
-            overlay = globalThis.previewOverlay?.mountOverlay(document, {
-                onOpen: marker => parent.postMessage({ open: marker }, '*'),
-                onWrite: marker => parent.postMessage({ write: marker }, '*'),
-            }) ?? null;
         }
     },
     after() {

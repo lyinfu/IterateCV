@@ -107,6 +107,16 @@
   .work[data-preview-at="bottom"] > .notes { width: var(--notes-width, 280px); height: auto; max-height: none;
                                              border-top: 0; border-left: 1px solid var(--line); }
   .work[data-preview-at="bottom"] > .preview { border-left: 0; border-top: 1px solid var(--line); }
+  .notes-fold { display: none; }
+  .work[data-preview-at="bottom"] .notes-fold { display: flex; float: right; gap: 8px; align-items: center; margin-top: 4px; }
+  .notes-summary { display: none; }
+  .notes-summary .error { color: var(--err); }
+  .notes-summary .warning { color: var(--warn); }
+  .work[data-preview-at="bottom"][data-notes-folded] > .divider--notes { display: none; }
+  .work[data-preview-at="bottom"][data-notes-folded] > .notes { width: auto; padding: 6px 4px; overflow: hidden; }
+  .work[data-preview-at="bottom"][data-notes-folded] > .notes > :not(.notes-fold) { display: none; }
+  .work[data-preview-at="bottom"][data-notes-folded] .notes-fold { float: none; flex-direction: column; margin: 0; padding: 6px 2px; }
+  .work[data-preview-at="bottom"][data-notes-folded] .notes-summary { display: block; writing-mode: vertical-rl; }
   /* A divider takes no room: its handle reaches over the border next to it. */
   .divider { position: relative; z-index: 3; cursor: col-resize; touch-action: none; outline: none; flex: none; }
   .divider::after { content: ""; position: absolute; }
@@ -336,6 +346,8 @@ const state = {
   previewMode: localStorage.getItem("iteratecv.previewMode") === "pages" ? "pages" : "sheet",
   // The preview sits right of the editor or below it; the choice is remembered.
   previewAt: localStorage.getItem("iteratecv.previewAt") === "bottom" ? "bottom" : "right",
+  // Whether the notes beside the editor are folded; unfolded again whenever the preview moves.
+  notesFolded: false,
   // A block previews alone or with all its variants; the choice is remembered.
   blockScope: localStorage.getItem("iteratecv.blockScope") === "variants" ? "variants" : "block",
   previewVariants: null,
@@ -1388,6 +1400,7 @@ function setPreviewAt(place) {
   state.previewAt = place;
   localStorage.setItem("iteratecv.previewAt", place);
   $("#work").dataset.previewAt = place;
+  setNotesFolded(false);
   describePreviewAtToggle($("#preview-at-toggle"));
   describeDividers();
 }
@@ -1539,6 +1552,41 @@ window.addEventListener("message", e => {
   }
 });
 
+function setNotesFolded(folded) {
+  state.notesFolded = folded;
+  $("#work").toggleAttribute("data-notes-folded", folded);
+  const fold = $("#notes .notes-fold");
+  if (fold) describeNotesFold(fold);
+  describeDivider("notes");
+}
+
+function describeNotesFold(button) {
+  button.querySelector(".notes-fold__arrow").textContent = state.notesFolded ? "‹" : "›";
+  button.title = state.notesFolded ? "Unfold the notes" : "Fold the notes";
+  button.ariaExpanded = String(!state.notesFolded);
+}
+
+/** What the folded notes still tell: how many errors and warnings there are. */
+function notesSummary(errors, warnings) {
+  const count = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+  const parts = [
+    ...(errors.length ? [el("span", { className: "error", textContent: count(errors.length, "error") })] : []),
+    ...(warnings.length ? [el("span", { className: "warning", textContent: count(warnings.length, "warning") })] : []),
+  ];
+  const summary = el("span", { className: "notes-summary" });
+  if (!parts.length) summary.textContent = "Notes";
+  parts.forEach((part, i) => summary.append(...(i ? [" · ", part] : [part])));
+  return summary;
+}
+
+function notesFoldButton(errors, warnings) {
+  const button = el("button", { className: "notes-fold small", onclick: () => setNotesFolded(!state.notesFolded) },
+    el("span", { className: "notes-fold__arrow" }), notesSummary(errors, warnings));
+  button.setAttribute("aria-controls", "notes");
+  describeNotesFold(button);
+  return button;
+}
+
 function renderNotes(errors, warnings) {
   const notes = $("#notes");
   if (!notes) return;
@@ -1574,6 +1622,7 @@ function renderNotes(errors, warnings) {
       el("small", { textContent: v.pages.length ? ` — in ${v.pages.map(p => p.title).join(", ")}` : " — in no page" }),
     ))));
   }
+  if (notes.childElementCount) notes.prepend(notesFoldButton(errors, warnings));
   describeDivider("notes");
 }
 

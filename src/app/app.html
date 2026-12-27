@@ -354,6 +354,8 @@ const state = {
   previewVariants: null,
   // Kept until the app is reloaded: one zoom level, and a scroll position per record and mode.
   previewZoom: 1,
+  // Whether Fit asked the preview for its paper's width and awaits the answer.
+  fitPending: false,
   previewScroll: new Map(),
   // Each collection's editor view (see EDITOR_VIEWS); the choice is remembered.
   editorView: {},
@@ -1096,6 +1098,7 @@ function renderPreviewbar() {
     modes.append(b);
   }
   const zoom = el("div", { className: "push", role: "group", ariaLabel: "Zoom" },
+    el("button", { textContent: "Fit", title: "Zoom so the page's width fits the preview", onclick: fitZoom }),
     el("button", { textContent: "−", title: "Zoom out", onclick: () => stepZoom(-1) }),
     el("button", { id: "zoom-level", title: "Reset to 100%", onclick: () => setZoom(1) }),
     el("button", { textContent: "+", title: "Zoom in", onclick: () => stepZoom(1) }),
@@ -1212,6 +1215,25 @@ function stepZoom(direction) {
 function setZoom(level) {
   state.previewZoom = level;
   applyZoom();
+}
+
+// Room kept beside the paper, in the preview's own pixels, so its edges and shadow stay in sight.
+const FIT_MARGIN = 32;
+
+/** Asks the shown preview how wide its paper is; the answer sets the zoom (see zoomToPaper). */
+function fitZoom() {
+  const frame = shownPreviewFrame();
+  if (!isPreviewReady(frame)) return;
+  state.fitPending = true;
+  frame.contentWindow.postMessage({ measurePaper: true }, "*");
+}
+
+function zoomToPaper({ width, scrollbar }) {
+  state.fitPending = false;
+  const room = $("#preview-frame")?.clientWidth;
+  if (!room || !(width > 0)) return setZoom(1);
+  const fitted = Math.floor(room / (width + FIT_MARGIN + (scrollbar || 0)) * 100) / 100;
+  setZoom(Math.max(ZOOM_LEVELS[0], Math.min(fitted, ZOOM_LEVELS.at(-1))));
 }
 
 function applyZoom() {
@@ -1542,6 +1564,7 @@ window.addEventListener("message", e => {
   }
   if (e.data?.open) openFromPreview(e.data.open);
   if (e.data?.write) writeFromPreview(e.data.write);
+  if (state.fitPending && e.data?.paper) zoomToPaper(e.data.paper);
   if (typeof e.data?.located === "boolean" && state.locateReply?.request === e.data.request) {
     state.locateReply.resolve(e.data.located);
     state.locateReply = null;

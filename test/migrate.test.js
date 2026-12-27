@@ -148,7 +148,7 @@ test('edge cases: missing fields, attachments, own types, YAML CVs with referenc
         '600 Elements/PRFZH1.md': '# FormalName:: 张三\nAvatar:: ![[me.png]]\n',
         '600 Elements/PRJEN1 Rocket.md': '# FormalName:: Rocket\n- Built it\n',
         '600 Elements/PRJEN2 Boat.md': '# FormalName:: Boat\n- Sailed it\n',
-        '700 Applications/CV.md': '## Projects\n[[PRJEN1 Rocket]]\n[[Nowhere]]\n',
+        '700 Applications/CV.md': '## Projects\n[[PRJEN1 Rocket]]\n[[Nowhere]]\n[[Elsewhere.icv.md]]\n',
         '700 Applications/YAML CV.md': [
             'sections:',
             '  - title: ""',
@@ -181,7 +181,7 @@ test('edge cases: missing fields, attachments, own types, YAML CVs with referenc
     assert.deepEqual(report.unknownTypes, []);
 
     const cv = store.get('pages', 'cv').data;
-    assert.deepEqual(cv.sections[0].blocks, [{ use: '[[prjen1-rocket.icv]]' }, { use: '[[Nowhere.icv]]' }]);
+    assert.deepEqual(cv.sections[0].blocks, [{ use: '[[prjen1-rocket.icv]]' }, { use: '[[Nowhere.icv]]' }, { use: '[[Elsewhere.icv]]' }], 'a link to no block names the record it would be');
     assert.match(warnings, /CV\.md: \[\[Nowhere\]\] is not a block note/);
 
     const ycv = store.get('pages', 'yaml-cv').data;

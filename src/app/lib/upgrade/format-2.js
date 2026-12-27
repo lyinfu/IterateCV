@@ -45,11 +45,17 @@ async function planFormat2(root, { source = root } = {}) {
     return [...await planDefinitions(root), ...await planRecords(root, source)];
 }
 
-/** `text` with `[[id]]`, `[[id.yml]]` and `[[id.yml.md]]` links to the records named in `ids` spelled `[[id.icv]]`. */
+/**
+ * `text` with the links format 1 read as links to the records named in `ids`
+ * (`[[id]]`, `[[id.yml]]`, `[[id.yml.md]]`, spaces around the name ignored)
+ * spelled `[[id.icv]]`, keeping their folders and `#heading` / `|alias` parts.
+ */
 export function renameLinks(text, ids) {
     return text.replace(/\[\[([^[\]|#]+?)((?:[#|][^\]]*)?)\]\]/g, (link, target, rest) => {
-        const name = target.replace(/\.yml(?:\.md)?$/, '');
-        return ids.has(name.split('/').pop().trim()) ? `[[${name}.icv${rest}]]` : link;
+        const name = target.trim();
+        const folders = name.slice(0, name.lastIndexOf('/') + 1);
+        const id = name.slice(folders.length).replace(/\.yml(?:\.md)?$/, '');
+        return ids.has(id) ? `[[${folders}${id}.icv${rest}]]` : link;
     });
 }
 

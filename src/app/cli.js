@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // iteratecv serve | doctor | render <page> [-o file.html] | port <page> [-o file.icv.md] | migrate <vault> --to <dir>
-//           | upgrade --dry-run | upgrade --apply --backup <folder>
+//           | upgrade --dry-run [--as-patch <file>] | upgrade --apply --backup <folder>
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,6 +17,7 @@ import { migrate, formatReport } from './lib/migrate/index.js';
 import readline from 'node:readline/promises';
 import { applyUpgrade, formatPlan, planUpgrade, upgradeChecklist } from './lib/upgrade/index.js';
 import { confirmEach } from './lib/upgrade/checklist.js';
+import { formatPatch } from './lib/upgrade/patch.js';
 import { parseYaml } from './lib/record.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -40,6 +41,7 @@ const USAGE = `usage: node src/app/cli.js <command> [options]
                              [[EMPEN1 Speedwagon 1.icv]] (instead of slugs: empen1-speedwagon-1)
       --dry-run              print the report without writing anything
   upgrade --dry-run          show what upgrading the database to this app's format would change
+      --as-patch <file>      write it to <file> instead, as a patch in git's format (git apply can apply it)
   upgrade --apply            after you confirm a checklist, back the database up, then upgrade it
       --backup <folder>      required with --apply: an existing folder, outside the database and any Obsidian
                              vault, that gets a dated copy of the database
@@ -64,6 +66,7 @@ async function main() {
             'keep-names': { type: 'boolean' },
             apply: { type: 'boolean' },
             backup: { type: 'string' },
+            'as-patch': { type: 'string' },
             help: { type: 'boolean', short: 'h' },
         },
     });
@@ -112,7 +115,7 @@ async function main() {
     }
 
     if (command === 'upgrade') {
-        return upgrade(config.general.dataDir, { dryRun: values['dry-run'], apply: values.apply, backup: values.backup });
+        return upgrade(config.general.dataDir, { dryRun: values['dry-run'], apply: values.apply, backup: values.backup, asPatch: values['as-patch'] });
     }
 
     if (command === 'serve') {
@@ -164,13 +167,18 @@ async function main() {
     return 2;
 }
 
-async function upgrade(root, { dryRun, apply, backup }) {
-    if (dryRun === apply) {
-        console.error('usage: node src/app/cli.js upgrade --dry-run | upgrade --apply --backup <folder>');
+async function upgrade(root, { dryRun, apply, backup, asPatch }) {
+    if (dryRun === apply || (asPatch && !dryRun)) {
+        console.error('usage: node src/app/cli.js upgrade --dry-run [--as-patch <file>] | upgrade --apply --backup <folder>');
         return 2;
     }
     const plan = await planUpgrade(root);
-    process.stdout.write(formatPlan(plan));
+    if (asPatch && plan.steps.length) {
+        await fsp.writeFile(asPatch, await formatPatch(root, plan));
+        console.log(`Upgrade from format ${plan.from} to ${plan.to}: the changes are in ${path.resolve(asPatch)}`);
+    } else {
+        process.stdout.write(formatPlan(plan));
+    }
     if (!plan.steps.length) {
         return 0;
     }

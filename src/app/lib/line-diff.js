@@ -9,7 +9,7 @@ function splitLines(text) {
 }
 
 /** The longest common subsequence of two lists of strings, as `same`, `removed` and `added` steps; removals come first. */
-function matchItems(before, after) {
+export function matchItems(before, after) {
     if (before.length * after.length > MAX_MATCHED_PAIRS) {
         return [...before.map(() => 'removed'), ...after.map(() => 'added')];
     }

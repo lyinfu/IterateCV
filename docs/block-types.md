@@ -1,0 +1,133 @@
+# Block types
+
+A block's `type` names its **block type**: what fields it has and how it turns into HTML. Block types live in the database's `definitions/` folder, next to the themes that lay out pages (see [themes.md](themes.md)). This file is for writing your own; [tech-specs.md](tech-specs.md) describes the records that use them.
+
+## The `definitions/` folder
+
+```text
+definitions/
+├── blocks/<type>/     a block type: template.njk, schema.json, type.yml
+├── themes/<theme>/    a theme, see themes.md
+├── schemas/           shared JSON Schemas, referenced by their $id (e.g. "common#/$defs/date")
+├── locale.yml         labels for every type, per language ("Present", the date format, …)
+└── *.njk              anything templates import or include, such as macros.njk
+```
+
+The app reloads definitions when a file in this folder changes, and shows their problems next to the editor and in **Doctor**.
+
+### Names starting with `_`
+
+Names starting with `_` are kept for definitions the app will publish later, in `src/app/definitions/` (there are none yet). Here, a block type, theme, schema `$id` or top-level template file whose name starts with `_` is reported and left out, so the app's own can never clash with yours. When the app has its own, they load first and yours sit next to them: your templates can import theirs, and your `locale.yml` overrides their labels.
+
+## A block type
+
+A block type is a directory in `definitions/blocks/`, named after the type: `definitions/blocks/employment/` for `type: employment`.
+
+### `template.njk` (required)
+
+A [Nunjucks](https://mozilla.github.io/nunjucks/templating.html) template that renders one block. It gets:
+
+| Variable | |
+| --- | --- |
+| `block` | the resolved block (`use` followed, page overrides applied): `fields`, `content`, `id` (empty for a block written in a page), `type`, any other key it has, and `groups`: its content grouped by heading, with hidden headings (those starting with `-`) left out, as `[{heading, items}]` |
+| `labels` | the labels for the page's language, see below |
+| `options` | the page's `options`, with the section's on top, so a template can be switched per page or per section with parameters of your own |
+| `page`, `section`, `lang`, `theme` | the page's data, the section's, the page's language, and the theme (`id`, `name`) |
+
+Autoescaping is on: data goes through `md` or `mdi` to allow Markdown and HTML.
+
+The block's HTML is wrapped by the app in `<div class="cv-block cv-block--<type>" data-id="<id>">`, so a template writes only what is inside it.
+
+### `type.yml` (optional)
+
+```yaml
+name: Employment
+description: A job or role.
+# Labels this type adds or changes, per language; see Labels
+labels:
+  en:
+    position: Position
+  zh:
+    position: 职位
+# The data a new block of this type starts with, in the app
+skeleton:
+  fields:
+    FormalName: ""
+    StartDate: ""
+  content:
+    - ""
+```
+
+### `schema.json` (optional)
+
+A JSON Schema (2020-12) for the resolved block, as the template gets it (without `id`). A block that does not match it still renders: each problem is a warning, shown next to the editor and by **Doctor**. Dates are strings (`1938-03-01`, `1938-03`, `1938`), so check them with a pattern; `schemas/common.json` in the example database has `date`, `optionalDate`, `optionalText` and `content` to refer to:
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["fields"],
+  "properties": {
+    "fields": {
+      "type": "object",
+      "required": ["FormalName", "StartDate"],
+      "properties": {
+        "FormalName": { "type": "string", "minLength": 1 },
+        "StartDate": { "$ref": "common#/$defs/date" }
+      }
+    },
+    "content": { "$ref": "common#/$defs/content" }
+  }
+}
+```
+
+## Labels
+
+`labels` in a template are, for the page's language: `locale.yml`, then the type's own `labels` on top. A label missing in that language comes from the app's `defaultLang`, then from English.
+
+```yaml
+# definitions/locale.yml
+en:
+  dateFormat: "MMM. yyyy"
+  present: Present
+  undated: n.d.
+zh:
+  dateFormat: "yyyy.MM"
+  present: 至今
+```
+
+## Filters
+
+| Filter | |
+| --- | --- |
+| `md` | Markdown, as blocks (paragraphs, lists) |
+| `mdi` | Markdown, inline: for titles and list items |
+| `date(format, fallback)` | a date string in a format of `yyyy`, `MMMM`, `MMM`, `MM`, `M`, `dd`, `d`; month names follow the page's language. `fallback` is used when there is no date (e.g. `labels.present` for an end date) |
+| `groups` | content grouped by heading, as `block.groups` |
+| `compact` | a list without empty values |
+| `quoteComma` | quotes a value that holds a comma |
+
+## Macros
+
+Put helpers several types share in a file of their own and import it: `{% import "macros.njk" as cv %}`. The example database's `macros.njk` has `cv.dates(fields, labels)` (start – end, with "Present" for no end) and `cv.content(groups, asList=true)` (content as lists, each group under its heading).
+
+## HTML classes
+
+Themes style blocks by class names, not by what is inside a template, so a block type looks right in every theme when its template uses these names. Use them where they fit, and add your own for the rest:
+
+| Class | |
+| --- | --- |
+| `cv-block`, `cv-block--<type>` | the block's wrapper, written by the app |
+| `cv-block--raw` | a `raw` entry's wrapper, written by the app |
+| `cv-error` | a block that cannot be rendered, written by the app in its place |
+| `cv-entry__header` | the line with the title and the dates |
+| `cv-entry__title` | the entry's name: the company, the school, the award |
+| `cv-entry__dates` | its dates |
+| `cv-entry__aside` | what goes beside the title, such as the dates and the location |
+| `cv-entry__subtitle` | the role, the degree, the line below the title |
+| `cv-entry__degree`, `cv-entry__location` | details below the title |
+| `cv-content` | the content: a `<ul>`, or a `<p>` per item |
+| `cv-content__heading` | a content heading |
+| `cv-profile__name`, `cv-profile__contacts`, `cv-profile__address`, `cv-profile__avatar` | a profile's parts |
+
+The layout of the page adds `cv-page`, `cv-section` and `cv-section__title` around the blocks; see [themes.md](themes.md).

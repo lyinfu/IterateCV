@@ -1,0 +1,80 @@
+# Themes
+
+A theme lays out a page: it turns the page's sections, whose blocks are already rendered by their block types (see [block-types.md](block-types.md)), into one HTML file. A page picks its theme with `options.theme`; without one, it gets `general.defaultTheme` from `config.yaml`.
+
+A theme is a directory in the database's `definitions/themes/`, named after the theme, with a `theme.yml`.
+
+## `theme.yml`
+
+```yaml
+name: Modern
+description: Sans-serif with an accent colour.
+# The type of page it lays out; cv when left out. The app offers a theme only for pages of its type.
+pageType: cv
+# Paths are relative to the theme's directory
+layout: ../default/layout.njk
+style: style.css
+# Optional: this theme's own HTML for some block types
+templates:
+  employment: templates/employment.njk
+```
+
+| Key | |
+| --- | --- |
+| `name`, `description` | shown in the app |
+| `pageType` | the type of page it lays out, `cv` when left out |
+| `layout` | the Nunjucks template that produces the page's HTML |
+| `style` | the theme's CSS |
+| `templates` | replaces the template of a block type, for pages in this theme |
+| `extends` | another theme, to take what this file leaves out from, see below |
+
+**Paths** can point anywhere inside the database, so themes can share a layout or a stylesheet, or take one from `blob/`. The example `modern` theme reuses `default`'s layout, has its own style, and shows employment locations with its own template.
+
+## `extends`
+
+A theme can name another one to build on:
+
+```yaml
+name: Modern, green
+extends: modern
+style: style.css
+```
+
+It takes the other theme's layout, templates and page type, unless it gives its own: its `layout` replaces the other's, its `templates` replace the other's one type at a time, and its `style` comes after the other's CSS. So a theme that changes a few things only holds those: here, a stylesheet that sets a different accent colour. The other theme can extend another in turn. A theme cannot extend one for another page type, and a circle of themes is reported.
+
+## The layout
+
+The layout gets:
+
+| Variable | |
+| --- | --- |
+| `page` | the page's data, with its `id` |
+| `options` | the page's `options` |
+| `lang`, `theme` | the page's language, and the theme (`id`, `name`) |
+| `sections` | each with `title`, `options`, `classes`, and `blocks`, each already rendered to `html` |
+| `baseCss` | the app's own styles, for the boxes that show a block that cannot be rendered |
+| `style` | the theme's CSS, with that of the themes it extends |
+
+The style is inlined into the page, so a rendered page is a single file. The example `default` layout:
+
+```njk
+<body class="cv theme-{{ theme.id }}">
+<main class="cv-page">
+{% for section in sections %}
+<section class="{{ section.classes }}">
+{% if section.title %}<h2 class="cv-section__title">{{ section.title }}</h2>{% endif %}
+{% for block in section.blocks %}{{ block.html | safe }}
+{% endfor %}
+</section>
+{% endfor %}
+</main>
+</body>
+```
+
+`section.classes` holds `cv-section`, `cv-section--<n>` (its place, from 1), `cv-section--compact` when the section's `options.compact` is set, and the section's `options.class`.
+
+## Styling
+
+Style blocks by the class names that block templates share (`cv-entry__title`, `cv-content`, …, listed in [block-types.md](block-types.md#html-classes)), and by `cv-block--<type>` for one type only. A theme styled this way works with block types written after it.
+
+Pages are printed with [Paged.js](https://pagedjs.org) in the app's Pages mode and for **Print pages…**, so `@page` rules (size, margins) apply. Keep the page readable on screen too: the plain preview shows the HTML as it is.

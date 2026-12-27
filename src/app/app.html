@@ -168,6 +168,9 @@
   /* Faded from the writer's own colours, so it stays readable on any background they set. */
   textarea.w-text[readonly] { color: color-mix(in srgb, var(--writer-ink) 60%, var(--writer-bg)); }
   textarea.w-text[hidden] { display: none; }
+  /* The Harper extension places its underlines by copying a textarea's text into this hidden div,
+     but it leaves tab-size out of the styles it copies, so indented bullets would drift. */
+  .harper-textfield-mirror { tab-size: var(--writer-indent); }
   .w-help { padding: 5px 14px; border-top: 1px solid var(--line); color: var(--muted); font-size: 11px; }
   .notes { flex: none; height: var(--notes-height, auto); max-height: var(--notes-height, 38vh); overflow: auto; border-top: 1px solid var(--line); padding: 6px 14px 10px; }
   .notes:empty { display: none; }

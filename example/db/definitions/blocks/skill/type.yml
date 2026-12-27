@@ -1,0 +1,6 @@
+name: Skill
+description: A skill with evidence, one line each.
+skeleton:
+  fields: {}
+  content:
+    - "**Skill**: evidence"

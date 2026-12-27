@@ -9,9 +9,9 @@ import { replaceTopLevelKey } from '../src/app/lib/port.js';
 import { appendToTopLevelKey, spliceTopLevelKey } from '../src/app/lib/top-level-key.js';
 
 test('records: frontmatter and body round-trip; dates stay strings', () => {
-    const text = '---\n# note\ntype: employment\nmeta:\n  StartDate: 1938-03-01\n---\nbody text\n';
+    const text = '---\n# note\ntype: employment\nfields:\n  StartDate: 1938-03-01\n---\nbody text\n';
     const r = parseRecordText(text);
-    assert.equal(r.data.meta.StartDate, '1938-03-01');
+    assert.equal(r.data.fields.StartDate, '1938-03-01');
     assert.equal(r.body, 'body text\n');
     assert.equal(joinRecordText(r.yaml, r.body), text);
     assert.deepEqual(parseRecordText('---\n---\n').data, {});
@@ -57,21 +57,21 @@ test('ids: suffix and fallback; unsafe names are rejected', () => {
 });
 
 test('links: Obsidian spellings resolve to the same id', () => {
-    for (const l of ['[[foo-1a]]', '[[foo-1a.yml]]', '[[foo-1a.yml.md]]', '[[data/blocks/foo-1a.yml|Foo]]', ' [[foo-1a#h]] ']) {
+    for (const l of ['[[foo-1a]]', '[[foo-1a.icv]]', '[[foo-1a.icv.md]]', '[[data/blocks/foo-1a.icv|Foo]]', ' [[foo-1a#h]] ']) {
         assert.equal(parseLink(l), 'foo-1a', l);
     }
     assert.equal(parseLink('foo'), null);
     assert.equal(parseLink(3), null);
-    assert.equal(toLink('foo-1a'), '[[foo-1a.yml]]');
+    assert.equal(toLink('foo-1a'), '[[foo-1a.icv]]');
 });
 
-test('blocks: meta merges by field, content replaces, types must match', () => {
-    const base = { type: 'employment', lang: 'en', meta: { A: 1, B: 2 }, content: ['x'] };
-    const merged = mergeBlock(base, { use: '[[b]]', meta: { B: null, C: 3 } });
-    assert.deepEqual(merged, { type: 'employment', lang: 'en', meta: { A: 1, B: null, C: 3 }, content: ['x'] });
+test('blocks: fields merges by field, content replaces, types must match', () => {
+    const base = { type: 'employment', lang: 'en', fields: { A: 1, B: 2 }, content: ['x'] };
+    const merged = mergeBlock(base, { use: '[[b]]', fields: { B: null, C: 3 } });
+    assert.deepEqual(merged, { type: 'employment', lang: 'en', fields: { A: 1, B: null, C: 3 }, content: ['x'] });
     assert.deepEqual(mergeBlock(base, { content: ['y'] }).content, ['y']);
     assert.throws(() => mergeBlock(base, { type: 'skill' }), /does not match/);
-    assert.throws(() => mergeBlock(base, { meta: [] }), /mapping/);
+    assert.throws(() => mergeBlock(base, { fields: [] }), /mapping/);
 });
 
 test('filters: dates and content groups', () => {
@@ -88,14 +88,14 @@ test('filters: dates and content groups', () => {
 
 test('port: replacing a top-level key keeps the rest as written', () => {
     const src = '# top comment\nsections:\n  - title: A # keep\nreferences:\n  old: 1\n# trailing comment\nextra: true\n';
-    const out = replaceTopLevelKey(src, 'references', { '[[a.yml]]': { type: 'x' } });
-    assert.equal(out, '# top comment\nsections:\n  - title: A # keep\nreferences:\n  "[[a.yml]]":\n    type: x\n# trailing comment\nextra: true\n');
+    const out = replaceTopLevelKey(src, 'references', { '[[a.icv]]': { type: 'x' } });
+    assert.equal(out, '# top comment\nsections:\n  - title: A # keep\nreferences:\n  "[[a.icv]]":\n    type: x\n# trailing comment\nextra: true\n');
     assert.equal(replaceTopLevelKey('a: 1\n', 'references', {}), 'a: 1\nreferences: {}\n');
 });
 
 test('top-level key: no replacement lines remove the key', () => {
-    const src = 'title: T\ncontent:\n  - a\n# about meta\nmeta: {}\n';
-    assert.equal(spliceTopLevelKey(src, 'content', []), 'title: T\n# about meta\nmeta: {}\n');
+    const src = 'title: T\ncontent:\n  - a\n# about fields\nfields: {}\n';
+    assert.equal(spliceTopLevelKey(src, 'content', []), 'title: T\n# about fields\nfields: {}\n');
     assert.equal(spliceTopLevelKey('title: T\n', 'content', []), 'title: T\n');
 });
 
@@ -106,7 +106,7 @@ test('top-level key: comments after the last key are kept', () => {
 });
 
 test('top-level key: lines are added at the end of a key, as indented as its own, before trailing comments', () => {
-    assert.equal(appendToTopLevelKey('meta:\n    A: 1 # a\n# about b\nb: 2\n', 'meta', ['B: 2']), 'meta:\n    A: 1 # a\n    B: 2\n# about b\nb: 2\n');
-    assert.equal(appendToTopLevelKey('meta: {A: 1}\n', 'meta', ['B: 2']), null, 'a value on the key\'s own line');
-    assert.equal(appendToTopLevelKey('a: 1\n', 'meta', ['B: 2']), null);
+    assert.equal(appendToTopLevelKey('fields:\n    A: 1 # a\n# about b\nb: 2\n', 'fields', ['B: 2']), 'fields:\n    A: 1 # a\n    B: 2\n# about b\nb: 2\n');
+    assert.equal(appendToTopLevelKey('fields: {A: 1}\n', 'fields', ['B: 2']), null, 'a value on the key\'s own line');
+    assert.equal(appendToTopLevelKey('a: 1\n', 'fields', ['B: 2']), null);
 });

@@ -1,4 +1,4 @@
-// The database: `<root>/data/<collection>/<id>.yml.md`, one record per file.
+// The database: `<root>/data/<collection>/<id>.icv.md`, one record per file.
 // Everything is held in memory and kept current by a file watcher, so edits
 // made in Obsidian or a text editor show up without a restart.
 import { EventEmitter } from 'node:events';
@@ -8,12 +8,13 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import {
     DEFAULT_BODY, dumpYaml, fileFromId, idFromFile, isRecordFile, joinRecordText, parseRecordText, parseYaml,
-    splitFrontmatter,
+    splitFrontmatter, withNewMetadata,
 } from './record.js';
 import { generateId, isSafeName, randomSuffix } from './ids.js';
 import { AppError, ConflictError, NotFoundError } from './errors.js';
+import { DEFINITIONS_DIR } from './registry.js';
 
-export const DB_FORMAT = 1;
+export const DB_FORMAT = 2;
 export const DEFAULT_COLLECTIONS = ['blocks', 'pages'];
 
 /** `db.yaml` as written (`text`), parsed (`info`), and its format number, of any version. */
@@ -73,7 +74,7 @@ export class Store extends EventEmitter {
         super();
         this.root = path.resolve(root);
         this.dataDir = path.join(this.root, 'data');
-        this.metaDir = path.join(this.root, 'meta');
+        this.definitionsDir = path.join(this.root, DEFINITIONS_DIR);
         this.collections = new Map(); // name -> Map(id -> record)
         this.dbInfo = null;
         this.watchers = [];
@@ -228,7 +229,10 @@ export class Store extends EventEmitter {
         return record;
     }
 
-    /** Creates a record under a new id. Never overwrites: the file is linked into place only if the name is free. */
+    /**
+     * Creates a record under a new id, with a new `metadata` (its `created` time).
+     * Never overwrites: the file is linked into place only if the name is free.
+     */
     /** `fallback` names the id when `idHint` gives no slug; by default the collection's singular. */
     async create(collection, input, { idHint, id: wantedId, fallback } = {}) {
         if (!this.collections.has(collection)) {
@@ -242,7 +246,7 @@ export class Store extends EventEmitter {
         if (wantedId !== undefined && !isSafeName(wantedId)) {
             throw new AppError(`invalid id: ${wantedId}`);
         }
-        const text = joinRecordText(Store.#toSource(input), input.body ?? DEFAULT_BODY);
+        const text = joinRecordText(withNewMetadata(Store.#toSource(input)), input.body ?? DEFAULT_BODY);
         const dir = path.join(this.dataDir, collection);
         for (let attempt = 0; attempt < 5; attempt++) {
             const id = wantedId ?? generateId(idHint, fallback ?? collection.replace(/s$/, ''), x => records.has(x));
@@ -314,7 +318,7 @@ export class Store extends EventEmitter {
         });
     }
 
-    /** Watches data and meta. Emits `change` for records and `meta` for types, themes and templates. */
+    /** Watches data and definitions. Emits `change` for records and `definitions` for block types, themes and templates. */
     watch() {
         const pending = new Map();
         const later = (key, fn) => {
@@ -341,9 +345,9 @@ export class Store extends EventEmitter {
                 later(filename, () => this.#refresh(parts[0], idFromFile(parts[1])));
             }
         }));
-        if (fs.existsSync(this.metaDir)) {
-            this.watchers.push(fs.watch(this.metaDir, { recursive: true }, () => {
-                later('meta', async () => this.emit('meta'));
+        if (fs.existsSync(this.definitionsDir)) {
+            this.watchers.push(fs.watch(this.definitionsDir, { recursive: true }, () => {
+                later('definitions', async () => this.emit('definitions'));
             }));
         }
         return this;

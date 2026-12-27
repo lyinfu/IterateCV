@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// iteratecv serve | doctor | render <page> [-o file.html] | port <page> [-o file.yml.md] | migrate <vault> --to <dir>
+// iteratecv serve | doctor | render <page> [-o file.html] | port <page> [-o file.icv.md] | migrate <vault> --to <dir>
 //           | upgrade --dry-run | upgrade --apply --backup <folder>
 import fsp from 'node:fs/promises';
 import path from 'node:path';
@@ -36,8 +36,8 @@ const USAGE = `usage: node src/app/cli.js <command> [options]
       --all                  also migrate the notes that would be left out with a warning (no type code, unreadable
                              YAML, no sections, a duplicate name), so they can be fixed or deleted afterwards
       --strip-codes          drop the type code from titles: "EMPEN1 Speedwagon 1" is titled "Speedwagon 1"
-      --keep-names           ids are the note names as they are: "EMPEN1 Speedwagon 1.yml.md", linked as
-                             [[EMPEN1 Speedwagon 1.yml]] (instead of slugs: empen1-speedwagon-1)
+      --keep-names           ids are the note names as they are: "EMPEN1 Speedwagon 1.icv.md", linked as
+                             [[EMPEN1 Speedwagon 1.icv]] (instead of slugs: empen1-speedwagon-1)
       --dry-run              print the report without writing anything
   upgrade --dry-run          show what upgrading the database to this app's format would change
   upgrade --apply            after you confirm a checklist, back the database up, then upgrade it

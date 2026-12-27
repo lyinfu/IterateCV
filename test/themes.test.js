@@ -26,7 +26,7 @@ test('a theme is a layout plus a style, and may override block templates', async
 test('theme.yml problems are reported, and the page still renders', async t => {
     const db = await tempDb();
     t.after(db.cleanup);
-    const theme = name => `${db.dir}/meta/themes/${name}`;
+    const theme = name => `${db.dir}/definitions/themes/${name}`;
     await fsp.mkdir(theme('broken'));
     await fsp.writeFile(`${theme('broken')}/theme.yml`, 'layout: nope.njk\nstyle: style.css\n');
     await fsp.mkdir(theme('escape'));

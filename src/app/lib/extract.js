@@ -32,7 +32,7 @@ export function extractedBlock(entry, used, { title, placement = PLACEMENTS.sibl
         return { data: inReadingOrder({ ...overrides, title }), copied: [] };
     }
     const usedLink = toLink(used.id);
-    const { use: baseLink, remarks: _notes, ...own } = used.data;
+    const { use: baseLink, remarks: _notes, metadata: _record, ...own } = used.data;
     if (placement === PLACEMENTS.variant || baseLink === undefined) {
         return { data: inReadingOrder({ ...overrides, title, use: usedLink }), copied: [] };
     }
@@ -68,7 +68,7 @@ function usedBlock(store, entry) {
 
 /** A name for the new block: the entry's own, else the block it uses or its type, with the page's name. */
 export function suggestedTitle(entry, used, page) {
-    const name = entry.title ?? entry.meta?.FormalName ?? (used ? nameOf(used) : entry.type ?? 'Block');
+    const name = entry.title ?? entry.fields?.FormalName ?? (used ? nameOf(used) : entry.type ?? 'Block');
     return `${name} (${nameOf(page)})`;
 }
 

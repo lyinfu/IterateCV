@@ -293,12 +293,12 @@ const el = (tag, props = {}, ...children) => {
   for (const c of children) node.append(c);
   return node;
 };
-const link = id => `[[${id}.yml]]`;
-/** The id a wikilink such as "[[some-block.yml]]" names; "" for none. */
-const linkedId = text => (text || "").replace(/^\s*\[\[|\]\]\s*$/g, "").split("|")[0].replace(/\.yml(\.md)?$/, "");
+const link = id => `[[${id}.icv]]`;
+/** The id a wikilink such as "[[some-block.icv]]" names; "" for none. */
+const linkedId = text => (text || "").replace(/^\s*\[\[|\]\]\s*$/g, "").split("|")[0].replace(/\.icv(\.md)?$/, "");
 
 const state = {
-  meta: null, pages: [], blocks: [],
+  definitions: null, pages: [], blocks: [],
   open: null,      // {collection, id, rev, yaml}
   dirty: false,
   // Words the sidebar's items must all contain, in their title or file name.
@@ -362,8 +362,8 @@ function banner(text, { error = false, actions = [] } = {}) {
 // ---------- sidebar
 
 async function loadLists() {
-  [state.meta, state.pages, state.blocks] = await Promise.all([
-    api("/api/meta"), api("/api/data/pages"), api("/api/data/blocks"),
+  [state.definitions, state.pages, state.blocks] = await Promise.all([
+    api("/api/definitions"), api("/api/data/pages"), api("/api/data/blocks"),
   ]);
   renderLists();
   // The pinned file may have been retitled.
@@ -393,7 +393,7 @@ function itemButton(collection, item, label, extraClass = "") {
 
 function matchesFilter(item) {
   const words = state.filter.toLowerCase().split(/\s+/).filter(Boolean);
-  const text = `${item.title ?? ""} ${item.id}.yml.md`.toLowerCase();
+  const text = `${item.title ?? ""} ${item.id}.icv.md`.toLowerCase();
   return words.every(word => text.includes(word));
 }
 
@@ -422,7 +422,7 @@ function renderLists() {
     if (!byType.has(key)) byType.set(key, []);
     byType.get(key).push(b);
   }
-  const typeName = id => state.meta.types.find(t => t.id === id)?.name || id;
+  const typeName = id => state.definitions.types.find(t => t.id === id)?.name || id;
   const container = $("#blocks");
   container.replaceChildren();
   for (const [type, items] of [...byType].sort((a, b) => typeName(a[0]).localeCompare(typeName(b[0])))) {
@@ -761,7 +761,7 @@ const STRUCTURED_VIEWS = {
       getText: editorText,
       setText: setEditorText,
       blockInfo: id => state.blocks.find(b => b.id === id) || null,
-      typeName: id => state.meta.types.find(t => t.id === id)?.name || id,
+      typeName: id => state.definitions.types.find(t => t.id === id)?.name || id,
       openBlock: id => openRecord("blocks", id),
       extractBlock,
       writeEntry,
@@ -780,7 +780,7 @@ const STRUCTURED_VIEWS = {
       return mod.mountPageWriter(container, {
         ...ctx,
         blockInfo: id => state.blocks.find(b => b.id === id) || null,
-        typeName: id => state.meta.types.find(t => t.id === id)?.name || id,
+        typeName: id => state.definitions.types.find(t => t.id === id)?.name || id,
         getSelection: () => state.writeSelections.get(pageId) ?? null,
         setSelection: selection => state.writeSelections.set(pageId, selection),
         locate: locateFromWriter,
@@ -796,7 +796,7 @@ function writeEntry(si, bi) {
 }
 
 function recordTitle(data, id) {
-  return data?.title || data?.meta?.FormalName || id;
+  return data?.title || data?.fields?.FormalName || id;
 }
 
 /** A stored block's title and resolved content, or null when it is missing or cannot be resolved. */
@@ -896,7 +896,7 @@ function renderToolbar() {
   const bar = $("#toolbar");
   bar.replaceChildren();
   const title = recordTitle(o.record.data, o.id);
-  const file = `${o.collection}/${o.id}.yml.md`;
+  const file = `${o.collection}/${o.id}.icv.md`;
   bar.append(el("div", { className: "title" }, title, el("small", { textContent: file })));
   const btn = (label, fn, extra = {}) => el("button", { textContent: label, onclick: fn, ...extra });
   bar.append(btn("Save", save, { className: "primary", id: "save", disabled: !state.dirty, title: "⌘S" }));
@@ -1694,33 +1694,35 @@ async function createAndOpen(collection, data, idHint) {
 
 $("#new-block").onclick = async () => {
   if (!await settleUnsaved()) return;
-  const select = el("select", {}, ...state.meta.types.map(t => el("option", { value: t.id, textContent: t.name })));
+  const select = el("select", {}, ...state.definitions.types.map(t => el("option", { value: t.id, textContent: t.name })));
   const values = await ask("New block", [
     { name: "type", label: "Type", input: select },
     { name: "name", label: "Name (used for the file name)", input: el("input", { placeholder: "e.g. Speedwagon Foundation" }) },
-    { name: "lang", label: "Language", input: el("input", { value: state.meta.defaultLang }) },
+    { name: "lang", label: "Language", input: el("input", { value: state.definitions.defaultLang }) },
   ]);
   if (!values) return;
-  const type = state.meta.types.find(t => t.id === values.type);
+  const type = state.definitions.types.find(t => t.id === values.type);
   const data = { type: type.id, lang: values.lang || undefined, ...structuredClone(type.skeleton) };
-  if (values.name && data.meta && "FormalName" in data.meta) data.meta.FormalName = values.name;
-  if (values.name && !(data.meta && "FormalName" in data.meta)) data.title = values.name;
+  if (values.name && data.fields && "FormalName" in data.fields) data.fields.FormalName = values.name;
+  if (values.name && !(data.fields && "FormalName" in data.fields)) data.title = values.name;
   createAndOpen("blocks", data, values.name || undefined);
 };
 
 $("#new-page").onclick = async () => {
   if (!await settleUnsaved()) return;
-  const theme = el("select", {}, ...state.meta.themes.map(t => el("option", { value: t.id, textContent: t.name, selected: t.id === state.meta.defaultTheme })));
+  const pageType = "cv";
+  const themes = state.definitions.themes.filter(t => t.pageType === pageType);
+  const theme = el("select", {}, ...themes.map(t => el("option", { value: t.id, textContent: t.name, selected: t.id === state.definitions.defaultTheme })));
   const values = await ask("New CV", [
     { name: "title", label: "Title", input: el("input", { placeholder: "e.g. Default (EN)" }) },
-    { name: "lang", label: "Language", input: el("input", { value: state.meta.defaultLang }) },
+    { name: "lang", label: "Language", input: el("input", { value: state.definitions.defaultLang }) },
     { name: "theme", label: "Theme", input: theme },
   ]);
   if (!values) return;
   createAndOpen("pages", {
-    type: "cv",
+    type: pageType,
     title: values.title || "Untitled",
-    lang: values.lang || state.meta.defaultLang,
+    lang: values.lang || state.definitions.defaultLang,
     options: { theme: values.theme },
     sections: [{ title: "EXPERIENCE", blocks: [] }],
   }, values.title || undefined);
@@ -1799,7 +1801,7 @@ $("#doctor-btn").onclick = async () => {
   const { issues } = await api("/api/doctor");
   const rows = issues.map(i => el("tr", {},
     el("td", { className: `level-${i.level}`, textContent: i.level }),
-    el("td", {}, i.id && i.collection !== "meta" ? el("a", { textContent: `${i.collection}/${i.id}`, onclick: () => openRecord(i.collection, i.id) }) : i.collection),
+    el("td", {}, i.id && i.collection !== "definitions" ? el("a", { textContent: `${i.collection}/${i.id}`, onclick: () => openRecord(i.collection, i.id) }) : i.collection),
     el("td", { textContent: i.message })));
   $("#work").replaceChildren(el("div", { id: "doctor" },
     issues.length ? el("table", {}, ...rows) : el("p", { textContent: "No issues found." })));
@@ -1826,7 +1828,7 @@ events.onmessage = async msg => {
   }
   const o = state.open;
   if (!o) return;
-  if (event.meta) { preview(); return; }
+  if (event.definitions) { preview(); return; }
   if (event.collection === o.collection && event.id === o.id && event.rev !== o.rev) {
     if (event.deleted) {
       o.deleted = true;

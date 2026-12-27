@@ -88,7 +88,7 @@ function fileView(change, twoColumns) {
         el('summary', {},
             el('span', { className: 'review-op', textContent: OPS[change.op].label }),
             el('span', { className: 'review-name', textContent: change.title ?? change.id }),
-            el('span', { className: 'review-path', textContent: `${change.collection}/${change.id}.yml.md` }),
+            el('span', { className: 'review-path', textContent: `${change.collection}/${change.id}.icv.md` }),
             el('span', { className: 'review-counts', textContent: `+${count('added')} −${count('removed')}` })),
         twoColumns
             ? el('div', { className: 'review-diff review-diff--split' }, ...sideBySideRows(lines))

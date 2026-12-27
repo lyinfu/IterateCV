@@ -1,9 +1,11 @@
 // Database upgrades: each step takes the files of one format to the next.
 // They work on raw files, since the store only opens the current format.
 //
-// A step is {from, to, summary, plan(root)}, where `plan` reads the database
-// and returns the changes, in the order they are applied, without writing:
-//   {op: 'write', path, before, text}   `before` is null for a new file
+// A step is {from, to, summary, checks?, plan(root, {source})}, where `plan`
+// reads the database at `root` and returns the changes, in the order they are
+// applied, without writing. `source` is the database as it was before the
+// upgrade started, for what a copy does not keep, such as file times.
+//   {op: 'write', path, before, text, note?}   `before` is null for a new file
 //   {op: 'move', from, to}              a file or a directory
 //   {op: 'delete', path, before}
 // Paths are relative to the database root. The runner adds the `db.yaml`
@@ -22,8 +24,9 @@ import { randomSuffix } from '../ids.js';
 import { diffLines, foldUnchanged } from '../line-diff.js';
 import { DB_FORMAT, readDbInfo } from '../store.js';
 import { checklist, findObsidianVault } from './checklist.js';
+import { FORMAT_2 } from './format-2.js';
 
-export const UPGRADES = [];
+export const UPGRADES = [FORMAT_2];
 
 /** The steps from `format` to `target`, in order; throws when one is missing. */
 export function stepsBetween(format, target, upgrades) {
@@ -52,7 +55,7 @@ export async function planUpgrade(root, { upgrades = UPGRADES, target = DB_FORMA
     const copy = path.join(scratch, 'db');
     try {
         await copyDatabase(root, copy);
-        return { from: format, to: target, steps: await runSteps(copy, steps) };
+        return { from: format, to: target, steps: await runSteps(copy, steps, path.resolve(root)) };
     } finally {
         await fsp.rm(scratch, { recursive: true, force: true });
     }
@@ -83,16 +86,16 @@ export async function applyUpgrade(root, { upgrades = UPGRADES, target = DB_FORM
     const backupDir = await newBackupDir(root, backup, format);
     await copyDatabase(root, backupDir);
     try {
-        return { from: format, to: target, steps: await runSteps(root, steps), backup: backupDir };
+        return { from: format, to: target, steps: await runSteps(root, steps, root), backup: backupDir };
     } catch (e) {
         throw new AppError(`${e.message}. The database may be partly upgraded; the backup is in ${backupDir}`, e.status ?? 500);
     }
 }
 
-async function runSteps(root, steps) {
+async function runSteps(root, steps, source) {
     const done = [];
     for (const step of steps) {
-        const changes = [...await step.plan(root), await formatBump(root, step.to)];
+        const changes = [...await step.plan(root, { source }), await formatBump(root, step.to)];
         for (const change of changes) {
             await applyChange(root, change);
         }
@@ -215,8 +218,9 @@ function describeChange(change) {
         return [`  delete  ${change.path}`];
     }
     const heading = `  ${change.before === null ? 'create' : 'update'}  ${change.path}`;
+    const note = change.note ? [`          note: ${change.note}`] : [];
     const rows = foldUnchanged(diffLines(change.before ?? '', change.text));
-    return [heading, ...rows.map(diffRow)];
+    return [heading, ...note, ...rows.map(diffRow)];
 }
 
 const DIFF_MARK = { same: ' ', removed: '-', added: '+' };

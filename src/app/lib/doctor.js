@@ -10,7 +10,7 @@ export function checkDatabase({ store, registry, config }) {
     const add = (level, collection, id, message) => issues.push({ level, collection, id, message });
 
     for (const message of registry.errors) {
-        add('error', 'meta', null, message);
+        add('error', 'definitions', null, message);
     }
 
     const resolver = new Resolver(store);
@@ -42,7 +42,7 @@ export function checkDatabase({ store, registry, config }) {
         }
         try {
             const { warnings } = renderPage({ store, registry, config }, record.id);
-            for (const w of warnings.filter(w => !w.startsWith('meta: '))) {
+            for (const w of warnings.filter(w => !w.startsWith('definitions: '))) {
                 add('warning', PAGES, record.id, w);
             }
         } catch (e) {

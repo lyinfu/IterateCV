@@ -1,8 +1,9 @@
-// A record is one `<id>.yml.md` file: YAML frontmatter holding the data,
+// A record is one `<id>.icv.md` file: YAML frontmatter holding the data,
 // followed by a Markdown body that the app keeps but does not interpret.
 import * as yaml from 'js-yaml';
+import { spliceTopLevelKey } from './top-level-key.js';
 
-export const EXT = '.yml.md';
+export const EXT = '.icv.md';
 export const DEFAULT_BODY = '%% Managed by IterateCV: edit the properties above. %%\n';
 
 // CORE_SCHEMA keeps dates as strings ("1938-03-01"), so JSON Schema can check
@@ -37,10 +38,25 @@ export function dumpYaml(data) {
     return yaml.dump(data, { ...YAML_OPTIONS, lineWidth: -1, noRefs: true, quotingType: '"' });
 }
 
+/** A time in UTC, to the millisecond, the same wherever it is written: `2026-12-24T16:41:39.295Z`. */
+export function timestamp(date = new Date()) {
+    return date.toISOString();
+}
+
+/**
+ * YAML source with `metadata` set to a new record's: only `created`, at the
+ * end. Everything else stays as written. The time is quoted, so YAML readers
+ * that parse timestamps (Obsidian's, YAML 1.1) still see text.
+ */
+export function withNewMetadata(source, created = timestamp()) {
+    const withoutMetadata = spliceTopLevelKey(source, 'metadata', []);
+    return spliceTopLevelKey(withoutMetadata, 'metadata', ['metadata:', `  created: ${JSON.stringify(created)}`]);
+}
+
 /** The record's name as people see it: its title, a FormalName, or its id. */
 export function nameOf(record) {
     const data = record.data ?? {};
-    return String(data.title ?? data.meta?.FormalName ?? record.id);
+    return String(data.title ?? data.fields?.FormalName ?? record.id);
 }
 
 /** Splits a file into its frontmatter source and body. A file without frontmatter has empty data. */

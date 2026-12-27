@@ -3,7 +3,7 @@
 // instead; X is then deleted. Everything renders as before.
 //
 // Without a base, X's page entries become blocks written in the page, and
-// its variants become base blocks. X's remarks belong to X and go with it.
+// its variants become base blocks. X's remarks and metadata belong to X and go with it.
 import { deleteChange, updateChange } from './changes.js';
 import { AppError } from './errors.js';
 import { parseLink } from './links.js';
@@ -23,39 +23,39 @@ export function pushedEntry(own, baseLink, entry) {
 }
 
 /**
- * The variant's `meta` with the fields it gains from `own` added after its
+ * The variant's `fields` with the fields it gains from `own` added after its
  * own, which stay as written; rewritten whole when they cannot be added so.
  */
-function withMetaGained(source, variantMeta, own, merged) {
-    const gained = Object.fromEntries(Object.entries(own.meta).filter(([field]) => !Object.hasOwn(variantMeta, field)));
+function withFieldsGained(source, variantFields, own, merged) {
+    const gained = Object.fromEntries(Object.entries(own.fields).filter(([field]) => !Object.hasOwn(variantFields, field)));
     if (!Object.keys(gained).length) {
         return source;
     }
-    const appended = appendToTopLevelKey(source, 'meta', yamlLines(gained));
+    const appended = appendToTopLevelKey(source, 'fields', yamlLines(gained));
     try {
-        if (appended !== null && sameData(parseYaml(appended).meta, merged.meta)) {
+        if (appended !== null && sameData(parseYaml(appended).fields, merged.fields)) {
             return appended;
         }
     } catch {
-        // Falls back to rewriting `meta`.
+        // Falls back to rewriting `fields`.
     }
-    return replaceTopLevelKey(source, 'meta', merged.meta);
+    return replaceTopLevelKey(source, 'fields', merged.fields);
 }
 
 /**
  * A variant's source once the block it uses is pushed into it, leaving what
  * it wrote as written: the keys it gains go where `use` was, the fields it
- * gains at the end of its `meta`, and an empty `content` or `type` it wrote,
+ * gains at the end of its `fields`, and an empty `content` or `type` it wrote,
  * which showed the pushed block's, is filled in place.
  */
 export function pushedVariantSource(variant, own, baseLink) {
     const merged = overlaid(own, overridesOf(variant.data));
     const gained = Object.fromEntries(Object.entries(merged).filter(([key]) => !Object.hasOwn(variant.data, key)));
     let yaml = variant.yaml;
-    if (isMapping(variant.data.meta) && isMapping(own.meta)) {
-        yaml = withMetaGained(yaml, variant.data.meta, own, merged);
-    } else if (Object.hasOwn(variant.data, 'meta') && isMapping(own.meta)) {
-        yaml = replaceTopLevelKey(yaml, 'meta', merged.meta);
+    if (isMapping(variant.data.fields) && isMapping(own.fields)) {
+        yaml = withFieldsGained(yaml, variant.data.fields, own, merged);
+    } else if (Object.hasOwn(variant.data, 'fields') && isMapping(own.fields)) {
+        yaml = replaceTopLevelKey(yaml, 'fields', merged.fields);
     }
     for (const key of INHERITED_WHEN_EMPTY) {
         if (Object.hasOwn(variant.data, key) && !sets(variant.data, key) && sets(own, key)) {
@@ -97,7 +97,7 @@ export function planPushBlock(store, block) {
     if (!pages.length && !variants.length) {
         throw new AppError(`nothing uses "${block.id}", so there is nothing to push it into; Delete removes it`);
     }
-    const { use: baseLink, remarks, ...own } = block.data;
+    const { use: baseLink, remarks, metadata: _record, ...own } = block.data;
     const warnings = [];
     let entries = 0;
     const pageChanges = pages.map(id => {

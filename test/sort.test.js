@@ -5,8 +5,8 @@ import { renderPageData } from '../src/app/lib/render.js';
 import { Resolver } from '../src/app/lib/resolve.js';
 import { tempDb } from './helpers.js';
 
-const block = (name, meta) => ({ kind: 'block', block: { type: 'employment', meta: { FormalName: name, ...meta } } });
-const names = entries => entries.map(e => (e.kind === 'block' ? e.block.meta.FormalName : e.kind));
+const block = (name, fields) => ({ kind: 'block', block: { type: 'employment', fields: { FormalName: name, ...fields } } });
+const names = entries => entries.map(e => (e.kind === 'block' ? e.block.fields.FormalName : e.kind));
 const sorted = (entries, sort, lang) => names(sortEntries(entries, parseSort(sort), lang));
 
 const jobs = [
@@ -69,8 +69,8 @@ test('a page sorted by a rule, and a page with a bad rule', async t => {
         sections: [{
             options: { sort },
             blocks: [
-                { type: 'employment', meta: { FormalName: 'Ongoing Corp', StartDate: '1990' } }, // ongoing: no EndDate
-                { type: 'employment', meta: { FormalName: 'Ended Corp', StartDate: '2020', EndDate: '2021' } },
+                { type: 'employment', fields: { FormalName: 'Ongoing Corp', StartDate: '1990' } }, // ongoing: no EndDate
+                { type: 'employment', fields: { FormalName: 'Ended Corp', StartDate: '2020', EndDate: '2021' } },
             ],
         }],
     });

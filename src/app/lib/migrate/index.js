@@ -8,22 +8,22 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Store } from '../store.js';
-import { loadRegistry } from '../registry.js';
+import { DEFINITIONS_DIR, loadRegistry } from '../registry.js';
 import { checkDatabase } from '../doctor.js';
 import { withReferences } from '../port.js';
 import { planMigration } from './plan.js';
 
-// The example database in the repository, whose meta a new database starts from.
+// The example database in the repository, whose definitions a new database starts from.
 const APP_DB = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..', 'example', 'db');
 
-/** Creates a database at `dir` with the app's meta (types, themes, locale), unless one is there. */
+/** Creates a database at `dir` with the app's definitions (block types, themes, locale), unless one is there. */
 export async function initDatabase(dir) {
     if (fs.existsSync(path.join(dir, 'db.yaml'))) {
         return false;
     }
     await fsp.mkdir(dir, { recursive: true });
     await fsp.copyFile(path.join(APP_DB, 'db.yaml'), path.join(dir, 'db.yaml'));
-    await fsp.cp(path.join(APP_DB, 'meta'), path.join(dir, 'meta'), { recursive: true, errorOnExist: true, force: false });
+    await fsp.cp(path.join(APP_DB, DEFINITIONS_DIR), path.join(dir, DEFINITIONS_DIR), { recursive: true, errorOnExist: true, force: false });
     await fsp.mkdir(path.join(dir, 'blob'), { recursive: true });
     return true;
 }
@@ -92,7 +92,7 @@ export function formatReport(report, issues = null, { vault = '', target = '', c
     if (report.unknownTypes.length) {
         lines.push('', '## Types without a v2 equivalent', '',
             `These v1 type codes were kept as the type name: ${report.unknownTypes.map(t => `\`${t}\``).join(', ')}.`,
-            'Add `meta/types/<type>/` for each, or map them with `--types` and migrate again.');
+            'Add `definitions/blocks/<type>/` for each, or map them with `--types` and migrate again.');
     }
     if (issues?.length) {
         lines.push('', '## Doctor', '');

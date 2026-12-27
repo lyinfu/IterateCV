@@ -925,6 +925,8 @@ function renderWork() {
   const o = state.open;
   const work = $("#work");
   const textarea = el("textarea", { spellcheck: false, value: o.yaml });
+  // Writing checkers such as Harper and Grammarly ignore spellcheck on a textarea, but skip one marked like this.
+  textarea.dataset.enableGrammarly = "false";
   textarea.addEventListener("input", () => {
     state.dirty = textarea.value !== o.yaml;
     $("#save").disabled = !state.dirty;

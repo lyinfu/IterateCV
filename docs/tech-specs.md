@@ -177,6 +177,10 @@ A page usually only references blocks, but it can also carry a copy of each bloc
 - **Refresh references** rewrites only the `references` key; everything else in the file stays as written. It shows the change for review first (see [Change sets](#change-sets)), and says so when the references are already up to date.
 - **Standalone copy**, or `node src/app/cli.js port <page>`, saves a new page with the copies.
 
+## Names starting with `_`
+
+Names starting with `_` are kept for definitions the app will publish later, in `src/app/definitions/` (there are none yet). In the database's `definitions/`, a block type, theme, schema `$id` or top-level template file whose name starts with `_` is reported and left out, so the app's own can never clash with yours. When the app has its own, they load first and yours sit next to them: your templates can import theirs, and your `locale.yml` overrides their labels.
+
 ## Block types
 
 A block type is a directory in `definitions/blocks/`:
@@ -207,6 +211,7 @@ templates:                        # optional: this theme's own HTML for some blo
   employment: templates/employment.njk
 ```
 
+- **`extends`** names another theme. This theme takes its layout, templates and page type, unless it gives its own: its `layout` replaces the other's, its `templates` replace the other's one type at a time, and its `style` comes after the other's CSS. So a theme that changes a few things only holds those, e.g. `extends: modern` and `style: style.css` with a different accent colour. A theme cannot extend one for another page type, and a circle of themes is reported.
 - The **layout** gets `page`, `options`, `lang`, `theme`, `sections` (each with `title`, `options`, `classes`, and its blocks already rendered to `html`), `baseCss` and `style`.
 - The **style** is inlined into the page, so a rendered page is a single file.
 - **Paths** can point anywhere inside the database, so themes can share a layout or a stylesheet, or take one from `blob/`.
@@ -317,7 +322,7 @@ An operation that changes files beyond the open one is planned first, as a chang
 
 | Method and path | |
 | --- | --- |
-| `GET /api/definitions` | block types (with schemas and skeletons), themes (with their page type), collections |
+| `GET /api/definitions` | block types (with schemas and skeletons), themes (with their page type), each with `builtIn` (whether it is the app's), collections |
 | `GET /api/data/:collection` | list records |
 | `GET/PUT/DELETE /api/data/:collection/:id` | read; write `{yaml \| data, rev}`; delete `?rev=` |
 | `POST /api/data/:collection` | create `{yaml \| data, idHint}` |

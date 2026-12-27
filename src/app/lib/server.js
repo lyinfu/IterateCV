@@ -235,9 +235,9 @@ export async function handle(app, req, res) {
             defaultLang: app.config.general.defaultLang,
             errors: registry.errors,
             types: [...registry.types.values()].map(t => ({
-                id: t.id, name: t.name, description: t.description, skeleton: t.skeleton, schema: t.schema,
+                id: t.id, name: t.name, description: t.description, builtIn: t.builtIn, skeleton: t.skeleton, schema: t.schema,
             })),
-            themes: [...registry.themes.values()].map(t => ({ id: t.id, name: t.name, description: t.description, pageType: t.pageType })),
+            themes: [...registry.themes.values()].map(t => ({ id: t.id, name: t.name, description: t.description, builtIn: t.builtIn, pageType: t.pageType })),
         });
     }
 

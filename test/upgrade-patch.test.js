@@ -19,6 +19,7 @@ const FORMAT_1 = {
     'data/blocks/base-1aaaaa.yml.md': '---\ntype: job\nmeta:\n  Name: Acme\n---\nbody\n',
     'data/blocks/核心技能-2bbbbb.yml.md': '---\nuse: "[[base-1aaaaa.yml]]"\n---\n',
     'data/pages/My CV.yml.md': '---\ntype: cv\nsections:\n  - blocks:\n      - use: "[[核心技能-2bbbbb.yml]]"\n---\n',
+    'data/blocks/flow-3ccccc.yml.md': '---\nmetadata: {source: LinkedIn}\ntype: job\n---\n',
     'blob/notes.txt': 'untouched\n',
 };
 
@@ -54,6 +55,7 @@ test('the patch, applied with git, gives the same database as the upgrade', asyn
     assert.match(patch, /^diff --git a\/data\/blocks\/base-1aaaaa\.yml\.md b\/data\/blocks\/base-1aaaaa\.icv\.md\nrename from /m);
     assert.match(patch, /^rename from meta\/types\/job\/logo\.png\nrename to definitions\/blocks\/job\/logo\.png\n(?!---)/m, 'a file only moved has no hunks');
     assert.doesNotMatch(patch, /blob\/notes\.txt/, 'untouched files are left out');
+    assert.match(patch, /^Upgrade from format 1 to 2\. Check these files:\n {2}data\/blocks\/flow-3ccccc\.icv\.md: written out whole/, 'notes come first');
     await fsp.writeFile(path.join(parent, 'upgrade.patch'), patch);
     execFileSync('git', ['apply', path.join(parent, 'upgrade.patch')], { cwd: patched });
 
@@ -72,4 +74,13 @@ test('hunks: context, ranges, and a last line without a newline', () => {
     assert.deepEqual(unifiedHunks('', 'a\nb\n'), ['@@ -0,0 +1,2 @@', '+a', '+b']);
     assert.deepEqual(unifiedHunks('a\n', ''), ['@@ -1,1 +0,0 @@', '-a']);
     assert.deepEqual(unifiedHunks('same\n', 'same\n'), []);
+});
+
+test('a plan that moves a file onto one it deleted cannot be shown as a patch', async t => {
+    const root = await fsp.mkdtemp(path.join(os.tmpdir(), 'iteratecv-patch-'));
+    t.after(() => fsp.rm(root, { recursive: true, force: true }));
+    await fsp.writeFile(path.join(root, 'a.txt'), 'a\n');
+    await fsp.writeFile(path.join(root, 'b.txt'), 'b\n');
+    const plan = { from: 1, to: 2, steps: [{ changes: [{ op: 'delete', path: 'a.txt', before: 'a\n' }, { op: 'move', from: 'b.txt', to: 'a.txt' }] }] };
+    await assert.rejects(formatPatch(root, plan), /moves b\.txt onto a\.txt/);
 });

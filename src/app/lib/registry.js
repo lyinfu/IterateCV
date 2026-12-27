@@ -295,8 +295,10 @@ export async function loadRegistry(root, { builtIn = BUILT_IN_DIR } = {}) {
     });
     installFilters(env);
 
-    const vault = sources.find(source => !source.builtIn);
-    await ownNames(vault, entries(vault.dir, e => e.isFile()), 'definitions', errors);
+    // Shared template files: the app's come first in the loader, so one not named "_…" would hide the database's.
+    for (const source of sources) {
+        await ownNames(source, entries(source.dir, e => e.isFile() && e.name !== 'locale.yml'), 'definitions', errors);
+    }
 
     const ajv = new Ajv2020({ allErrors: true, strict: false });
     await loadSchemas(sources, ajv, errors);

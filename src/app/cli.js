@@ -15,7 +15,7 @@ import { dumpYaml, joinRecordText } from './lib/record.js';
 import { startServer } from './lib/server.js';
 import { migrate, formatReport } from './lib/migrate/index.js';
 import readline from 'node:readline/promises';
-import { applyUpgrade, formatPlan, planUpgrade, upgradeChecklist } from './lib/upgrade/index.js';
+import { applyUpgrade, formatPlan, planNotes, planUpgrade, upgradeChecklist } from './lib/upgrade/index.js';
 import { confirmEach } from './lib/upgrade/checklist.js';
 import { formatPatch } from './lib/upgrade/patch.js';
 import { parseYaml } from './lib/record.js';
@@ -176,6 +176,9 @@ async function upgrade(root, { dryRun, apply, backup, asPatch }) {
     if (asPatch && plan.steps.length) {
         await fsp.writeFile(asPatch, await formatPatch(root, plan));
         console.log(`Upgrade from format ${plan.from} to ${plan.to}: the changes are in ${path.resolve(asPatch)}`);
+        for (const note of planNotes(plan)) {
+            console.log(`  check ${note}`);
+        }
     } else {
         process.stdout.write(formatPlan(plan));
     }

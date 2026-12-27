@@ -1,9 +1,12 @@
 // An upgrade plan as a patch in git's format, to read in any diff viewer or
 // to apply with `git apply` inside the database. Moves of directories are
-// listed file by file, as renames.
+// listed file by file, as renames. The plan's notes come first, as text
+// `git apply` skips.
 import fsp from 'node:fs/promises';
 import path from 'node:path';
+import { AppError } from '../errors.js';
 import { matchItems } from '../line-diff.js';
+import { planNotes } from './index.js';
 
 const CONTEXT = 3;
 const NO_NEWLINE = '\\ No newline at end of file';
@@ -16,7 +19,7 @@ export async function formatPatch(root, plan) {
     const files = new Map(original.map(rel => [rel, { origin: rel }]));
     for (const step of plan.steps) {
         for (const change of step.changes) {
-            replay(files, change);
+            replay(files, change, new Set(original));
         }
     }
     const read = rel => fsp.readFile(path.join(root, rel), 'utf8');
@@ -33,16 +36,29 @@ export async function formatPatch(root, plan) {
     for (const rel of original.filter(rel => !kept.has(rel))) {
         parts.push(fileDiff({ from: rel, before: await read(rel) }));
     }
-    return parts.filter(Boolean).join('');
+    return notesPreamble(plan) + parts.filter(Boolean).join('');
 }
 
-function replay(files, change) {
+function notesPreamble(plan) {
+    const notes = planNotes(plan);
+    if (!notes.length) {
+        return '';
+    }
+    return [`Upgrade from format ${plan.from} to ${plan.to}. Check these files:`, ...notes.map(note => `  ${note}`), '', ''].join('\n');
+}
+
+// A file is listed under one origin, so a move cannot land where a file is or was.
+function replay(files, change, original) {
     if (change.op === 'move') {
         const prefix = `${change.from}/`;
         for (const [rel, file] of [...files]) {
             if (rel === change.from || rel.startsWith(prefix)) {
+                const to = change.to + rel.slice(change.from.length);
+                if (files.has(to) || original.has(to)) {
+                    throw new AppError(`the plan moves ${rel} onto ${to}, which it cannot show as a patch; review it without --as-patch`);
+                }
                 files.delete(rel);
-                files.set(change.to + rel.slice(change.from.length), file);
+                files.set(to, file);
             }
         }
     } else if (change.op === 'write') {

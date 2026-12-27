@@ -1111,7 +1111,12 @@ function renderPreviewbar() {
     variantsToggle.setAttribute("aria-pressed", String(state.blockScope === "variants"));
     bar.append(variantsToggle);
   }
-  bar.append(zoom);
+  const previewAtToggle = el("button", {
+    id: "preview-at-toggle", className: "gap",
+    onclick: () => setPreviewAt(state.previewAt === "right" ? "bottom" : "right"),
+  });
+  describePreviewAtToggle(previewAtToggle);
+  bar.append(zoom, previewAtToggle);
   const saved = target.collection === "pages" ? "page" : "block";
   bar.append(el("div", { className: "gap", role: "group", ariaLabel: "Open or print" },
     el("button", {
@@ -1123,12 +1128,6 @@ function renderPreviewbar() {
       onclick: printPages,
     }),
   ));
-  const previewAtToggle = el("button", {
-    id: "preview-at-toggle", className: "gap",
-    onclick: () => setPreviewAt(state.previewAt === "right" ? "bottom" : "right"),
-  });
-  describePreviewAtToggle(previewAtToggle);
-  bar.append(previewAtToggle);
   return bar;
 }
 

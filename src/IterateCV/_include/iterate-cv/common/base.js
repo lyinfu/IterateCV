@@ -8,11 +8,23 @@ const RAW_TYPE = '@raw';
 // an element note is written wrongly, as opposed to missing
 class ElementError extends Error {}
 
+// v2 records are named `<id>.icv.md`; `<id>.yml.md` is the name before v2's format 2
+const V2_NAME_SUFFIXES = ['.icv', '.yml'];
+
+function hasV2Name(page) {
+    return V2_NAME_SUFFIXES.some(suffix => page.file.name.endsWith(suffix));
+}
+
+function v2Fields(frontmatter) {
+    // `meta` is the name before v2's format 2
+    return frontmatter.fields ?? frontmatter.meta;
+}
+
 function isV2Note(page) {
-    // v2 keeps a block in frontmatter as `type`, `use`, `meta` and `content`, in notes named `<id>.yml.md`;
+    // v2 keeps a block in frontmatter as `type`, `use`, `fields` and `content`, in notes named `<id>.icv.md`;
     // in v1 notes every frontmatter key is a field
     const fm = page.file.frontmatter ?? {};
-    return page.file.name.endsWith('.yml') || isPlainObject(fm.meta) || Array.isArray(fm.content);
+    return hasV2Name(page) || isPlainObject(v2Fields(fm)) || Array.isArray(fm.content);
 }
 
 function usedPage(page) {
@@ -46,7 +58,7 @@ function pageType(page, seen = []) {
         if (type != null) {
             return String(type);
         }
-        if (page.file.name.endsWith('.yml')) {
+        if (hasV2Name(page)) {
             // a v2 id says nothing about the type
             checkCircle(page, seen);
             const target = usedPage(page);
@@ -179,9 +191,10 @@ class MdBlock extends Block {
 
     readV2() {
         // read from the raw frontmatter, as dataview would turn text that looks like a date into one
-        const {meta, content} = this.data.file.frontmatter ?? {};
+        const frontmatter = this.data.file.frontmatter ?? {};
+        const {content} = frontmatter;
         try {
-            return {meta: normalizeMeta(meta), content: content == null ? null : normalizeContent(content)};
+            return {meta: normalizeMeta(v2Fields(frontmatter), 'fields'), content: content == null ? null : normalizeContent(content)};
         } catch (error) {
             throw new ElementError(`${this.data.file.name}: ${error.message}`);
         }

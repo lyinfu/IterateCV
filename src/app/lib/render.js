@@ -96,7 +96,7 @@ export function renderPageData({ registry, config = {}, resolver }, pageId, data
     const defaultLang = config.general?.defaultLang ?? 'en';
     const lang = typeof data.lang === 'string' && data.lang ? data.lang : defaultLang;
     const page = { ...data, id: pageId, options: pageOptions };
-    const themeId = pageOptions.theme ?? config.general?.defaultTheme ?? 'default';
+    const themeId = pageOptions.theme ?? config.general?.defaultTheme ?? DEFAULTS.general.defaultTheme;
     let theme = registry.themes.get(themeId);
     if (!theme) {
         warnings.push(`unknown theme "${themeId}"`);
@@ -219,7 +219,7 @@ function previewPageData(resolver, config, blockId, sections, { theme, lang }) {
         type: 'cv',
         title: blockId,
         lang: lang ?? resolver.record(BLOCKS, blockId).data?.lang ?? config.general?.defaultLang ?? 'en',
-        options: { theme: theme ?? config.general?.defaultTheme ?? 'default' },
+        options: { theme: theme ?? config.general?.defaultTheme ?? DEFAULTS.general.defaultTheme },
         sections,
     };
 }

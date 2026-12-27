@@ -1,29 +1,39 @@
-// Block types, themes and templates, read from `<root>/definitions`:
+// Block types, themes and templates. They come from two places: the app's own
+// in `src/app/definitions` (none are published yet), all named with a leading
+// "_", and the database's in `<root>/definitions`, which may not use such
+// names, so the app's can never clash with them. Both are laid out the same way:
 //
 //   blocks/<type>/template.njk     required: renders one block to HTML
 //   blocks/<type>/schema.json      optional: JSON Schema for a resolved block
 //   blocks/<type>/type.yml         optional: name, description, labels, skeleton
 //   themes/<theme>/theme.yml       required: name, description, and the files below
+//     extends: <theme>             optional: take what is left out from that theme
 //     pageType: cv                 the type of page it lays out; cv when left out
 //     layout: layout.njk           the page's HTML (Nunjucks)
-//     style: style.css             the page's CSS
+//     style: style.css             the page's CSS, after the CSS of the theme it extends
 //     templates: {<type>: file.njk}  optional: this theme's own template for a block type
 //   schemas/*.json                 shared schemas, referenced by their $id
-//   locale.yml                     labels shared by all types, per language
+//   locale.yml                     labels shared by all types, per language; the database's win
 //   *.njk                          anything templates import or include
-// Theme paths are relative to the theme's directory and must stay inside the database.
+// Theme paths are relative to the theme's directory and must stay inside the
+// folder it comes from: the database (so `blob/` works), or the app's definitions.
 import fsp from 'node:fs/promises';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import Ajv2020 from 'ajv/dist/2020.js';
 import nunjucks from 'nunjucks';
 import { parseYaml } from './record.js';
 import { isSafeName } from './ids.js';
 import { installFilters } from './filters.js';
 
-/** Used only when a page names a theme that does not exist. */
 export const DEFINITIONS_DIR = 'definitions';
+export const BUILT_IN_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', DEFINITIONS_DIR);
 export const DEFAULT_PAGE_TYPE = 'cv';
 
+/** Names the app keeps for its own block types, themes, schemas and templates. */
+export const isBuiltInName = name => String(name).startsWith('_');
+
+/** Used only when a page names a theme that does not exist. */
 export const FALLBACK_LAYOUT = `<!doctype html>
 <html lang="{{ lang }}">
 <head>
@@ -59,10 +69,10 @@ async function readOptional(file, parse = x => x) {
     }
 }
 
-async function subdirs(dir) {
+async function entries(dir, isWanted) {
     try {
         return (await fsp.readdir(dir, { withFileTypes: true }))
-            .filter(e => e.isDirectory() && isSafeName(e.name))
+            .filter(e => isWanted(e) && isSafeName(e.name))
             .map(e => e.name)
             .sort();
     } catch (e) {
@@ -73,6 +83,8 @@ async function subdirs(dir) {
     }
 }
 
+const subdirs = dir => entries(dir, e => e.isDirectory());
+
 /** Compiles now, so syntax errors show when definitions load rather than at the first render. */
 function compile(source, env, file) {
     return new nunjucks.Template(source, env, file, true);
@@ -82,117 +94,215 @@ export function formatAjvErrors(errors) {
     return (errors ?? []).map(e => `${e.instancePath || '/'} ${e.message}`);
 }
 
-export async function loadRegistry(root) {
-    const definitionsDir = path.join(path.resolve(root), DEFINITIONS_DIR);
+/**
+ * The places definitions come from, the app's first. `prefix` starts their
+ * messages; `owns` says which names each may use; `limit` is where theme
+ * paths must stay.
+ */
+function sourcesOf(root, builtIn) {
+    const dbRoot = path.resolve(root);
+    return [
+        { dir: path.resolve(builtIn), prefix: 'app: ', builtIn: true, owns: isBuiltInName, limit: path.resolve(builtIn) },
+        { dir: path.join(dbRoot, DEFINITIONS_DIR), prefix: '', builtIn: false, owns: name => !isBuiltInName(name), limit: dbRoot },
+    ];
+}
+
+/** Names of a source's entries, reporting the ones it may not use. */
+async function ownNames(source, names, where, errors) {
+    return (await names).filter(name => {
+        if (source.owns(name)) {
+            return true;
+        }
+        errors.push(source.builtIn
+            ? `${source.prefix}${where}/${name}: the app's own names start with "_"`
+            : `${where}/${name}: names starting with "_" are kept for the app's own; rename it`);
+        return false;
+    });
+}
+
+async function loadSchemas(sources, ajv, errors) {
+    for (const source of sources) {
+        const dir = path.join(source.dir, 'schemas');
+        for (const file of await entries(dir, e => e.isFile() && e.name.endsWith('.json'))) {
+            try {
+                const schema = JSON.parse(await fsp.readFile(path.join(dir, file), 'utf8'));
+                const id = schema.$id ?? file;
+                if (!source.owns(id)) {
+                    throw new Error(source.builtIn ? 'the app\'s own $id must start with "_"' : `$id "${id}" starts with "_", which is kept for the app's own`);
+                }
+                ajv.addSchema(schema, id);
+            } catch (e) {
+                errors.push(`${source.prefix}schemas/${file}: ${e.message}`);
+            }
+        }
+    }
+}
+
+async function loadLabels(sources, errors) {
+    const labels = {};
+    for (const source of sources) {
+        const own = (await readOptional(path.join(source.dir, 'locale.yml'), parseYaml).catch(e => {
+            errors.push(`${source.prefix}${e.message}`);
+        })) ?? {};
+        for (const [lang, values] of Object.entries(own)) {
+            labels[lang] = { ...(labels[lang] ?? {}), ...values };
+        }
+    }
+    return labels;
+}
+
+async function loadTypes(sources, env, ajv, errors) {
+    const types = new Map();
+    for (const source of sources) {
+        const blocksDir = path.join(source.dir, 'blocks');
+        for (const id of await ownNames(source, subdirs(blocksDir), 'blocks', errors)) {
+            const dir = path.join(blocksDir, id);
+            const where = `${source.prefix}blocks/${id}`;
+            try {
+                const template = await readOptional(path.join(dir, 'template.njk'));
+                if (template === undefined) {
+                    errors.push(`${where}: template.njk is missing`);
+                    continue;
+                }
+                const info = (await readOptional(path.join(dir, 'type.yml'), parseYaml)) ?? {};
+                const schema = await readOptional(path.join(dir, 'schema.json'), JSON.parse);
+                types.set(id, {
+                    id,
+                    name: info.name ?? id,
+                    description: info.description ?? '',
+                    builtIn: source.builtIn,
+                    labels: info.labels ?? {},
+                    skeleton: info.skeleton ?? { fields: {}, content: [] },
+                    schema: schema ?? null,
+                    validate: schema ? ajv.compile(schema) : null,
+                    template: compile(template, env, path.join(dir, 'template.njk')),
+                });
+            } catch (e) {
+                errors.push(`${where}: ${e.message}`);
+            }
+        }
+    }
+    return types;
+}
+
+/** Every theme.yml, read but not built yet, so a theme can extend one that comes later. */
+async function readThemes(sources, errors) {
+    const infos = new Map();
+    for (const source of sources) {
+        const themesDir = path.join(source.dir, 'themes');
+        for (const id of await ownNames(source, subdirs(themesDir), 'themes', errors)) {
+            const dir = path.join(themesDir, id);
+            const where = `${source.prefix}themes/${id}`;
+            try {
+                const info = await readOptional(path.join(dir, 'theme.yml'), parseYaml);
+                if (info === undefined) {
+                    errors.push(`${where}: theme.yml is missing`);
+                    continue;
+                }
+                infos.set(id, { info, dir, where, source });
+            } catch (e) {
+                errors.push(`${where}: ${e.message}`);
+            }
+        }
+    }
+    return infos;
+}
+
+async function buildThemes(infos, types, env, errors) {
+    const themes = new Map();
+    const build = async (id, chain = []) => {
+        if (themes.has(id)) {
+            return themes.get(id);
+        }
+        const { info, dir, where, source } = infos.get(id);
+        const read = async (key, file) => {
+            if (typeof file !== 'string' || !file) {
+                throw new Error(`"${key}" must name a file`);
+            }
+            const full = path.resolve(dir, file);
+            if (!full.startsWith(source.limit + path.sep)) {
+                throw new Error(`"${key}": ${file} is outside ${source.builtIn ? 'the app\'s definitions' : 'the database'}`);
+            }
+            const text = await readOptional(full);
+            if (text === undefined) {
+                throw new Error(`"${key}": ${file} not found`);
+            }
+            return { text, full };
+        };
+        let parent = null;
+        if (info.extends !== undefined) {
+            if (chain.includes(info.extends) || info.extends === id) {
+                throw Object.assign(new Error(`"extends" goes in a circle: ${[...chain, id, info.extends].join(' -> ')}`), { circle: true });
+            }
+            if (!infos.has(info.extends)) {
+                throw new Error(`"extends" names unknown theme "${info.extends}"`);
+            }
+            try {
+                parent = await build(info.extends, [...chain, id]);
+            } catch (e) {
+                // Reported once, by the theme that has the problem; one that only extends it says so.
+                throw e.circle || chain.length ? e : new Error(`"extends": theme "${info.extends}" has a problem (${e.message})`);
+            }
+        }
+        const pageType = info.pageType ?? parent?.pageType ?? DEFAULT_PAGE_TYPE;
+        if (typeof pageType !== 'string' || !pageType) {
+            throw new Error('"pageType" must name a page type, e.g. cv');
+        }
+        if (parent && parent.pageType !== pageType) {
+            throw new Error(`it lays out "${pageType}" pages, but "${info.extends}" lays out "${parent.pageType}" pages`);
+        }
+        const layout = info.layout !== undefined || !parent ? await read('layout', info.layout) : null;
+        const style = info.style !== undefined || !parent ? await read('style', info.style) : null;
+        const templates = new Map(parent?.templates ?? []);
+        for (const [type, file] of Object.entries(info.templates ?? {})) {
+            const t = await read(`templates.${type}`, file);
+            templates.set(type, compile(t.text, env, t.full));
+            if (!types.has(type)) {
+                errors.push(`${where}: "templates" names unknown type "${type}"`);
+            }
+        }
+        const theme = {
+            id,
+            name: info.name ?? id,
+            description: info.description ?? '',
+            builtIn: source.builtIn,
+            extends: parent?.id ?? null,
+            pageType,
+            layout: layout ? compile(layout.text, env, layout.full) : parent.layout,
+            css: [parent?.css, style?.text].filter(css => css !== undefined).join('\n'),
+            templates,
+        };
+        themes.set(id, theme);
+        return theme;
+    };
+    for (const [id, { where }] of infos) {
+        try {
+            await build(id);
+        } catch (e) {
+            errors.push(`${where}: ${e.message}`);
+        }
+    }
+    return themes;
+}
+
+/** The block types, themes and labels of the database at `root`, with the app's own. */
+export async function loadRegistry(root, { builtIn = BUILT_IN_DIR } = {}) {
+    const sources = sourcesOf(root, builtIn);
     const errors = [];
-    const env = new nunjucks.Environment(new nunjucks.FileSystemLoader(definitionsDir, { noCache: true }), {
+    const env = new nunjucks.Environment(new nunjucks.FileSystemLoader(sources.map(s => s.dir), { noCache: true }), {
         autoescape: true,
         throwOnUndefined: false,
     });
     installFilters(env);
 
+    const vault = sources.find(source => !source.builtIn);
+    await ownNames(vault, entries(vault.dir, e => e.isFile()), 'definitions', errors);
+
     const ajv = new Ajv2020({ allErrors: true, strict: false });
-    const schemaDir = path.join(definitionsDir, 'schemas');
-    let schemaFiles = [];
-    try {
-        schemaFiles = (await fsp.readdir(schemaDir)).filter(f => f.endsWith('.json')).sort();
-    } catch (e) {
-        if (e.code !== 'ENOENT') {
-            throw e;
-        }
-    }
-    for (const file of schemaFiles) {
-        try {
-            const schema = JSON.parse(await fsp.readFile(path.join(schemaDir, file), 'utf8'));
-            ajv.addSchema(schema, schema.$id ?? file);
-        } catch (e) {
-            errors.push(`schemas/${file}: ${e.message}`);
-        }
-    }
-
-    const sharedLabels = (await readOptional(path.join(definitionsDir, 'locale.yml'), parseYaml).catch(e => {
-        errors.push(e.message);
-    })) ?? {};
-
-    const types = new Map();
-    for (const id of await subdirs(path.join(definitionsDir, 'blocks'))) {
-        const dir = path.join(definitionsDir, 'blocks', id);
-        try {
-            const source = await readOptional(path.join(dir, 'template.njk'));
-            if (source === undefined) {
-                errors.push(`blocks/${id}: template.njk is missing`);
-                continue;
-            }
-            const info = (await readOptional(path.join(dir, 'type.yml'), parseYaml)) ?? {};
-            const schema = await readOptional(path.join(dir, 'schema.json'), JSON.parse);
-            const type = {
-                id,
-                name: info.name ?? id,
-                description: info.description ?? '',
-                labels: info.labels ?? {},
-                skeleton: info.skeleton ?? { fields: {}, content: [] },
-                schema: schema ?? null,
-                validate: schema ? ajv.compile(schema) : null,
-                template: compile(source, env, path.join(dir, 'template.njk')),
-            };
-            types.set(id, type);
-        } catch (e) {
-            errors.push(`blocks/${id}: ${e.message}`);
-        }
-    }
-
-    const themes = new Map();
-    const dbRoot = path.resolve(root);
-    for (const id of await subdirs(path.join(definitionsDir, 'themes'))) {
-        const dir = path.join(definitionsDir, 'themes', id);
-        const where = `themes/${id}`;
-        try {
-            const info = await readOptional(path.join(dir, 'theme.yml'), parseYaml);
-            if (info === undefined) {
-                errors.push(`${where}: theme.yml is missing`);
-                continue;
-            }
-            const read = async (key, file) => {
-                if (typeof file !== 'string' || !file) {
-                    throw new Error(`"${key}" must name a file`);
-                }
-                const full = path.resolve(dir, file);
-                if (!full.startsWith(dbRoot + path.sep)) {
-                    throw new Error(`"${key}": ${file} is outside the database`);
-                }
-                const text = await readOptional(full);
-                if (text === undefined) {
-                    throw new Error(`"${key}": ${file} not found`);
-                }
-                return { text, full };
-            };
-            const pageType = info.pageType ?? DEFAULT_PAGE_TYPE;
-            if (typeof pageType !== 'string' || !pageType) {
-                throw new Error('"pageType" must name a page type, e.g. cv');
-            }
-            const layout = await read('layout', info.layout);
-            const style = await read('style', info.style);
-            const templates = new Map();
-            for (const [type, file] of Object.entries(info.templates ?? {})) {
-                const t = await read(`templates.${type}`, file);
-                templates.set(type, compile(t.text, env, t.full));
-                if (!types.has(type)) {
-                    errors.push(`${where}: "templates" names unknown type "${type}"`);
-                }
-            }
-            themes.set(id, {
-                id,
-                name: info.name ?? id,
-                description: info.description ?? '',
-                pageType,
-                layout: compile(layout.text, env, layout.full),
-                css: style.text,
-                templates,
-            });
-        } catch (e) {
-            errors.push(`${where}: ${e.message}`);
-        }
-    }
+    await loadSchemas(sources, ajv, errors);
+    const sharedLabels = await loadLabels(sources, errors);
+    const types = await loadTypes(sources, env, ajv, errors);
+    const themes = await buildThemes(await readThemes(sources, errors), types, env, errors);
     const fallbackLayout = compile(FALLBACK_LAYOUT, env, 'fallback-layout.njk');
 
     return {

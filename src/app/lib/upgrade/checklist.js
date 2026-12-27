@@ -18,8 +18,8 @@ export function findObsidianVault(dir) {
 /** The items to confirm, as sentences; `steps` may add their own `checks`. */
 export function checklist({ root, backupParent, vault, steps = [] }) {
     const vaultItem = vault
-        ? `The Obsidian vault that holds the database (${vault}) is backed up: the backup made here covers only the database.`
-        : 'If the database is inside an Obsidian vault, that vault is backed up: the backup made here covers only the database.';
+        ? `The Obsidian vault that holds the database (${vault}) is backed up BY YOU: the backup made here covers ONLY the database.`
+        : 'If the database is inside an Obsidian vault, that vault is backed up BY YOU: the backup made here covers ONLY the database.';
     return [
         `The backup goes to ${backupParent ?? 'the folder given with --backup'}, which is outside every Obsidian vault and every folder a sync service or another app watches for notes; otherwise every record is seen twice.`,
         vaultItem,

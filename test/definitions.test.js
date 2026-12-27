@@ -125,3 +125,13 @@ test('extends: unknown, circular and mismatched themes are reported', async t =>
     assert.match(errors, /^themes\/child: "extends": theme "lost" has a problem/m);
     assert.deepEqual([...registry.themes.keys()].sort(), ['default', 'modern']);
 });
+
+test('the app\'s own files not named "_…" are reported, so they cannot hide the database\'s', async t => {
+    const db = await tempDb();
+    const builtIn = await builtInFixture(t);
+    t.after(db.cleanup);
+    await writeFiles(builtIn, { 'macros.njk': '', 'blocks/note/template.njk': '' });
+    const errors = (await loadRegistry(db.dir, { builtIn })).errors.join('\n');
+    assert.match(errors, /^app: definitions\/macros\.njk: the app's own names start with "_"$/m);
+    assert.match(errors, /^app: blocks\/note: the app's own names start with "_"$/m);
+});

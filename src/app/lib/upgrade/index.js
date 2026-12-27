@@ -223,6 +223,11 @@ async function copyDatabase(from, to) {
     await fsp.cp(from, to, { recursive: true, errorOnExist: true, force: false, preserveTimestamps: true });
 }
 
+/** The notes on the plan's files, as `path: note`: what a reader of the plan should check. */
+export function planNotes(plan) {
+    return plan.steps.flatMap(step => step.changes.filter(change => change.note).map(change => `${change.path}: ${change.note}`));
+}
+
 /** The plan as text, with a diff for each file written. */
 export function formatPlan(plan) {
     if (!plan.steps.length) {

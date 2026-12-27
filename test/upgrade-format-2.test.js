@@ -12,6 +12,7 @@ import { renderPage } from '../src/app/lib/render.js';
 import { parseRecordText, timestamp, withNewMetadata } from '../src/app/lib/record.js';
 
 const CREATED = '2026-01-01T19:04:05.000Z';
+const IDS = new Set(['a', 'ok']);
 const TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 
 const FORMAT_1 = {
@@ -93,38 +94,39 @@ test('format 2: the plan takes created times from the database itself, not the s
 
 test('format 2: record edits that would change more than the keys fall back to writing the frontmatter out whole', () => {
     const text = '---\ntype: job\n# gone\ncontent:\n  - meta:\n      - A heading named meta\n---\n';
-    const upgraded = upgradeRecordText(text, 'x', CREATED);
+    const upgraded = upgradeRecordText(text, 'x', CREATED, IDS);
     assert.match(upgraded.note, /written out whole/);
     const { data } = parseRecordText(upgraded.text);
     assert.deepEqual(data, { type: 'job', content: [{ meta: ['A heading named meta'] }], metadata: { created: CREATED } });
 });
 
 test('format 2: records it cannot upgrade safely', () => {
-    assert.throws(() => upgradeRecordText('---\nmeta: {A: 1}\nfields: {B: 2}\n---\n', 'data/blocks/x.yml.md', CREATED), /x\.yml\.md: has both "meta" and "fields"/);
-    assert.throws(() => upgradeRecordText('---\nmetadata: mine\n---\n', 'x', CREATED), /"metadata" is now kept by the app/);
-    const broken = upgradeRecordText('---\nmeta: [\nuse: "[[a.yml]]"\n---\nbody\n', 'x', CREATED);
+    assert.throws(() => upgradeRecordText('---\nmeta: {A: 1}\nfields: {B: 2}\n---\n', 'data/blocks/x.yml.md', CREATED, IDS), /x\.yml\.md: has both "meta" and "fields"/);
+    assert.throws(() => upgradeRecordText('---\nmetadata: mine\n---\n', 'x', CREATED, IDS), /"metadata" is now kept by the app/);
+    const broken = upgradeRecordText('---\nmeta: [\nuse: "[[a.yml]]"\n---\nbody\n', 'x', CREATED, IDS);
     assert.equal(broken.text, '---\nfields: [\nuse: "[[a.icv]]"\n---\nbody\n');
     assert.match(broken.note, /cannot be read/);
 });
 
 test('format 2: a record keeps a created time it already has, and one without frontmatter gets some', () => {
-    const kept = upgradeRecordText('---\nmetadata:\n  created: "2001-01-01T00:00:00Z"\n---\n', 'x', CREATED);
+    const kept = upgradeRecordText('---\nmetadata:\n  created: "2001-01-01T00:00:00Z"\n---\n', 'x', CREATED, IDS);
     assert.equal(parseRecordText(kept.text).data.metadata.created, '2001-01-01T00:00:00Z');
-    assert.equal(upgradeRecordText('Just a body\n', 'x', CREATED).text, `---\nmetadata:\n  created: "${CREATED}"\n---\nJust a body\n`);
+    assert.equal(upgradeRecordText('Just a body\n', 'x', CREATED, IDS).text, `---\nmetadata:\n  created: "${CREATED}"\n---\nJust a body\n`);
 });
 
 test('format 2: keys already under metadata are kept, with created added', () => {
-    const block = upgradeRecordText('---\ntitle: A\nmetadata:\n  # where it came from\n  source: LinkedIn\nlang: en\n---\n', 'x', CREATED);
+    const block = upgradeRecordText('---\ntitle: A\nmetadata:\n  # where it came from\n  source: LinkedIn\nlang: en\n---\n', 'x', CREATED, IDS);
     assert.equal(block.text, `---\ntitle: A\nmetadata:\n  # where it came from\n  source: LinkedIn\n  created: "${CREATED}"\nlang: en\n---\n`);
     assert.equal(block.note, undefined);
-    const flow = upgradeRecordText('---\nmetadata: {source: LinkedIn}\n---\n', 'x', CREATED);
+    const flow = upgradeRecordText('---\nmetadata: {source: LinkedIn}\n---\n', 'x', CREATED, IDS);
     assert.deepEqual(parseRecordText(flow.text).data.metadata, { source: 'LinkedIn', created: CREATED });
     assert.match(flow.note, /written out whole/);
 });
 
-test('format 2: links in every spelling of a record name', () => {
-    assert.equal(renameLinks('[[a.yml]] [[a.yml.md]] [[a.yml#h]] [[a.yml|A]] [[a]] [[b.md]] [[ok.icv]]'),
-        '[[a.icv]] [[a.icv]] [[a.icv#h]] [[a.icv|A]] [[a]] [[b.md]] [[ok.icv]]');
+test('format 2: links to records, in every spelling format 1 renames', () => {
+    assert.equal(renameLinks('[[a.yml]] [[a.yml.md]] [[a.yml#h]] [[a.yml|A]] [[dir/a.yml]] [[a]] [[a.md]] [[ok.icv]]', IDS),
+        '[[a.icv]] [[a.icv]] [[a.icv#h]] [[a.icv|A]] [[dir/a.icv]] [[a]] [[a.md]] [[ok.icv]]');
+    assert.equal(renameLinks('[[settings.yml]] [[notes/plan.yml.md]]', IDS), '[[settings.yml]] [[notes/plan.yml.md]]', 'links to files that are not records stay');
 });
 
 test('format 2: definitions', () => {

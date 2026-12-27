@@ -1,9 +1,19 @@
-// Checks the whole database: unreadable files, unknown types and themes,
-// broken `use` links and cycles, schema violations, and stale, unused or
-// hidden page references.
+// Checks the whole database: unreadable files, notes that are not records,
+// unknown types and themes, broken `use` links and cycles, schema
+// violations, and stale, unused or hidden page references.
+import fs from 'node:fs';
+import path from 'node:path';
+import { EXT, isRecordFile } from './record.js';
 import { BLOCKS, PAGES, Resolver, isHiddenType } from './resolve.js';
 import { parseLink } from './links.js';
 import { renderPage } from './render.js';
+
+/** Markdown files in the collections that the store leaves out, as [collection, file]. */
+function notRecords(store) {
+    return [...store.collections.keys()].flatMap(collection => fs.readdirSync(path.join(store.dataDir, collection))
+        .filter(file => file.endsWith('.md') && !file.startsWith('.') && !isRecordFile(file))
+        .map(file => [collection, file]));
+}
 
 export function checkDatabase({ store, registry, config }) {
     const issues = [];
@@ -11,6 +21,9 @@ export function checkDatabase({ store, registry, config }) {
 
     for (const message of registry.errors) {
         add('error', 'definitions', null, message);
+    }
+    for (const [collection, file] of notRecords(store)) {
+        add('warning', collection, null, `${file} is not read: record files end with ${EXT}`);
     }
 
     const resolver = new Resolver(store);

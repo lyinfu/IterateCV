@@ -49,6 +49,20 @@ test('use chains, cycles and missing bases', async t => {
     assert.ok(issues.some(i => i.startsWith('loop-a:')));
 });
 
+test('notes in the collections that are not records are reported', async t => {
+    const db = await tempDb();
+    t.after(db.cleanup);
+    await db.write('data/blocks/old.yml.md', '---\ntype: skill\n---\n');
+    await db.write('data/blocks/plain.md', '');
+    await db.write('data/blocks/.hidden.md', '');
+    await db.write('data/blocks/image.png', '');
+    const issues = checkDatabase(db.ctx).map(i => `${i.level} ${i.collection}: ${i.message}`);
+    assert.deepEqual(issues, [
+        'warning blocks: old.yml.md is not read: record files end with .icv.md',
+        'warning blocks: plain.md is not read: record files end with .icv.md',
+    ]);
+});
+
 test('schema problems and broken entries are warnings, not failures', async t => {
     const db = await tempDb();
     t.after(db.cleanup);

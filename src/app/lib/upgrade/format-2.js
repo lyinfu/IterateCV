@@ -1,6 +1,7 @@
 // Format 1 → 2:
 //   - `meta/` becomes `definitions/`, and its `types/` becomes `blocks/`
-//   - records are named `<id>.icv.md` (was `.yml.md`), linked as `[[id.icv]]`
+//   - records are named `<id>.icv.md` (was `.yml.md`), linked as `[[id.icv]]`;
+//     only links to the database's own records are renamed
 //   - a block's `meta` (and a page entry's, and a reference copy's) becomes
 //     `fields`; `settings.hiddenMeta` becomes `hiddenFields`
 //   - every record whose frontmatter can be read gets `metadata.created`,
@@ -43,8 +44,10 @@ async function planFormat2(root, { source = root } = {}) {
     return [...await planDefinitions(root), ...await planRecords(root, source)];
 }
 
-export function renameLinks(text) {
-    return text.replace(/\[\[([^[\]|#]+?)\.yml(?:\.md)?((?:[#|][^\]]*)?)\]\]/g, '[[$1.icv$2]]');
+/** `text` with `[[id.yml]]` and `[[id.yml.md]]` links to the records named in `ids` spelled `[[id.icv]]`. */
+export function renameLinks(text, ids) {
+    return text.replace(/\[\[([^[\]|#]+?)\.yml(?:\.md)?((?:[#|][^\]]*)?)\]\]/g,
+        (link, name, rest) => (ids.has(name.split('/').pop().trim()) ? `[[${name}.icv${rest}]]` : link));
 }
 
 /** A copy of `mapping` with key `from` named `to`, in the same place; throws when both are there. */
@@ -58,21 +61,21 @@ function renameKey(mapping, from, to, where) {
     return Object.fromEntries(Object.entries(mapping).map(([k, v]) => [k === from ? to : k, v]));
 }
 
-function deepRenameLinks(value) {
+function deepRenameLinks(value, ids) {
     if (typeof value === 'string') {
-        return renameLinks(value);
+        return renameLinks(value, ids);
     }
     if (Array.isArray(value)) {
-        return value.map(deepRenameLinks);
+        return value.map(v => deepRenameLinks(v, ids));
     }
     if (isMapping(value)) {
-        return Object.fromEntries(Object.entries(value).map(([k, v]) => [renameLinks(k), deepRenameLinks(v)]));
+        return Object.fromEntries(Object.entries(value).map(([k, v]) => [renameLinks(k, ids), deepRenameLinks(v, ids)]));
     }
     return value;
 }
 
 /** A record's data in format 2, without its metadata. */
-export function upgradeRecordData(data, where) {
+export function upgradeRecordData(data, where, ids) {
     const out = renameKey(data, 'meta', 'fields', where);
     if (Array.isArray(out.sections)) {
         out.sections = out.sections.map((section, si) => (isMapping(section) && Array.isArray(section.blocks)
@@ -86,7 +89,7 @@ export function upgradeRecordData(data, where) {
     if (isMapping(out.settings)) {
         out.settings = renameKey(out.settings, 'hiddenMeta', 'hiddenFields', `${where}, settings`);
     }
-    return deepRenameLinks(out);
+    return deepRenameLinks(out, ids);
 }
 
 /** Renames YAML keys line by line: `meta:` (at `minIndent` or deeper) and `hiddenMeta:`. */
@@ -142,38 +145,43 @@ async function planRecords(root, source) {
     const changes = [];
     const dataDir = path.join(root, 'data');
     const collections = (await listDir(dataDir)).filter(e => e.isDirectory() && !e.name.startsWith('.'));
+    const filesOf = new Map();
     for (const collection of collections.map(e => e.name).sort()) {
-        const files = (await listDir(path.join(dataDir, collection)))
+        filesOf.set(collection, (await listDir(path.join(dataDir, collection)))
             .filter(e => e.isFile() && e.name.endsWith(OLD_EXT) && !e.name.startsWith('.'))
             .map(e => e.name)
-            .sort();
+            .sort());
+    }
+    const ids = new Set([...filesOf.values()].flat().map(file => file.slice(0, -OLD_EXT.length)));
+    for (const [collection, files] of filesOf) {
         for (const file of files) {
             const from = `data/${collection}/${file}`;
             const to = `data/${collection}/${file.slice(0, -OLD_EXT.length)}${NEW_EXT}`;
             const before = await fsp.readFile(path.join(root, from), 'utf8');
             const created = await createdTime(path.join(source, from));
-            changes.push({ op: 'move', from, to }, { op: 'write', path: to, before, ...upgradeRecordText(before, from, created) });
+            changes.push({ op: 'move', from, to }, { op: 'write', path: to, before, ...upgradeRecordText(before, from, created, ids) });
         }
     }
     return changes;
 }
 
-export function upgradeRecordText(text, where, created) {
+/** A record's text in format 2; `ids` are the database's records, the links to which are renamed. */
+export function upgradeRecordText(text, where, created, ids) {
     let parts;
     let data;
     try {
         parts = splitFrontmatter(text);
         data = parseYaml(parts.yaml);
     } catch (e) {
-        const edited = renameLinks(renameYamlKeys(text));
+        const edited = renameLinks(renameYamlKeys(text), ids);
         return { text: edited, note: `its frontmatter cannot be read (${e.message}): only links and keys were renamed; check it` };
     }
     if (data.metadata !== undefined && !isMapping(data.metadata)) {
         throw new Error(`${where}: "metadata" is now kept by the app; rename this key, then upgrade`);
     }
     const { metadata, ...rest } = data;
-    const expected = upgradeRecordData(rest, where);
-    let edited = renameLinks(renameYamlKeys(parts.yaml));
+    const expected = upgradeRecordData(rest, where, ids);
+    let edited = renameLinks(renameYamlKeys(parts.yaml), ids);
     if (metadata?.created === undefined) {
         expected.metadata = { ...metadata, created };
         edited = withCreated(edited, created, metadata) ?? '';
@@ -182,7 +190,7 @@ export function upgradeRecordText(text, where, created) {
     }
     const { text: yaml, note } = checkedYaml(edited, expected);
     const hasFrontmatter = /^\uFEFF?---[ \t]*\r?\n/.test(text);
-    const body = renameLinks(parts.body);
+    const body = renameLinks(parts.body, ids);
     const upgraded = hasFrontmatter || yaml.trim() ? `---\n${yaml.replace(/\s+$/, '')}\n---\n${body}` : body;
     return note ? { text: upgraded, note } : { text: upgraded };
 }

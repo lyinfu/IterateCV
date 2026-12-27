@@ -74,13 +74,13 @@ export async function createApp(config) {
     store.on('change', event => broadcast(event.collection === BLOCKS && event.id
         ? { ...event, base: parseLink(store.get(BLOCKS, event.id)?.data?.use) ?? null }
         : event));
-    store.on('meta', async () => {
+    store.on('definitions', async () => {
         try {
             app.registry = await loadRegistry(config.general.dataDir);
         } catch (e) {
-            console.error(`reloading meta failed: ${e.message}`);
+            console.error(`reloading definitions failed: ${e.message}`);
         }
-        broadcast({ meta: true });
+        broadcast({ definitions: true });
     });
     store.on('error', e => console.error(e));
     return app;
@@ -114,8 +114,8 @@ async function readJson(req) {
 
 /** A short label for a list: a title, a name, or the start of the first content item. */
 function labelOf(data) {
-    if (data.title || data.meta?.FormalName) {
-        return String(data.title ?? data.meta.FormalName);
+    if (data.title || data.fields?.FormalName) {
+        return String(data.title ?? data.fields.FormalName);
     }
     let first = Array.isArray(data.content) ? data.content[0] : undefined;
     if (first && typeof first === 'object') {
@@ -225,7 +225,7 @@ export async function handle(app, req, res) {
         return;
     }
 
-    if (method === 'GET' && area === 'meta') {
+    if (method === 'GET' && area === 'definitions') {
         const { registry } = app;
         return send(res, 200, {
             format: store.dbInfo.format,
@@ -237,7 +237,7 @@ export async function handle(app, req, res) {
             types: [...registry.types.values()].map(t => ({
                 id: t.id, name: t.name, description: t.description, skeleton: t.skeleton, schema: t.schema,
             })),
-            themes: [...registry.themes.values()].map(t => ({ id: t.id, name: t.name, description: t.description })),
+            themes: [...registry.themes.values()].map(t => ({ id: t.id, name: t.name, description: t.description, pageType: t.pageType })),
         });
     }
 

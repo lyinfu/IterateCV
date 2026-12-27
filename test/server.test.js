@@ -46,9 +46,9 @@ test('API: list, read, preview, create, update with conflicts, port, render', as
     assert.match((await call('/paged-preview.js')).body, /window\.PagedConfig/);
     assert.match((await call('/preview-overlay.js')).body, /globalThis\.previewOverlay = /);
     assert.match((await call('/preview-frame.js')).body, /globalThis\.previewFrame = /);
-    const meta = (await call('/api/meta')).body;
-    assert.deepEqual(meta.types.map(x => x.id), ['award', 'education', 'employment', 'profile', 'skill', 'statement']);
-    assert.equal(meta.defaultLang, 'fr');
+    const definitions = (await call('/api/definitions')).body;
+    assert.deepEqual(definitions.types.map(x => x.id), ['award', 'education', 'employment', 'profile', 'skill', 'statement']);
+    assert.equal(definitions.defaultLang, 'fr');
 
     const blocks = (await call('/api/data/blocks')).body;
     const variant = blocks.find(b => b.id === 'speedwagon-parody-5mz1rk');
@@ -106,7 +106,7 @@ test('API: list, read, preview, create, update with conflicts, port, render', as
     assert.match(untitledPage.body.id, /^cv-[0-9a-z]{6}$/);
     const skill = await call('/api/data/blocks', { method: 'POST', body: { yaml: 'type: skill\ncontent: ["🚀"]' } });
     assert.match(skill.body.id, /^skill-[0-9a-z]{6}$/);
-    const inherited = await call('/api/data/blocks', { method: 'POST', body: { data: { use: '[[stardust-crusaders-expedition-8wd4ph.yml]]' } } });
+    const inherited = await call('/api/data/blocks', { method: 'POST', body: { data: { use: '[[stardust-crusaders-expedition-8wd4ph.icv]]' } } });
     assert.match(inherited.body.id, /^employment-[0-9a-z]{6}$/, 'a variant is named after the type it inherits');
     const dupZh = await call(`/api/data/pages/${encodeURIComponent(zh.body.id)}/duplicate`, { method: 'POST', body: { title: '✨' } });
     assert.match(dupZh.body.id, /^cv-[0-9a-z]{6}$/);
@@ -117,11 +117,15 @@ test('API: list, read, preview, create, update with conflicts, port, render', as
     assert.equal(dupPage.status, 201);
     assert.match(dupPage.body.id, /^joseph-joestar-default-en-copy-[0-9a-z]{6}$/);
     assert.equal(dupPage.body.data.title, 'Joseph Joestar — Default (EN) (copy)');
-    assert.equal(dupPage.body.yaml, page.yaml.replace('title: Joseph Joestar — Default (EN)', 'title: Joseph Joestar — Default (EN) (copy)'));
+    const createdIn = yaml => yaml.match(/\n {2}created: "([^"]+)"/)?.[1];
+    assert.equal(dupPage.body.yaml, page.yaml
+        .replace('title: Joseph Joestar — Default (EN)', 'title: Joseph Joestar — Default (EN) (copy)')
+        .replace(createdIn(page.yaml), createdIn(dupPage.body.yaml)), 'the same, but for its title and its own created time');
+    assert.ok(createdIn(dupPage.body.yaml) > createdIn(page.yaml));
     // A block without a title gets one, at the top; the body is kept.
     const dupBlock = await call('/api/data/blocks/speedwagon-anti-vampire-programme-2hx8c5/duplicate', { method: 'POST', body: { title: 'Speedwagon, again' } });
     assert.match(dupBlock.body.yaml, /^title: Speedwagon, again\nremarks: /);
-    assert.equal(dupBlock.body.data.meta.StartDate, '1938-03-01');
+    assert.equal(dupBlock.body.data.fields.StartDate, '1938-03-01');
     assert.equal((await call('/api/data/blocks/nothing/duplicate', { method: 'POST', body: {} })).status, 404);
 
     const html = await call('/render/default-en-3fr8ws');
@@ -156,7 +160,7 @@ test('API: a block previews with its whole family, the open one marked, drafts i
     assert.match(family.html, /Ultimate Evil Scheme Coordinator/);
     assert.match(family.html, /deployed Hamon techniques/);
 
-    const moved = await preview('speedwagon-parody-5mz1rk', 'title: Moved\nuse: "[[stardust-crusaders-expedition-8wd4ph.yml]]"\n');
+    const moved = await preview('speedwagon-parody-5mz1rk', 'title: Moved\nuse: "[[stardust-crusaders-expedition-8wd4ph.icv]]"\n');
     assert.ok(moved.variants.some(v => v.id === 'stardust-crusaders-expedition-8wd4ph' && v.depth === 0));
     assert.ok(!moved.variants.some(v => v.id === 'speedwagon-hamon-focus-7bqd3n'));
 
@@ -172,7 +176,7 @@ test('API: a block previews with its whole family, the open one marked, drafts i
     assert.equal((await call('/render/block/speedwagon-parody-5mz1rk?variants&pages')).body, savedFamily.body);
     assert.equal((await call('/render/block/no-such-block')).status, 404);
 
-    const gone = await preview('deleted-elsewhere-1abc23', 'title: Gone\nuse: "[[speedwagon-anti-vampire-programme-2hx8c5.yml]]"\ncontent: [Only in the editor]\n');
+    const gone = await preview('deleted-elsewhere-1abc23', 'title: Gone\nuse: "[[speedwagon-anti-vampire-programme-2hx8c5.icv]]"\ncontent: [Only in the editor]\n');
     assert.equal(gone.variants, undefined, 'a block whose file is gone has no family to show');
     assert.match(gone.warnings[0], /file no longer exists/);
     assert.match(gone.html, /Only in the editor/);
@@ -189,7 +193,7 @@ test('API: a preview names the records it was rendered from', async t => {
     assert.ok(!page.deps.includes('blocks/speedwagon-parody-5mz1rk'), 'a variant the page does not use');
 
     // A draft of another file stands in for its saved file, as when the preview is pinned.
-    const draft = 'title: Pinned Draft\nuse: "[[speedwagon-anti-vampire-programme-2hx8c5.yml]]"\ncontent: [Typed while pinned]\n';
+    const draft = 'title: Pinned Draft\nuse: "[[speedwagon-anti-vampire-programme-2hx8c5.icv]]"\ncontent: [Typed while pinned]\n';
     const pinned = await preview({ page: 'default-en-3fr8ws', draft: { collection: 'blocks', id: 'speedwagon-hamon-focus-7bqd3n', yaml: draft } });
     assert.match(pinned.html, /Typed while pinned/);
 
@@ -236,7 +240,7 @@ test('API: a block\'s change event names the block it uses', async t => {
     await reader.read();
     const created = await call('/api/data/blocks', {
         method: 'POST',
-        body: { yaml: 'title: Joining\nuse: "[[speedwagon-parody-5mz1rk.yml]]"\n' },
+        body: { yaml: 'title: Joining\nuse: "[[speedwagon-parody-5mz1rk.icv]]"\n' },
     });
     const event = await nextEvent();
     assert.equal(event.id, created.body.id);
@@ -248,7 +252,7 @@ test('API: writes need JSON, and other hosts are refused', async t => {
     const res = await fetch(`http://127.0.0.1:${port}/api/data/blocks`, { method: 'POST', body: '{}', headers: { 'content-type': 'text/plain' } });
     assert.equal(res.status, 415);
     const status = await new Promise((resolve, reject) => {
-        http.get({ host: '127.0.0.1', port, path: '/api/meta', headers: { host: 'evil.example' } }, r => {
+        http.get({ host: '127.0.0.1', port, path: '/api/definitions', headers: { host: 'evil.example' } }, r => {
             r.resume();
             resolve(r.statusCode);
         }).on('error', reject);
@@ -261,7 +265,7 @@ test('API: a broken file is returned with its text and error', async t => {
     const { call, db } = await serve(t);
     const text = '---\ntype: skill\ncontent: [a\n---\nMy notes\n';
     let res;
-    await writeUntilSeen(() => db.write('data/blocks/bad.yml.md', text), async () => {
+    await writeUntilSeen(() => db.write('data/blocks/bad.icv.md', text), async () => {
         res = await call('/api/data/blocks/bad');
         return res.status === 200;
     });

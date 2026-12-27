@@ -1,12 +1,13 @@
 // Turns block records and page entries into complete blocks.
 //
 // A block can `use` another block and extend it:
-//   - `meta` fields override the base's one by one; a field set to nothing
+//   - `fields` override the base's one by one; a field set to nothing
 //     (`EndDate:`) overrides it to empty
 //   - `content` replaces the base's content as a whole
 //   - `type` must match the base's, if both set it
 //   - any other key (e.g. `lang`, `title`) overrides the base's
-//   - `remarks` are notes about one record: never inherited or rendered
+//   - `remarks` (notes) and `metadata` (kept by the app) belong to one
+//     record: never inherited or rendered
 // Chains (variant -> base -> ...) are followed; cycles are errors.
 import { AppError } from './errors.js';
 import { parseLink, toLink } from './links.js';
@@ -19,8 +20,8 @@ export class ResolveError extends Error {}
 const isMapping = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 
 export function mergeBlock(base, own) {
-    if (own.meta !== undefined && own.meta !== null && !isMapping(own.meta)) {
-        throw new ResolveError('"meta" must be a mapping');
+    if (own.fields !== undefined && own.fields !== null && !isMapping(own.fields)) {
+        throw new ResolveError('"fields" must be a mapping');
     }
     if (own.content !== undefined && own.content !== null && !Array.isArray(own.content)) {
         throw new ResolveError('"content" must be a list');
@@ -28,22 +29,22 @@ export function mergeBlock(base, own) {
     if (base.type && own.type && base.type !== own.type) {
         throw new ResolveError(`type "${own.type}" does not match "${base.type}" of the block it uses`);
     }
-    const { use, meta, content, remarks, ...rest } = own;
+    const { use, fields, content, remarks, metadata, ...rest } = own;
     return {
         ...base,
         ...rest,
         type: own.type ?? base.type,
-        meta: { ...(base.meta ?? {}), ...(meta ?? {}) },
+        fields: { ...(base.fields ?? {}), ...(fields ?? {}) },
         content: content ?? base.content ?? [],
     };
 }
 
 /**
- * Whether a page's `settings.hiddenMeta` hides a field of a block type.
+ * Whether a page's `settings.hiddenFields` hides a field of a block type.
  * Entries are a field name (hidden in every type) or "type.field".
  */
 export function isHiddenField(settings, type, field) {
-    const hidden = Array.isArray(settings?.hiddenMeta) ? settings.hiddenMeta : [];
+    const hidden = Array.isArray(settings?.hiddenFields) ? settings.hiddenFields : [];
     return hidden.includes(field) || hidden.includes(`${type}.${field}`);
 }
 
@@ -56,10 +57,10 @@ export function isHiddenType(settings, type) {
  * and without the fields the page's settings hide.
  */
 export function snapshot(block, settings = undefined) {
-    const { id, chain, type, meta, content, ...rest } = block;
-    const kept = Object.fromEntries(Object.entries(meta ?? {}).filter(([k]) => !isHiddenField(settings, type, k)));
+    const { id, chain, type, fields, content, ...rest } = block;
+    const kept = Object.fromEntries(Object.entries(fields ?? {}).filter(([k]) => !isHiddenField(settings, type, k)));
     // Written in the order people read a block: what it is, then its fields, then its content.
-    return { type, ...rest, meta: kept, content };
+    return { type, ...rest, fields: kept, content };
 }
 
 function stable(value) {
@@ -131,11 +132,11 @@ export class Resolver {
             throw new ResolveError(`block "${id}" cannot be read: ${record.error}`);
         }
         const data = record.data;
-        let base = { meta: {}, content: [], chain: [] };
+        let base = { fields: {}, content: [], chain: [] };
         if (data.use !== undefined) {
             const baseId = parseLink(data.use);
             if (!baseId) {
-                throw new ResolveError(`block "${id}": "use" must be a wikilink such as "[[some-block.yml]]"`);
+                throw new ResolveError(`block "${id}": "use" must be a wikilink such as "[[some-block.icv]]"`);
             }
             try {
                 base = this.block(baseId, [...seen, id]);
@@ -158,8 +159,8 @@ export class Resolver {
     /**
      * Resolves one entry of a page section:
      *   {raw: "markdown"}                      rendered as is
-     *   {use: "[[id.yml]]", meta?, content?}   a stored block, with overrides
-     *   {type, meta?, content?}                a block written in the page
+     *   {use: "[[id.icv]]", fields?, content?}   a stored block, with overrides
+     *   {type, fields?, content?}                  a block written in the page
      * When a used block is not in the database, the page's `references` copy
      * is used instead, with a warning.
      */
@@ -173,12 +174,12 @@ export class Resolver {
             }
             return { kind: 'raw', markdown: String(entry.raw ?? '') };
         }
-        let base = { meta: {}, content: [], chain: [] };
+        let base = { fields: {}, content: [], chain: [] };
         let id = null;
         if (entry.use !== undefined) {
             id = parseLink(entry.use);
             if (!id) {
-                throw new ResolveError(`"use" must be a wikilink such as "[[some-block.yml]]", not ${JSON.stringify(entry.use)}`);
+                throw new ResolveError(`"use" must be a wikilink such as "[[some-block.icv]]", not ${JSON.stringify(entry.use)}`);
             }
             const reference = findReference(page.references, id);
             try {
@@ -194,7 +195,7 @@ export class Resolver {
                     throw new ResolveError(`the reference copy of "${id}" must be a mapping`);
                 }
                 warnings.push(`${e.message}; using the page's reference copy of "${id}"`);
-                const { remarks, ...copy } = reference.value;
+                const { remarks, metadata, ...copy } = reference.value;
                 base = { ...copy, chain: [] };
             }
         }

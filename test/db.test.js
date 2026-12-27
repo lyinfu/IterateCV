@@ -17,7 +17,7 @@ test('the example database is clean and renders', async t => {
     assert.deepEqual(warnings, []);
     assert.match(html, /<h1 class="cv-profile__name">Joseph Joestar<\/h1>/);
     assert.doesNotMatch(html, /\+44/, 'Mobile is overridden to empty in the page');
-    assert.match(html, /Position: Vampire Containment Specialist/, 'variant inherits meta from its base');
+    assert.match(html, /Position: Vampire Containment Specialist/, 'variant inherits fields from its base');
     assert.match(html, /Foiled a global catastrophe|foiled a global catastrophe/);
     assert.doesNotMatch(html, /archiving previous wording/, 'hidden headings are left out');
     assert.match(html, /<strong>Core Modules<\/strong>: Breathing Fundamentals, /);
@@ -35,13 +35,13 @@ test('use chains, cycles and missing bases', async t => {
     const resolver = new Resolver(db.store);
     const v = resolver.block('speedwagon-parody-5mz1rk');
     assert.equal(v.type, 'employment');
-    assert.equal(v.meta.StartDate, '1938-03-01');
-    assert.equal(v.meta.FormalName, "Dio's Diabolical Deeds Division");
+    assert.equal(v.fields.StartDate, '1938-03-01');
+    assert.equal(v.fields.FormalName, "Dio's Diabolical Deeds Division");
     assert.deepEqual(v.chain, ['speedwagon-parody-5mz1rk', 'speedwagon-anti-vampire-programme-2hx8c5']);
 
-    await db.store.create('blocks', { data: { use: '[[loop-b.yml]]' } }, { id: 'loop-a' });
+    await db.store.create('blocks', { data: { use: '[[loop-b.icv]]' } }, { id: 'loop-a' });
     await db.store.create('blocks', { data: { use: '[[loop-a]]' } }, { id: 'loop-b' });
-    await db.store.create('blocks', { data: { use: '[[nowhere.yml]]' } }, { id: 'orphan' });
+    await db.store.create('blocks', { data: { use: '[[nowhere.icv]]' } }, { id: 'orphan' });
     assert.throws(() => resolver.block('loop-a'), /circle: loop-a -> loop-b -> loop-a/);
     assert.throws(() => resolver.block('orphan'), /uses "nowhere", which is not found/);
     const issues = checkDatabase(db.ctx).map(i => `${i.id}: ${i.message}`);
@@ -58,8 +58,8 @@ test('schema problems and broken entries are warnings, not failures', async t =>
             sections: [{
                 title: 'X',
                 blocks: [
-                    { type: 'employment', meta: { StartDate: 'soon' } },
-                    { use: '[[missing.yml]]' },
+                    { type: 'employment', fields: { StartDate: 'soon' } },
+                    { use: '[[missing.icv]]' },
                     { raw: 'a', type: 'skill' },
                     { type: 'nonsense' },
                 ],
@@ -83,7 +83,7 @@ test('a standalone page renders without its blocks', async t => {
     const before = renderPage(db.ctx, id).html;
     const { data, warnings } = withReferences(db.store, db.store.get('pages', id).data);
     assert.deepEqual(warnings, []);
-    assert.ok(data.references['[[speedwagon-hamon-focus-7bqd3n.yml]]'].meta.FormalName, 'references are resolved through use');
+    assert.ok(data.references['[[speedwagon-hamon-focus-7bqd3n.icv]]'].fields.FormalName, 'references are resolved through use');
     assert.equal(Object.keys(data).at(-1), 'references');
 
     // A fresh database holding only this page.
@@ -140,7 +140,7 @@ test('the watcher picks up edits made outside the app', async t => {
     let event;
     db.store.on('change', e => e.id === 'outside' && (event = e));
     const text = `---\n${dumpYaml({ type: 'skill', content: ['hi'] })}---\n`;
-    await writeUntilSeen(() => db.write('data/blocks/outside.yml.md', text), () => event);
+    await writeUntilSeen(() => db.write('data/blocks/outside.icv.md', text), () => event);
     assert.equal(event.deleted, false);
     assert.deepEqual(db.store.get('blocks', 'outside').data.content, ['hi']);
 });
@@ -148,7 +148,7 @@ test('the watcher picks up edits made outside the app', async t => {
 test('a broken file loads with an error instead of stopping the database', async t => {
     const db = await tempDb();
     t.after(db.cleanup);
-    await db.write('data/blocks/bad.yml.md', '---\nmeta: [unclosed\n---\n');
+    await db.write('data/blocks/bad.icv.md', '---\nfields: [unclosed\n---\n');
     const store = await new Store(db.dir).load();
     assert.ok(store.get('blocks', 'bad').error);
     assert.equal(store.list('blocks').length, db.store.list('blocks').length + 1);
@@ -158,12 +158,12 @@ test('a broken file keeps its whole text as the source, so it can be seen and re
     const db = await tempDb();
     t.after(db.cleanup);
     const broken = {
-        'bad-yaml': '---\nmeta: [unclosed\n---\nMy notes\n',
+        'bad-yaml': '---\nfields: [unclosed\n---\nMy notes\n',
         'no-closing-line': '---\ntype: skill\ncontent: [a]\n',
         'not-a-mapping': '---\n- a\n- b\n---\n',
     };
     for (const [id, text] of Object.entries(broken)) {
-        await db.write(`data/blocks/${id}.yml.md`, text);
+        await db.write(`data/blocks/${id}.icv.md`, text);
     }
     const store = await new Store(db.dir).load();
     for (const [id, text] of Object.entries(broken)) {
@@ -174,11 +174,11 @@ test('a broken file keeps its whole text as the source, so it can be seen and re
     }
 
     // Once the file is fixed on disk, the source is the frontmatter alone again.
-    await db.write('data/blocks/bad-yaml.yml.md', '---\nmeta: [closed]\n---\nMy notes\n');
+    await db.write('data/blocks/bad-yaml.icv.md', '---\nfields: [closed]\n---\nMy notes\n');
     await store.load();
     const fixed = store.get('blocks', 'bad-yaml');
     assert.equal(fixed.error, null);
-    assert.equal(fixed.yaml, 'meta: [closed]');
+    assert.equal(fixed.yaml, 'fields: [closed]');
     assert.equal(fixed.body, 'My notes\n');
 });
 
@@ -186,8 +186,8 @@ test('a broken file keeps its whole text as the source, so it can be seen and re
 test('a broken file can be repaired by saving its corrected source', async t => {
     const db = await tempDb();
     t.after(db.cleanup);
-    await db.write('data/blocks/bad-yaml.yml.md', '---\ntype: skill\ncontent: [a\n---\nMy notes\n');
-    await db.write('data/blocks/no-closing-line.yml.md', '---\ntype: skill\ncontent: [a]\n');
+    await db.write('data/blocks/bad-yaml.icv.md', '---\ntype: skill\ncontent: [a\n---\nMy notes\n');
+    await db.write('data/blocks/no-closing-line.icv.md', '---\ntype: skill\ncontent: [a]\n');
     const store = await new Store(db.dir).load();
     const repair = async (id, fix) => {
         const { yaml, rev } = store.get('blocks', id);
@@ -203,19 +203,19 @@ test('a broken file can be repaired by saving its corrected source', async t => 
         assert.deepEqual(saved.data, { type: 'skill', content: ['a'] });
     });
     await t.test('bare frontmatter keeps the body of the broken file', async () => {
-        await db.write('data/blocks/bare.yml.md', '---\ntype: [\n---\nMy notes\n');
+        await db.write('data/blocks/bare.icv.md', '---\ntype: [\n---\nMy notes\n');
         await store.load();
         const saved = await repair('bare', () => 'type: skill');
         assert.equal(saved.text, '---\ntype: skill\n---\nMy notes\n');
     });
     await t.test('text that is still broken is refused and the file is left alone', async () => {
-        await db.write('data/blocks/still-bad.yml.md', '---\ntype: [\n---\nMy notes\n');
+        await db.write('data/blocks/still-bad.icv.md', '---\ntype: [\n---\nMy notes\n');
         await store.load();
         await assert.rejects(repair('still-bad', yaml => yaml), /invalid YAML/);
         assert.equal(await fsp.readFile(store.filePath('blocks', 'still-bad'), 'utf8'), '---\ntype: [\n---\nMy notes\n');
     });
     await t.test('an opening line typed into a healthy record does not lose its body', async () => {
-        await db.write('data/blocks/healthy.yml.md', '---\ntype: skill\n---\nMy notes\n');
+        await db.write('data/blocks/healthy.icv.md', '---\ntype: skill\n---\nMy notes\n');
         await store.load();
         const saved = await repair('healthy', yaml => `---\n${yaml}`);
         assert.equal(saved.text, '---\ntype: skill\n---\nMy notes\n');
@@ -232,7 +232,7 @@ test('db.yaml format is checked', async t => {
 test('pages: type, options and unknown keys', async t => {
     const db = await tempDb();
     t.after(db.cleanup);
-    assert.match(db.store.get('pages', 'default-en-3fr8ws').path, /data\/pages\/default-en-3fr8ws\.yml\.md$/);
+    assert.match(db.store.get('pages', 'default-en-3fr8ws').path, /data\/pages\/default-en-3fr8ws\.icv\.md$/);
 
     // A top-level theme is reported; options.theme picks the theme.
     const old = await db.store.create('pages', {
@@ -271,14 +271,14 @@ test('settings: hidden fields and types are left out of reference copies', async
     t.after(db.cleanup);
     const page = db.store.get('pages', 'parody-en-7xn4dq');
     const { data } = withReferences(db.store, page.data);
-    const profile = data.references['[[joseph-joestar-4k7m2q.yml]]'];
-    assert.equal(profile.meta.Mobile, undefined, 'Mobile is hidden in every type');
-    assert.equal(profile.meta.Address, undefined, 'profile.Address is hidden');
-    assert.equal(profile.meta.Email, 'joseph.joestar@hamonmail.com');
+    const profile = data.references['[[joseph-joestar-4k7m2q.icv]]'];
+    assert.equal(profile.fields.Mobile, undefined, 'Mobile is hidden in every type');
+    assert.equal(profile.fields.Address, undefined, 'profile.Address is hidden');
+    assert.equal(profile.fields.Email, 'joseph.joestar@hamonmail.com');
 
     const hidden = withReferences(db.store, { ...page.data, settings: { hiddenTypes: ['profile'] } }).data;
-    assert.equal(hidden.references['[[joseph-joestar-4k7m2q.yml]]'], undefined);
-    assert.ok(hidden.references['[[speedwagon-parody-5mz1rk.yml]]']);
+    assert.equal(hidden.references['[[joseph-joestar-4k7m2q.icv]]'], undefined);
+    assert.ok(hidden.references['[[speedwagon-parody-5mz1rk.icv]]']);
 
     // Saved with the copies, the page is up to date: hidden fields don't count as differences.
     await db.store.update('pages', page.id, { data }, { rev: page.rev });
@@ -288,7 +288,7 @@ test('settings: hidden fields and types are left out of reference copies', async
 test('lang: the page, then the app default, then English', async t => {
     const db = await tempDb();
     t.after(db.cleanup);
-    const sections = [{ blocks: [{ use: '[[speedwagon-hamon-focus-7bqd3n.yml]]' }] }];
+    const sections = [{ blocks: [{ use: '[[speedwagon-hamon-focus-7bqd3n.icv]]' }] }];
     await db.store.create('pages', { data: { type: 'cv', lang: 'zh', sections } }, { id: 'zh-page' });
     await db.store.create('pages', { data: { type: 'cv', sections } }, { id: 'no-lang' });
 
@@ -322,7 +322,7 @@ test('render: with markEntries, each entry says where it is written, also in a s
 test('render: an entry that cannot be rendered keeps its marker on the error box', async t => {
     const db = await tempDb();
     t.after(db.cleanup);
-    const page = await db.store.create('pages', { data: { type: 'cv', title: 'P', sections: [{ blocks: [{ use: '[[nowhere.yml]]' }, { type: 'no-such-type' }] }] } });
+    const page = await db.store.create('pages', { data: { type: 'cv', title: 'P', sections: [{ blocks: [{ use: '[[nowhere.icv]]' }, { type: 'no-such-type' }] }] } });
     const { html } = renderPage(db.ctx, page.id, { markEntries: true });
     assert.equal([...html.matchAll(/class="cv-error" data-entry="0:(\d)"/g)].length, 2);
 });

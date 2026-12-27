@@ -87,13 +87,13 @@ test('the example vault: what becomes what', async () => {
     const block = id => blocks.find(b => b.id === id).data;
     assert.deepEqual(block('empen1-speedwagon'), {
         type: 'employment', lang: 'en',
-        meta: { FormalName: 'Speedwagon Anti-Vampire Programme', Position: 'Vampire Containment Specialist', StartDate: '1938-03-01', EndDate: '1939-03-01', Location: 'Mexico' },
+        fields: { FormalName: 'Speedwagon Anti-Vampire Programme', Position: 'Vampire Containment Specialist', StartDate: '1938-03-01', EndDate: '1939-03-01', Location: 'Mexico' },
     });
     const v1 = block('empen1-speedwagon-1');
-    assert.equal(v1.use, '[[empen1-speedwagon.yml]]');
-    assert.equal(v1.meta, undefined, 'the same fields as its base');
+    assert.equal(v1.use, '[[empen1-speedwagon.icv]]');
+    assert.equal(v1.fields, undefined, 'the same fields as its base');
     assert.deepEqual(v1.content.at(-1), { '-Notes': ['These are my hidden notes, which are not displayed', 'Because the header starts with `-`', 'Useful for archiving previous versions'] });
-    assert.deepEqual(Object.keys(block('empen1-speedwagon-2').meta), ['FormalName', 'Position']);
+    assert.deepEqual(Object.keys(block('empen1-speedwagon-2').fields), ['FormalName', 'Position']);
     assert.deepEqual(block('eduzh1-hamon-academy-1').content, [{ 'Core Modules': ['呼吸基础', '进攻性波纹操控', '波纹操控战斗策略', '击打吸血鬼缓解压力'] }]);
 
     const page = id => pages.find(p => p.id === id).data;
@@ -101,11 +101,11 @@ test('the example vault: what becomes what', async () => {
     assert.equal(en.lang, 'en');
     assert.deepEqual(en.sections.map(s => s.title ?? null), [null, 'Personal Statement', 'Professional Experience', 'Education', 'ACTIVITIES & ACHIEVEMENTS', 'SKILLS & PROFICIENCY']);
     assert.deepEqual(en.sections[4].options, { compact: true });
-    assert.deepEqual(en.sections[2].blocks, [{ use: '[[empen1-speedwagon-1.yml]]' }, { use: '[[empen2-stardust-1.yml]]' }]);
+    assert.deepEqual(en.sections[2].blocks, [{ use: '[[empen1-speedwagon-1.icv]]' }, { use: '[[empen2-stardust-1.icv]]' }]);
     assert.equal(page('rsmzh1-default').lang, 'zh', 'from the zh1 layout that renders it');
     const yml = page('ymlen1');
     assert.equal(yml.lang, 'en');
-    assert.deepEqual(yml.sections[0].blocks[0].use, '[[prfen1.yml]]');
+    assert.deepEqual(yml.sections[0].blocks[0].use, '[[prfen1.icv]]');
     const inlineTypes = yml.sections.flatMap(s => s.blocks).filter(b => b.type).map(b => b.type);
     assert.deepEqual(inlineTypes, ['skill', 'employment'], 'inline blocks get v2 types');
 });
@@ -174,22 +174,22 @@ test('edge cases: missing fields, attachments, own types, YAML CVs with referenc
 
     const store = await new Store(target).load();
     const variant = store.get('blocks', 'empen1-acme-1').data;
-    assert.deepEqual(variant.meta, { Location: null }, 'a field the variant lacks is emptied, not inherited');
-    assert.equal(store.get('blocks', 'prfzh1').data.meta.Avatar, '/blob/me.png');
+    assert.deepEqual(variant.fields, { Location: null }, 'a field the variant lacks is emptied, not inherited');
+    assert.equal(store.get('blocks', 'prfzh1').data.fields.Avatar, '/blob/me.png');
     assert.equal(fs.readFileSync(path.join(target, 'blob', 'me.png'), 'utf8'), 'not really a png');
     assert.equal(store.get('blocks', 'prjen1-rocket').data.type, 'project');
     assert.deepEqual(report.unknownTypes, []);
 
     const cv = store.get('pages', 'cv').data;
-    assert.deepEqual(cv.sections[0].blocks, [{ use: '[[prjen1-rocket.yml]]' }, { use: '[[Nowhere]]' }]);
+    assert.deepEqual(cv.sections[0].blocks, [{ use: '[[prjen1-rocket.icv]]' }, { use: '[[Nowhere]]' }]);
     assert.match(warnings, /CV\.md: \[\[Nowhere\]\] is not a block note/);
 
     const ycv = store.get('pages', 'yaml-cv').data;
     assert.deepEqual(ycv.sections[0].options, { sort: false, compact: true });
     assert.match(warnings, /newlineHeight \(80%\) is not migrated/);
-    assert.deepEqual(ycv.sections[0].blocks[2], { type: 'employment', meta: { FormalName: 'Inline', StartDate: '2021-01-01' } });
-    assert.deepEqual(ycv.settings, { hiddenMeta: ['Mobile', 'profile.Email'], hiddenTypes: ['profile'] });
-    assert.equal(ycv.references['[[empen1-acme-1.yml]]'].meta.FormalName, 'Acme', 'copies are rebuilt from the migrated blocks');
+    assert.deepEqual(ycv.sections[0].blocks[2], { type: 'employment', fields: { FormalName: 'Inline', StartDate: '2021-01-01' } });
+    assert.deepEqual(ycv.settings, { hiddenFields: ['Mobile', 'profile.Email'], hiddenTypes: ['profile'] });
+    assert.equal(ycv.references['[[empen1-acme-1.icv]]'].fields.FormalName, 'Acme', 'copies are rebuilt from the migrated blocks');
     assert.deepEqual(ycv.references['[[Gone]]'], { type: 'skill', content: ['kept copy'] }, 'a missing block keeps its v1 copy');
 
     // Without --types, the unknown code is kept as the type and reported.
@@ -232,16 +232,16 @@ test('--all migrates what would be left out; --strip-codes and --keep-names', as
 
     // --keep-names: the note names are the ids, unless they cannot be (a # breaks links), or are taken.
     assert.deepEqual(ids('blocks'), ['EMPEN1 Acme', 'EMPEN1 Acme 1', 'EMPEN1 Acme 2', 'Overview', 'STMEN1', 'empen2-has-hash']);
-    assert.ok(fs.existsSync(path.join(target, 'data', 'blocks', 'EMPEN1 Acme 1.yml.md')));
+    assert.ok(fs.existsSync(path.join(target, 'data', 'blocks', 'EMPEN1 Acme 1.icv.md')));
     assert.match(warnings, /EMPEN2 Has#Hash\.md: the note name cannot be an id as it is .* "empen2-has-hash"/);
     assert.match(warnings, /old\/EMPEN1 Acme\.md: .*has the same name; links in CVs go to that one/);
     assert.match(warnings, /old\/EMPEN1 Acme\.md: the id "EMPEN1 Acme" is taken by another note, so this one is "EMPEN1 Acme 2"/);
-    assert.equal(store.get('blocks', 'EMPEN1 Acme 2').data.meta.FormalName, 'Other Acme');
+    assert.equal(store.get('blocks', 'EMPEN1 Acme 2').data.fields.FormalName, 'Other Acme');
 
     // --strip-codes: titles from note names lose the code.
     const variant = store.get('blocks', 'EMPEN1 Acme 1').data;
     assert.equal(variant.title, 'Acme 1');
-    assert.equal(variant.use, '[[EMPEN1 Acme.yml]]');
+    assert.equal(variant.use, '[[EMPEN1 Acme.icv]]');
 
     // --all: no type, unreadable frontmatter kept in remarks.
     const overview = store.get('blocks', 'Overview').data;
@@ -300,7 +300,7 @@ test('YAML CVs: marked by `type: cv` in the body or the frontmatter, or starting
         ['e-old', 'en', 'Old'],
         ['f-both', 'en', 'Body wins'],
         ['g-markdown', 'en', 'Markdown'],
-    ].map(([id, lang, title]) => [id, 'cv', lang, [{ title, blocks: [{ use: '[[empen1-acme.yml]]' }] }]]));
+    ].map(([id, lang, title]) => [id, 'cv', lang, [{ title, blocks: [{ use: '[[empen1-acme.icv]]' }] }]]));
     assert.deepEqual(report.pages.map(p => p.format), [...Array(6).fill('YAML'), 'Markdown']);
     assert.deepEqual(report.skipped.map(s => path.basename(s.file)), ['H other.md']);
     assert.deepEqual(report.warnings, [
@@ -336,8 +336,8 @@ test('--all: an old CV without headings, its links to blocks divided by ---, get
 
     const { pages, report } = await planMigration(vault, { all: true });
     assert.deepEqual(pages[0].data.sections, [
-        { blocks: [{ use: '[[prfen1.yml]]' }, { use: '[[prfzh1.yml]]' }] },
-        { blocks: [{ use: '[[sklen1.yml]]' }] },
+        { blocks: [{ use: '[[prfen1.icv]]' }, { use: '[[prfzh1.icv]]' }] },
+        { blocks: [{ use: '[[sklen1.icv]]' }] },
     ], 'links in code, embeds and links to other notes are left out; empty runs are not sections');
     const warnings = report.warnings.map(w => w.message).join('\n');
     assert.match(warnings, /its 2 runs of links to blocks, divided by ---, are sections without titles/);
@@ -359,7 +359,7 @@ test('attachments: links by path find the right file, and files with the same na
     const target = await tempDir(t, 'iteratecv-migrated-');
     const { plan } = await migrate(vault, target);
     const store = await new Store(target).load();
-    const logo = id => store.get('blocks', id).data.meta.Logo;
+    const logo = id => store.get('blocks', id).data.fields.Logo;
     const blob = url => fs.readFileSync(path.join(target, url), 'utf8');
     assert.equal(blob(logo('eduen1-uni')), 'university');
     assert.equal(blob(logo('empen1-co')), 'company');

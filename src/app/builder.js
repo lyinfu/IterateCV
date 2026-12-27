@@ -38,7 +38,7 @@ export function parseLink(value) {
         return null;
     }
     const name = m[1].trim().split('/').pop();
-    return name.replace(/\.yml\.md$/, '').replace(/\.yml$/, '').replace(/\.md$/, '') || null;
+    return name.replace(/\.icv\.md$/, '').replace(/\.icv$/, '') || null;
 }
 
 export const DRAG_TYPES = { block: DRAG_BLOCK };
@@ -109,7 +109,7 @@ export function describeEntry(entry, ctx) {
         };
     }
     return {
-        label: plain(entry.meta?.FormalName ?? entry.title ?? firstContent(entry.content)) || '(untitled)',
+        label: plain(entry.fields?.FormalName ?? entry.title ?? firstContent(entry.content)) || '(untitled)',
         badge: `${ctx.typeName(entry.type) || 'no type'} · in this page`,
         bad: !entry.type,
     };
@@ -334,7 +334,7 @@ export function mountBuilder(container, ctx) {
             } else {
                 const id = e.dataTransfer.getData(DRAG_BLOCK);
                 if (id) {
-                    change(data => blocksOf(sectionsOf(data)[si]).splice(to, 0, { use: `[[${id}.yml]]` }));
+                    change(data => blocksOf(sectionsOf(data)[si]).splice(to, 0, { use: `[[${id}.icv]]` }));
                 }
             }
         });

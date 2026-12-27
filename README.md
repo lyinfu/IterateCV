@@ -13,7 +13,7 @@ The concepts are the same as in [v1](docs/v1/README.md): **blocks** (an experien
 Basically, data entries are modelled in YAML and stored in Markdown frontmatter in a flat-file vault:
 
 - Bullet points are represented as lists.
-- An element such as an experience is modelled as a **block**, containing bullet points or customisable metadata fields in YAML format inside a Markdown file.
+- An element such as an experience is modelled as a **block**, containing bullet points or customisable fields in YAML format inside a Markdown file.
 - A CV/resume is modelled as a **page**, containing blocks wrapped in **sections**, also defined in YAML inside a Markdown file.
   - Blocks can be reused with Obsidian-style links.
 - Storage is flat-file-based and uses Markdown.
@@ -74,7 +74,7 @@ New settings may be added to `config.example.yaml` over time. Settings missing f
 npm test
 npm run doctor                   # Check the whole database
 node src/app/cli.js render <page-id> -o cv.html
-node src/app/cli.js port <page-id> -o standalone.yml.md
+node src/app/cli.js port <page-id> -o standalone.icv.md
 node src/app/cli.js upgrade --dry-run   # After updating the app: show what upgrading your database would change
 node src/app/cli.js upgrade --apply --backup <folder>   # Confirm a checklist, copy the database into <folder>, then upgrade it
 ```
@@ -104,7 +104,7 @@ An experience looks like this:
 type: employment
 lang: en
 title: Speedwagon
-meta:
+fields:
   StartDate: 1987-01-01
   EndDate: 1989-12-31
   Location: Japan/Egypt
@@ -133,18 +133,18 @@ remarks: Uses the parody variant and the Modern theme.
 lang: en
 sections:
   - blocks:
-      - use: "[[joseph-joestar-4k7m2q.yml]]"
+      - use: "[[joseph-joestar-4k7m2q.icv]]"
   - title: EXPERIENCE
     blocks:
-      - use: "[[speedwagon-parody-5mz1rk.yml]]"
-      - use: "[[stardust-leadership-3nv6ty.yml]]"
-        meta:
+      - use: "[[speedwagon-parody-5mz1rk.icv]]"
+      - use: "[[stardust-leadership-3nv6ty.icv]]"
+        fields:
           FormalName: A new name
         content:
           - "This page overrides the content for itself only"
 ```
 
-Reuse a block's content with the `use` keyword. Fields in `meta` can be partially overridden, while `content` can be fully overridden.
+Reuse a block's content with the `use` keyword. Entries in `fields` can be partially overridden, while `content` can be fully overridden.
 
 ### Other Features
 

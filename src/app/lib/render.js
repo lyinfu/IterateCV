@@ -3,7 +3,7 @@ import MarkdownIt from 'markdown-it';
 import { BASE_CSS } from './registry.js';
 import { groupContent } from './filters.js';
 import { parseSort, sortEntries } from './sort.js';
-import { BLOCKS, PAGES, Resolver } from './resolve.js';
+import { BLOCKS, PAGES, Resolver, toLink } from './resolve.js';
 import { AppError } from './errors.js';
 import { PAGE_TYPES, checkCvPage } from './pages.js';
 import { DEFAULTS } from './config.js';
@@ -89,7 +89,7 @@ export function renderPageData({ registry, config = {}, resolver }, pageId, data
         throw new AppError('"sections" must be a list');
     }
     const warnings = [
-        ...registry.errors.map(e => `meta: ${e}`),
+        ...registry.errors.map(e => `definitions: ${e}`),
         ...checkCvPage(data).map(e => `page ${e}`),
     ];
     const pageOptions = data.options && typeof data.options === 'object' ? data.options : {};
@@ -160,7 +160,7 @@ export function renderPageData({ registry, config = {}, resolver }, pageId, data
  */
 export function renderBlockPreview({ store, registry, config = {} }, blockId, { overlay = null, theme, lang } = {}) {
     const resolver = resolverWithBlock(store, overlay, blockId);
-    const sections = [{ blocks: [{ use: `[[${blockId}.yml]]` }], options: { sort: false } }];
+    const sections = [{ blocks: [{ use: toLink(blockId) }], options: { sort: false } }];
     return renderPageData({ registry, config, resolver }, `${blockId} (preview)`, previewPageData(resolver, config, blockId, sections, { theme, lang }));
 }
 
@@ -199,7 +199,7 @@ export function renderVariantsPreview({ store, registry, config = {} }, blockId,
     const sections = variants.map(v => ({
         title: `${'↳ '.repeat(v.depth)}${v.title}`,
         options: { sort: false, class: v.id === marked ? 'cv-variant cv-variant--open' : 'cv-variant' },
-        blocks: [{ use: `[[${v.id}.yml]]` }],
+        blocks: [{ use: toLink(v.id) }],
     }));
     const rendered = renderPageData({ registry, config, resolver }, `${blockId} (variants)`, previewPageData(resolver, config, blockId, sections, { theme, lang }));
     const otherVariantsOpacity = config.preview?.otherVariantsOpacity ?? DEFAULTS.preview.otherVariantsOpacity;
@@ -230,7 +230,7 @@ function blockName(resolver, id) {
         return String(data.title);
     }
     try {
-        return String(resolver.block(id).meta?.FormalName ?? id);
+        return String(resolver.block(id).fields?.FormalName ?? id);
     } catch {
         return id;
     }

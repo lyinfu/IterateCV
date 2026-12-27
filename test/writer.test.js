@@ -39,10 +39,10 @@ test('writer: Esc then Tab leaves the textarea', () => {
 });
 
 test('writer: typing in a page entry rewrites only its content', () => {
-    const page = 'title: P\nsections:\n  - title: S # kept\n    blocks:\n      - use: "[[a]]"\n        meta:\n          A: 1\n      - type: skill\n        content:\n          - x\n';
+    const page = 'title: P\nsections:\n  - title: S # kept\n    blocks:\n      - use: "[[a]]"\n        fields:\n          A: 1\n      - type: skill\n        content:\n          - x\n';
     const first = writer.entryContent(0, 0);
     assert.equal(writer.yamlAfterTyping(page, '- a\n- b', first),
-        'title: P\nsections:\n  - title: S # kept\n    blocks:\n      - use: "[[a]]"\n        meta:\n          A: 1\n        content:\n          - a\n          - b\n      - type: skill\n        content:\n          - x\n');
+        'title: P\nsections:\n  - title: S # kept\n    blocks:\n      - use: "[[a]]"\n        fields:\n          A: 1\n        content:\n          - a\n          - b\n      - type: skill\n        content:\n          - x\n');
     assert.equal(writer.yamlAfterTyping(page, '- x\n', writer.entryContent(0, 1)), null, 'unchanged bullets');
     assert.equal(first.write(first.write(page, ['a']), undefined), page, 'Use inherited takes the override out again');
 });
@@ -62,13 +62,13 @@ test('writer: entries without bullets to write say why', () => {
     assert.match(textOf(writer.inheritedView({ title: 'Base', content: ['a'] }, writer.entryContent(0, 0)).message), /bullets for this page only/);
 });
 
-const outlineOf = page => writer.pageOutline(page, entry => ({ label: String(entry?.use ?? entry?.meta?.FormalName ?? 'raw') }));
+const outlineOf = page => writer.pageOutline(page, entry => ({ label: String(entry?.use ?? entry?.fields?.FormalName ?? 'raw') }));
 
 test('writer: a page\'s entries are listed by section, with what each shows', () => {
     const outline = outlineOf({
         sections: [
             { blocks: [{ use: '[[a]]' }] },
-            { title: 'EXPERIENCE', blocks: [{ use: '[[b]]', content: ['x'] }, { type: 'employment', meta: { FormalName: 'C' } }, { raw: '*x*' }] },
+            { title: 'EXPERIENCE', blocks: [{ use: '[[b]]', content: ['x'] }, { type: 'employment', fields: { FormalName: 'C' } }, { raw: '*x*' }] },
         ],
     });
     assert.deepEqual(outline.map(s => s.title), ['Section 1, untitled', 'EXPERIENCE']);

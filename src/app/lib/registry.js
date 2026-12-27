@@ -1,15 +1,16 @@
-// Block types, themes and templates, read from `<root>/meta`:
+// Block types, themes and templates, read from `<root>/definitions`:
 //
-//   meta/types/<type>/template.njk   required: renders one block to HTML
-//   meta/types/<type>/schema.json    optional: JSON Schema for a resolved block
-//   meta/types/<type>/type.yml       optional: name, description, labels, skeleton
-//   meta/themes/<theme>/theme.yml    required: name, description, and the files below
-//     layout: layout.njk             the page's HTML (Nunjucks)
-//     style: style.css               the page's CSS
+//   blocks/<type>/template.njk     required: renders one block to HTML
+//   blocks/<type>/schema.json      optional: JSON Schema for a resolved block
+//   blocks/<type>/type.yml         optional: name, description, labels, skeleton
+//   themes/<theme>/theme.yml       required: name, description, and the files below
+//     pageType: cv                 the type of page it lays out; cv when left out
+//     layout: layout.njk           the page's HTML (Nunjucks)
+//     style: style.css             the page's CSS
 //     templates: {<type>: file.njk}  optional: this theme's own template for a block type
-//   meta/schemas/*.json              shared schemas, referenced by their $id
-//   meta/locale.yml                  labels shared by all types, per language
-//   meta/*.njk                       anything templates import or include
+//   schemas/*.json                 shared schemas, referenced by their $id
+//   locale.yml                     labels shared by all types, per language
+//   *.njk                          anything templates import or include
 // Theme paths are relative to the theme's directory and must stay inside the database.
 import fsp from 'node:fs/promises';
 import path from 'node:path';
@@ -20,6 +21,9 @@ import { isSafeName } from './ids.js';
 import { installFilters } from './filters.js';
 
 /** Used only when a page names a theme that does not exist. */
+export const DEFINITIONS_DIR = 'definitions';
+export const DEFAULT_PAGE_TYPE = 'cv';
+
 export const FALLBACK_LAYOUT = `<!doctype html>
 <html lang="{{ lang }}">
 <head>
@@ -69,7 +73,7 @@ async function subdirs(dir) {
     }
 }
 
-/** Compiles now, so syntax errors show when meta loads rather than at the first render. */
+/** Compiles now, so syntax errors show when definitions load rather than at the first render. */
 function compile(source, env, file) {
     return new nunjucks.Template(source, env, file, true);
 }
@@ -79,16 +83,16 @@ export function formatAjvErrors(errors) {
 }
 
 export async function loadRegistry(root) {
-    const metaDir = path.join(path.resolve(root), 'meta');
+    const definitionsDir = path.join(path.resolve(root), DEFINITIONS_DIR);
     const errors = [];
-    const env = new nunjucks.Environment(new nunjucks.FileSystemLoader(metaDir, { noCache: true }), {
+    const env = new nunjucks.Environment(new nunjucks.FileSystemLoader(definitionsDir, { noCache: true }), {
         autoescape: true,
         throwOnUndefined: false,
     });
     installFilters(env);
 
     const ajv = new Ajv2020({ allErrors: true, strict: false });
-    const schemaDir = path.join(metaDir, 'schemas');
+    const schemaDir = path.join(definitionsDir, 'schemas');
     let schemaFiles = [];
     try {
         schemaFiles = (await fsp.readdir(schemaDir)).filter(f => f.endsWith('.json')).sort();
@@ -106,17 +110,17 @@ export async function loadRegistry(root) {
         }
     }
 
-    const sharedLabels = (await readOptional(path.join(metaDir, 'locale.yml'), parseYaml).catch(e => {
+    const sharedLabels = (await readOptional(path.join(definitionsDir, 'locale.yml'), parseYaml).catch(e => {
         errors.push(e.message);
     })) ?? {};
 
     const types = new Map();
-    for (const id of await subdirs(path.join(metaDir, 'types'))) {
-        const dir = path.join(metaDir, 'types', id);
+    for (const id of await subdirs(path.join(definitionsDir, 'blocks'))) {
+        const dir = path.join(definitionsDir, 'blocks', id);
         try {
             const source = await readOptional(path.join(dir, 'template.njk'));
             if (source === undefined) {
-                errors.push(`types/${id}: template.njk is missing`);
+                errors.push(`blocks/${id}: template.njk is missing`);
                 continue;
             }
             const info = (await readOptional(path.join(dir, 'type.yml'), parseYaml)) ?? {};
@@ -126,21 +130,21 @@ export async function loadRegistry(root) {
                 name: info.name ?? id,
                 description: info.description ?? '',
                 labels: info.labels ?? {},
-                skeleton: info.skeleton ?? { meta: {}, content: [] },
+                skeleton: info.skeleton ?? { fields: {}, content: [] },
                 schema: schema ?? null,
                 validate: schema ? ajv.compile(schema) : null,
                 template: compile(source, env, path.join(dir, 'template.njk')),
             };
             types.set(id, type);
         } catch (e) {
-            errors.push(`types/${id}: ${e.message}`);
+            errors.push(`blocks/${id}: ${e.message}`);
         }
     }
 
     const themes = new Map();
     const dbRoot = path.resolve(root);
-    for (const id of await subdirs(path.join(metaDir, 'themes'))) {
-        const dir = path.join(metaDir, 'themes', id);
+    for (const id of await subdirs(path.join(definitionsDir, 'themes'))) {
+        const dir = path.join(definitionsDir, 'themes', id);
         const where = `themes/${id}`;
         try {
             const info = await readOptional(path.join(dir, 'theme.yml'), parseYaml);
@@ -162,6 +166,10 @@ export async function loadRegistry(root) {
                 }
                 return { text, full };
             };
+            const pageType = info.pageType ?? DEFAULT_PAGE_TYPE;
+            if (typeof pageType !== 'string' || !pageType) {
+                throw new Error('"pageType" must name a page type, e.g. cv');
+            }
             const layout = await read('layout', info.layout);
             const style = await read('style', info.style);
             const templates = new Map();
@@ -176,6 +184,7 @@ export async function loadRegistry(root) {
                 id,
                 name: info.name ?? id,
                 description: info.description ?? '',
+                pageType,
                 layout: compile(layout.text, env, layout.full),
                 css: style.text,
                 templates,

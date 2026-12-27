@@ -1,6 +1,6 @@
 // Records reference each other with Obsidian wikilinks. Obsidian strips only
-// `.md` from note names, so the note for `foo.yml.md` is `foo.yml` and the
-// link Obsidian resolves is `[[foo.yml]]`. `[[foo]]` and `[[foo.yml.md]]` are
+// `.md` from note names, so the note for `foo.icv.md` is `foo.icv` and the
+// link Obsidian resolves is `[[foo.icv]]`. `[[foo]]` and `[[foo.icv.md]]` are
 // accepted too; folders and `#heading` / `|alias` parts are ignored.
 
 const LINK = /^\s*\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|[^\]]*)?\]\]\s*$/;
@@ -15,9 +15,9 @@ export function parseLink(value) {
         return null;
     }
     const name = m[1].trim().split('/').pop();
-    return name.replace(/\.yml\.md$/, '').replace(/\.yml$/, '').replace(/\.md$/, '') || null;
+    return name.replace(/\.icv\.md$/, '').replace(/\.icv$/, '') || null;
 }
 
 export function toLink(id) {
-    return `[[${id}.yml]]`;
+    return `[[${id}.icv]]`;
 }

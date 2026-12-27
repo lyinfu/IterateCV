@@ -1,4 +1,4 @@
 # IterateCV database. `format` is the layout version of this directory; the
-# app refuses to open a newer one and will migrate older ones.
+# app refuses to open a newer one, and `upgrade` takes an older one to it.
 app: iteratecv
-format: 1
+format: 2

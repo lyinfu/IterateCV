@@ -19,13 +19,13 @@
 ├── docs/                 documentation; v1's is in docs/v1
 ├── legacy/v1/IterateCV/  the v1 Obsidian vault, kept for reference and the migrator's tests
 └── example/db/           the database (an example one; point dataDir elsewhere for your own)
-    ├── db.yaml           database format version, for migrations
+    ├── db.yaml           database format version, for upgrades
     ├── blob/             raw assets, served at /blob/...
     ├── data/
-    │   ├── blocks/       <id>.yml.md, one record per file
-    │   └── pages/        <id>.yml.md; what kind of page each is, is its `type`
-    └── meta/
-        ├── types/<type>/ template.njk, schema.json, type.yml
+    │   ├── blocks/       <id>.icv.md, one record per file
+    │   └── pages/        <id>.icv.md; what kind of page each is, is its `type`
+    └── definitions/
+        ├── blocks/<type>/ template.njk, schema.json, type.yml: a block type
         ├── themes/<theme>/ theme.yml, naming a layout and a style
         ├── schemas/      shared JSON Schemas, referenced by $id (e.g. "common#/$defs/date")
         ├── locale.yml    per-language labels for templates ("Present", date format, …)
@@ -36,34 +36,37 @@
 
 ## Records
 
-A record is a `.yml.md` file. Its data is the frontmatter. The body is kept but not interpreted; new records get a short Obsidian comment there.
+A record is an `.icv.md` file (an IterateCV record). Its data is the frontmatter. The body is reserved: the app keeps it but does not read it yet, and page types may give it a meaning later, so put notes in `remarks` rather than there. New records get a short Obsidian comment in it.
 
 ```markdown
 ---
 type: employment
 lang: en
-meta:
+fields:
   FormalName: Speedwagon Anti-Vampire Programme
   StartDate: 1938-03-01
+metadata:
+  created: "1938-03-01T08:00:00.000Z"
 ---
 %% Managed by IterateCV: edit the properties above. %%
 ```
 
 - **Flat collections:** a collection is one directory of records. What kind of record a file holds (a CV, a type of block) is in its data, never in where it is stored.
-- **Ids:** an id is its file name without `.yml.md`. New ids are a slug of the title plus a random suffix: `speedwagon-7q2k9d`, `核心技能-7q2k9d`. Slugs keep letters and digits in any script, normalised to NFC and cut to at most 60 bytes. A title with no letters or digits (or no title) gives an id after the record's type, inherited through `use` for variants: `employment-7q2k9d`, `cv-3fr8ws`. Random suffixes don't collide across synced devices, and creating a record never overwrites an existing file. Don't rename files; change `title` instead.
-- **Links:** records link with `"[[id.yml]]"`. Obsidian strips only `.md` from note names, so the note for `foo.yml.md` is `foo.yml`, and `[[foo.yml]]` is the link Obsidian resolves and shows as a backlink. `[[foo]]` and `[[foo.yml.md]]` are accepted too. Quote links, because `[` starts a list in YAML.
+- **Ids:** an id is its file name without `.icv.md`. New ids are a slug of the title plus a random suffix: `speedwagon-7q2k9d`, `核心技能-7q2k9d`. Slugs keep letters and digits in any script, normalised to NFC and cut to at most 60 bytes. A title with no letters or digits (or no title) gives an id after the record's type, inherited through `use` for variants: `employment-7q2k9d`, `cv-3fr8ws`. Random suffixes don't collide across synced devices, and creating a record never overwrites an existing file. Don't rename files; change `title` instead.
+- **Links:** records link with `"[[id.icv]]"`. Obsidian strips only `.md` from note names, so the note for `foo.icv.md` is `foo.icv`, and `[[foo.icv]]` is the link Obsidian resolves and shows as a backlink. `[[foo]]` and `[[foo.icv.md]]` are accepted too. Quote links, because `[` starts a list in YAML.
 - **Dates** are plain strings (`1938-03-01`, `1938-03`, `1938`). YAML timestamps are not parsed, so a schema can check them and they are written back unchanged.
 - **Saving:** every write goes through a temporary file and a rename, and must quote the `rev` it read. If the file changed in the meantime (in Obsidian, say), the save is refused and the app offers to load the other version or overwrite it.
+- **Metadata** is kept by the app, not by you: `metadata.created` is the time a record was created, in UTC (`2026-12-24T16:41:39.295Z`), written once and never changed (a copy gets its own). There is no "updated" time: the file's own modification time says that, and stays out of diffs. Metadata is never rendered, inherited through `use`, copied into `references`, or moved by **Make block** and **Push into uses**.
 - **Remarks, not comments:** records may be written by programs, which don't keep YAML comments. Notes go in `remarks` instead, which blocks, pages, sections and section entries all accept. Remarks are never rendered, inherited through `use`, or copied into `references`. The app shows them next to the editor.
 
 ## Blocks
 
 ```yaml
-type: employment          # a directory in meta/types
+type: employment          # a block type: a directory in definitions/blocks
 lang: en
 title: Speedwagon         # optional: a label for lists; not rendered by the example templates
 remarks: ...              # optional: your notes about this block
-meta:                     # fields; what is allowed is up to the type's schema
+fields:                   # what is allowed is up to the type's schema
   FormalName: ...
 content:                  # items, or {Heading: [items]}; headings starting with "-" are hidden
   - "An item, in **Markdown**"
@@ -76,35 +79,39 @@ content:                  # items, or {Heading: [items]}; headings starting with
 Keep one base block for an experience, and make variants that `use` it:
 
 ```yaml
-# speedwagon-hamon-focus-7bqd3n.yml.md
+# speedwagon-hamon-focus-7bqd3n.icv.md
 title: Speedwagon (Hamon focus)
-use: "[[speedwagon-anti-vampire-programme-2hx8c5.yml]]"
+use: "[[speedwagon-anti-vampire-programme-2hx8c5.icv]]"
 content:
   - "Identified a hidden Pillar Man threat, ..."
 ```
 
-- `meta` fields override the base's one by one. A field set to nothing (`EndDate:`) overrides it to empty.
+- `fields` override the base's one by one. A field set to nothing (`EndDate:`) overrides it to empty.
 - `content` replaces the base's content as a whole.
 - `type` is inherited. If both blocks set it, the types must match.
-- Other keys (`lang`, `title`, …) override the base's. `remarks` belong to the record they are written in and are not inherited.
+- Other keys (`lang`, `title`, …) override the base's. `remarks` and `metadata` belong to the record they are written in and are not inherited.
 - A variant can itself be a base. A cycle is an error.
 
 In the app, **New variant** creates one, and the sidebar lists variants under their base.
 
 ## Pages
 
-A page has a `type`, which says what the page is and how it is rendered. Only `cv` exists so far; a page of another type is listed but cannot be rendered yet. A CV page has these top-level keys, and the doctor reports any other:
+A page has a `type`, which says what the page is and how it is rendered. Only `cv` exists so far; a page of another type is listed but cannot be rendered yet. These keys are shared by every page type, and each type adds its own (`cv` adds `sections`); the doctor reports any other:
 
 | Key | |
 | --- | --- |
-| `type` | `cv` |
+| `type` | the page type: `cv` |
 | `title` | a human-readable name |
 | `lang` | language code (`en`, `zh`, …), for labels, month names and `<html lang>`; defaults to `general.defaultLang` in `config.yaml` |
 | `remarks` | your notes |
-| `sections` | the content, below |
+| `fields` | reserved for the page's own content (a letter's recipient, say), checked by its page type; a CV has none yet |
 | `references` | copies that make the page standalone, below |
-| `options` | parameters for the page: `theme` for the app, anything else for templates |
-| `settings` | how the app treats the page, not page content: `hiddenMeta`, `hiddenTypes` |
+| `options` | how the page renders: `theme` for the app, anything else for templates |
+| `settings` | how the app treats the page, not page content: `hiddenFields`, `hiddenTypes` |
+| `metadata` | kept by the app, see [Records](#records) |
+| `sections` | `cv` only: the content, below |
+
+`fields` hold what the page says, and `options` how it looks: keep content out of `options`.
 
 ```yaml
 type: cv
@@ -121,16 +128,16 @@ sections:
       compact: true       # adds cv-section--compact
       class: my-class     # extra class for the theme
     blocks:
-      - use: "[[speedwagon-hamon-focus-7bqd3n.yml]]"
-        meta:             # overrides for this page only, same rules as variants
+      - use: "[[speedwagon-hamon-focus-7bqd3n.icv]]"
+        fields:           # overrides for this page only, same rules as variants
           Location:
       - type: employment  # a block written in the page
-        meta: { FormalName: Another Company, StartDate: 2026-01-01 }
+        fields: { FormalName: Another Company, StartDate: 2026-01-01 }
       - raw: "Markdown, rendered as is"
 settings:
-  hiddenMeta: [Mobile, profile.Address]
+  hiddenFields: [Mobile, profile.Address]
 references:
-  "[[speedwagon-hamon-focus-7bqd3n.yml]]": { type: employment, meta: ..., content: ... }
+  "[[speedwagon-hamon-focus-7bqd3n.icv]]": { type: employment, fields: ..., content: ... }
 ```
 `options` are usually part of data, e.g. variables for this page. `settings` are usually not part of data but change system behaviour.
 Block templates get the page's options merged with the section's as `options`, so a template can be switched per page or per section with parameters of your own.
@@ -143,7 +150,7 @@ A section's blocks are sorted by its `options.sort`:
 sort: date                    # the default (also true): newest first by StartDate, or EventDate when there is no StartDate
 sort: oldest                  # oldest first
 sort: false                   # as written (also none)
-sort: -EndDate                # by a meta field; "-" is descending
+sort: -EndDate                # by a field; "-" is descending
 sort: [Priority, -StartDate]  # several fields: each one breaks the ties of the one before
 sort:
   - by: [EndDate, EventDate]  # the first of these fields that has a value
@@ -166,16 +173,16 @@ A rule is part of the page, so a standalone copy sorts the same way in any datab
 
 A page usually only references blocks, but it can also carry a copy of each block it uses, resolved through every `use`. A page with copies renders on its own: a block missing from the database falls back to the copy, with a warning. When the database has the block, the database wins, and a copy that differs from it is flagged as out of date. Copies that no section uses are flagged by the doctor.
 
-- `settings.hiddenMeta` leaves fields out of the copies. An entry is either a field name, hidden in every type, or `type.field`. `settings.hiddenTypes` leaves out copies of whole types. As in v1, these only control what is written into `references`: in the database, the page still renders those fields. To hide a field when rendering, override it with an empty value in `sections`. Hidden fields don't count when checking whether a copy is out of date.
+- `settings.hiddenFields` leaves fields out of the copies. An entry is either a field name, hidden in every type, or `type.field`. `settings.hiddenTypes` leaves out copies of whole types. As in v1, these only control what is written into `references`: in the database, the page still renders those fields. To hide a field when rendering, override it with an empty value in `sections`. Hidden fields don't count when checking whether a copy is out of date.
 - **Refresh references** rewrites only the `references` key; everything else in the file stays as written. It shows the change for review first (see [Change sets](#change-sets)), and says so when the references are already up to date.
 - **Standalone copy**, or `node src/app/cli.js port <page>`, saves a new page with the copies.
 
-## Types
+## Block types
 
-A type is a directory in `meta/types/`:
+A block type is a directory in `definitions/blocks/`:
 
 - **`template.njk`** renders one block. It gets:
-  - `block`: the resolved block, with `meta`, `content`, `id`, and `groups` (content grouped by heading, hidden headings removed)
+  - `block`: the resolved block, with `fields`, `content`, `id`, and `groups` (content grouped by heading, hidden headings removed)
   - `labels`: `meta/locale.yml` merged with the type's own labels, for the page's language. A label missing in that language comes from the app's `defaultLang`, then from English.
   - `page`, `section`, `lang` and `theme`
 - **`schema.json`** (optional) is a JSON Schema (2020-12) for the resolved block. A schema violation is a warning: the block still renders.
@@ -192,6 +199,8 @@ A theme has two parts: a **layout**, the Nunjucks template that produces the pag
 ```yaml
 name: Modern
 description: ...
+# The type of page it lays out; cv when left out. The app offers a theme only for pages of its type.
+pageType: cv
 layout: ../default/layout.njk     # paths are relative to the theme's directory
 style: style.css
 templates:                        # optional: this theme's own HTML for some block types
@@ -210,6 +219,7 @@ templates:                        # optional: this theme's own HTML for some blo
 - **Review first:** `upgrade --dry-run` runs every step on a scratch copy and prints what it would change (files moved, created, deleted, and a diff of each file written), followed by the checklist below. The database is not touched.
 - **Checklist:** `--apply` asks you to confirm each item before anything is written: the backup folder is outside every Obsidian vault (or the vault would see every record twice), the vault that holds the database is backed up, and Obsidian and anything else that edits the database are closed. The list is in `src/app/lib/upgrade/checklist.js`, and a step can add items of its own (`checks`). The vault is the nearest folder at or above the database that holds `.obsidian/`; when none is found, the item still asks about one.
 - **Backup:** `--backup <folder>` is required with `--apply`. It must exist and be outside the database and any vault found above it. The database is copied into it as e.g. `db.format-1-backup-2026-12-27` before the upgrade starts.
+- **Formats so far:** format 2 renamed `meta` to `fields` (and `settings.hiddenMeta` to `hiddenFields`), `meta/` to `definitions/` and its `types/` to `blocks/`, and `.yml.md` files to `.icv.md` with `[[id.icv]]` links; it added `metadata.created` to every record (from its file's time) and `pageType` to every theme. Your templates are changed where they read `block.meta`; notes outside the database that link to records are not changed.
 - **Steps:** each step takes one format to the next (`src/app/lib/upgrade/`). It plans its changes from the files as they are, the runner adds the `format` bump in `db.yaml` (comments kept), and each change is applied in order. A file that is not as planned (edited in Obsidian meanwhile, say) stops the upgrade, and the error names the backup.
 
 ## Fault-tolerance mechanism
@@ -249,7 +259,7 @@ Unknown types, broken links, cycles, schema violations and template errors becom
 - **A page's Write view** shows the bullets of one entry at a time, in the same editor as a block's. A menu lists the page's entries grouped by section (an untitled section as "Section N, untitled"), each with what its bullets are: *inherited* from the block it uses, its *own bullets* (overridden for this page only), or *in this page* for a block written in the page. Raw Markdown entries are listed but cannot be picked in the menu; asked for from the preview's Write button, one is shown with a notice and a **Raw** button to its line. **‹** and **›** step to the entry before or after that can be written, across sections.
   - An entry that uses a block shows that block's bullets, read-only: **Override** copies them into the entry, for this page only, and **Use inherited** removes the entry's own again. The block itself is not changed; to change it, open it.
   - Typing rewrites only the entry's `content` lines, leaving the page's other lines and comments as written. An entry written in flow style (`- {use: …}`), or with `content` on its first line, is rewritten whole instead, and failing that the page is, as the Build view does.
-  - The entry shown is kept per page until the app is reloaded, and follows the entry when entries are moved, here or in the other views; when it is gone, the nearest entry is shown. `meta` overrides are edited in the Raw view.
+  - The entry shown is kept per page until the app is reloaded, and follows the entry when entries are moved, here or in the other views; when it is gone, the nearest entry is shown. `fields` overrides are edited in the Raw view.
 - **Locate**, in the Write view of a block or a page, scrolls the preview to the block of the bullets shown, near the top as far as the preview scrolls, and flashes it, every part of one split across pages. The preview is searched as it is shown: a block is found in its own preview, among its variants, or in a pinned page that uses it; a page's entry only in that page's preview, since entries are told apart by their place in the page. When the pinned file is shown and the block is not in it, the banner says so and offers **Show current file**, which switches the preview to the open file, keeping the pin, and locates the block there. While the preview is loading, or Pages mode is laying out, Locate waits for it.
 - **The UI theme** follows the system by default; `ui.theme` in `config.yaml` sets it to `light` or `dark` instead. The server writes these settings into the app's head as it serves it, so the app opens in the right colours. Setting values are checked when the config is read and go into the CSS as written, so they cannot contain `;`, `{`, `}`, `<`, `>` or `\`. A change takes effect when the app is restarted and reloaded.
 - The sidebar's head (the title and **Doctor**, then the filter with **‹ ›** beside it) stays in place as the lists scroll, and so do the title of the section being scrolled (**Pages** or **Blocks**, with its **+ New**) and the heading of its type, below it, until that section or type ends. The filter shows the pages and blocks whose title or file name contains every word typed, in any case; a block that does not match stays, muted, when a variant of it does. Enter opens the first item; **×** in the filter, or Escape, clears it.
@@ -284,7 +294,7 @@ An operation that changes files beyond the open one is planned first, as a chang
 
 **Make block**, on a Build view entry that has something of its own, saves it as a new block and makes the entry use it. The page renders as before; only the new block's `title`, its name, is new. The page has to be saved first, since the block is made from the saved file.
 
-- **An entry that overrides a variant** V (of base B) becomes, by default, another variant of B next to V. It takes V's own fields along with the entry's overrides (meta field by field, other keys whole), and the review lists the fields copied from V, which no longer follow V. **Under V** instead makes it a variant of V with only the overrides.
+- **An entry that overrides a variant** V (of base B) becomes, by default, another variant of B next to V. It takes V's own fields along with the entry's overrides (`fields` one by one, other keys whole), and the review lists the fields copied from V, which no longer follow V. **Under V** instead makes it a variant of V with only the overrides.
 - **An entry that overrides a base block** becomes a variant of it, with the overrides.
 - **A block written in the page** becomes a base block.
 - The entry keeps its `remarks`, and only its own lines in the page change. A page with `references` gets them refreshed, so they hold a copy of the new block.
@@ -296,8 +306,8 @@ An operation that changes files beyond the open one is planned first, as a chang
 
 **Push into uses**, on a block that pages or variants use, is the way back: for a block used in few places, its fields move into each page entry and variant that uses it, which then use its base instead, and the block is deleted. Everything renders as before, title included.
 
-- **Page entries** get the block's fields along with their own overrides, which still win (meta field by field, other keys whole), and keep their `remarks`. Only their own lines in the page change, and a page with `references` gets them refreshed.
-- **Variants** keep what they wrote as written: the keys they gain go where their `use` was, and the `meta` fields they gain follow their own.
+- **Page entries** get the block's fields along with their own overrides, which still win (`fields` one by one, other keys whole), and keep their `remarks`. Only their own lines in the page change, and a page with `references` gets them refreshed.
+- **Variants** keep what they wrote as written: the keys they gain go where their `use` was, and the `fields` they gain follow their own.
 - **A block without a base**: its page entries become blocks written in the page, and its variants become base blocks.
 - **Remarks** belong to the block and are deleted with it; the review quotes them. So do the fields copied, which no longer follow anything.
 - An empty `content` or `type` in an entry or variant showed the block's, so the block's is filled in.
@@ -307,7 +317,7 @@ An operation that changes files beyond the open one is planned first, as a chang
 
 | Method and path | |
 | --- | --- |
-| `GET /api/meta` | types (with schemas and skeletons), themes, collections |
+| `GET /api/definitions` | block types (with schemas and skeletons), themes (with their page type), collections |
 | `GET /api/data/:collection` | list records |
 | `GET/PUT/DELETE /api/data/:collection/:id` | read; write `{yaml \| data, rev}`; delete `?rev=` |
 | `POST /api/data/:collection` | create `{yaml \| data, idHint}` |
@@ -317,7 +327,7 @@ An operation that changes files beyond the open one is planned first, as a chang
 | `POST /api/plans/:operation` | plan a change set without writing: `{title, changes, warnings}` |
 | `POST /api/changes` | apply `{changes}`, as planned → `{applied}`; 409 if a file changed since |
 | `GET /api/doctor` | all issues |
-| `GET /api/events` | server-sent events when records or meta change; a block's event names the block it uses as `base` |
+| `GET /api/events` | server-sent events when records or definitions change; a block's event names the block it uses as `base` |
 | `GET /render/:page` | the page as an HTML document; `?pages` lays it out with Paged.js, and `&print` then opens the print dialog |
 | `GET /builder.js`, `GET /context-menu.js`, `GET /writer.js`, `GET /content-markdown.js`, `GET /top-level-key.js`, `GET /line-diff.js`, `GET /review.js`, `GET /section-lines.js`, `GET /paged-preview.js`, `GET /preview-overlay.js`, `GET /preview-frame.js`, `GET /vendor/js-yaml.mjs`, `GET /vendor/paged.polyfill.js` | scripts the app loads |
 

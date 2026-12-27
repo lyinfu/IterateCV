@@ -10,7 +10,7 @@
 //       order: desc                 # asc (default) or desc
 //       missing: first              # where blocks without a value go: last (default) or first
 //
-// Fields are the block's meta fields. Values that look like dates (2020,
+// Fields are the block's `fields`. Values that look like dates (2020,
 // 2020-03, 2020-03-01) compare as dates, numbers as numbers, and other text
 // in the page language's order, with numbers inside text in numeric order.
 // Ascending, dates come before numbers, and numbers before text. Blocks that
@@ -116,12 +116,12 @@ export function sortEntries(entries, keys, lang = 'en') {
         collator = new Intl.Collator('en', { numeric: true });
     }
     const rows = entries.map(entry => {
-        const meta = entry.kind === 'block' ? entry.block.meta ?? {} : {};
+        const fields = entry.kind === 'block' ? entry.block.fields ?? {} : {};
         return {
             entry,
             values: keys.map(k => {
                 for (const field of k.by) {
-                    const v = sortValue(meta[field]);
+                    const v = sortValue(fields[field]);
                     if (v) {
                         return v;
                     }

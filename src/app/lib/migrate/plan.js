@@ -26,7 +26,7 @@ export const TYPE_CATEGORIES = { PRF: 'profile', STM: 'statement', EMP: 'employm
 export const TYPE_LANGS = { EN: 'en', ZH: 'zh' };
 /** v1 templates and the language they render. */
 export const TEMPLATE_LANGS = { en1: 'en', zh1: 'zh' };
-/** Frontmatter Obsidian itself uses; kept at the top level of a block, not in `meta`. */
+/** Frontmatter Obsidian itself uses; kept at the top level of a block, not in `fields`. */
 const OBSIDIAN_KEYS = ['tags', 'aliases', 'cssclasses', 'cssclass', 'publish'];
 
 const isMapping = v => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -171,7 +171,7 @@ const joinRemarks = (...parts) => parts.filter(Boolean).join('\n\n') || undefine
  *                        frontmatter or YAML, no sections, a name another note has), with warnings,
  *                        so they can be fixed or deleted in the new database
  *   stripCodes           drop the type code from note names used as titles ("EMPEN1 Foo" -> "Foo")
- *   keepNames            ids are the note names as they are ("EMPEN1 Foo" -> "EMPEN1 Foo.yml.md")
+ *   keepNames            ids are the note names as they are ("EMPEN1 Foo" -> "EMPEN1 Foo.icv.md")
  */
 export async function planMigration(vault, {
     blocksDir = '600 Elements', pagesDir = '700 Applications', types = {},
@@ -346,13 +346,13 @@ export async function planMigration(vault, {
     };
     const readBlockData = el => {
         const { note, file } = el;
-        const meta = {};
+        const fields = {};
         const top = {};
         for (const [key, value] of Object.entries(note.meta)) {
             if (OBSIDIAN_KEYS.includes(key)) {
                 top[key] = value;
             } else {
-                meta[key] = migrateValue(value, file);
+                fields[key] = migrateValue(value, file);
             }
         }
         if (note.repeated.length) {
@@ -367,7 +367,7 @@ export async function planMigration(vault, {
         if (note.unreadable) {
             top.remarks = unreadableRemark('frontmatter', note.unreadable.error, note.unreadable.text);
         }
-        return { top, meta, content: toContent(note.lists) };
+        return { top, fields, content: toContent(note.lists) };
     };
 
     // A variant's base: the longest other element name it extends with " ...", of the same type code.
@@ -385,26 +385,26 @@ export async function planMigration(vault, {
     const blocks = [];
     for (const el of [...elements.values(), ...loose]) {
         const { name } = el;
-        const { top, meta, content } = blockData(el);
+        const { top, fields, content } = blockData(el);
         const baseName = baseOf(el);
         let data;
         if (baseName) {
             const base = blockData(elements.get(baseName));
             // Only what differs from the base; fields the variant lacks are emptied, so it renders as before.
             const diff = {};
-            for (const [k, v] of Object.entries(meta)) {
-                if (!(k in base.meta) || !same(v, base.meta[k])) {
+            for (const [k, v] of Object.entries(fields)) {
+                if (!(k in base.fields) || !same(v, base.fields[k])) {
                     diff[k] = v;
                 }
             }
-            for (const k of Object.keys(base.meta)) {
-                if (!(k in meta)) {
+            for (const k of Object.keys(base.fields)) {
+                if (!(k in fields)) {
                     diff[k] = null;
                 }
             }
             data = { title: titleOf(name), use: toLink(elements.get(baseName).id), ...top };
             if (Object.keys(diff).length) {
-                data.meta = diff;
+                data.fields = diff;
             }
             if (!same(content, base.content)) {
                 data.content = content;
@@ -412,11 +412,11 @@ export async function planMigration(vault, {
             report.variants.push({ name, base: baseName });
         } else {
             data = el.mapped.type
-                ? { type: el.mapped.type, ...(el.mapped.lang ? { lang: el.mapped.lang } : {}), ...top, meta, content }
+                ? { type: el.mapped.type, ...(el.mapped.lang ? { lang: el.mapped.lang } : {}), ...top, fields, content }
                 // No type to tell it by (only with --all): the note name says what it was.
-                : { title: titleOf(name), ...top, meta, content };
-            if (!Object.keys(meta).length) {
-                delete data.meta;
+                : { title: titleOf(name), ...top, fields, content };
+            if (!Object.keys(fields).length) {
+                delete data.fields;
             }
             if (!content.length) {
                 delete data.content;
@@ -595,7 +595,7 @@ export async function planMigration(vault, {
             if (!isMapping(entry)) {
                 return entry;
             }
-            const out = { ...entry };
+            let out = { ...entry };
             if (out.use !== undefined) {
                 out.use = useOf(/^\s*\[\[([^\]]+)\]\]\s*$/.exec(String(out.use))?.[1] ?? String(out.use), file);
             }
@@ -606,8 +606,10 @@ export async function planMigration(vault, {
                 }
                 out.type = mapped.type;
             }
-            if (isMapping(out.meta)) {
-                out.meta = Object.fromEntries(Object.entries(out.meta).map(([k, v]) => [k, migrateValue(v, file)]));
+            // v1 entries override fields under `meta`.
+            if (Object.hasOwn(out, 'meta')) {
+                const { meta, ...rest } = out;
+                out = { ...rest, fields: isMapping(meta) ? Object.fromEntries(Object.entries(meta).map(([k, v]) => [k, migrateValue(v, file)])) : meta };
             }
             return out;
         };
@@ -635,7 +637,7 @@ export async function planMigration(vault, {
                 return dot > 0 ? `${mapType(f.slice(0, dot), types).type}.${f.slice(dot + 1)}` : f;
             };
             if (Array.isArray(cv.settings.hiddenMeta) && cv.settings.hiddenMeta.length) {
-                settings.hiddenMeta = [...new Set(cv.settings.hiddenMeta.map(String).map(field))];
+                settings.hiddenFields = [...new Set(cv.settings.hiddenMeta.map(String).map(field))];
             }
             if (Array.isArray(cv.settings.hiddenTypes) && cv.settings.hiddenTypes.length) {
                 settings.hiddenTypes = [...new Set(cv.settings.hiddenTypes.map(t => mapType(String(t), types).type))];

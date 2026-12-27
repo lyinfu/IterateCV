@@ -51,7 +51,7 @@ test('changed words: each edit in a paired line is marked on its side, and the p
 });
 
 test('changed words: lines with fewer than half their words in common are not compared', () => {
-    assert.equal(changedWords('title: Foo', 'use: "[[bar.yml]]"'), null);
+    assert.equal(changedWords('title: Foo', 'use: "[[bar.icv]]"'), null);
     assert.notEqual(changedWords('a b c d', 'a b x y'), null, 'half in common is enough');
     assert.equal(changedWords('a b c d', 'a x y z'), null);
 });
@@ -92,7 +92,7 @@ test('refresh references: a plan with the page\'s new references, empty once the
     assert.equal(plan.changes.length, 1);
     assert.equal(plan.changes[0].op, 'update');
     assert.equal(plan.changes[0].before, page.yaml);
-    assert.match(plan.changes[0].yaml, /\nreferences:\n[^]*\n {2}"\[\[speedwagon-parody-5mz1rk\.yml\]\]":/);
+    assert.match(plan.changes[0].yaml, /\nreferences:\n[^]*\n {2}"\[\[speedwagon-parody-5mz1rk\.icv\]\]":/);
     assert.equal(db.store.get('pages', 'parody-en-7xn4dq').rev, page.rev, 'planning writes nothing');
 
     await applyChanges(db.store, plan.changes);

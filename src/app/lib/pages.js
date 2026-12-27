@@ -11,13 +11,13 @@ const text = { type: ['string', 'null'] };
 // `options.sort` of a section; see ./sort.js.
 const SORT_KEY = {
     anyOf: [
-        { type: 'string', minLength: 1, description: 'A meta field; "-Field" is descending.' },
+        { type: 'string', minLength: 1, description: 'A field; "-Field" is descending.' },
         {
             type: 'object',
             required: ['by'],
             additionalProperties: false,
             properties: {
-                by: { anyOf: [{ type: 'string', minLength: 1 }, { type: 'array', minItems: 1, items: { type: 'string', minLength: 1 } }], description: 'A meta field, or several: the first that has a value.' },
+                by: { anyOf: [{ type: 'string', minLength: 1 }, { type: 'array', minItems: 1, items: { type: 'string', minLength: 1 } }], description: 'A field, or several: the first that has a value.' },
                 order: { enum: ['asc', 'desc'] },
                 missing: { enum: ['first', 'last'], description: 'Where blocks without a value go. Default last.' },
             },
@@ -27,6 +27,14 @@ const SORT_KEY = {
 const SORT_SCHEMA = {
     description: 'true or date (newest first, the default), oldest, false or none (as written), or a rule: a field, {by, order, missing}, or a list of them.',
     anyOf: [{ type: 'boolean' }, SORT_KEY, { type: 'array', minItems: 1, items: SORT_KEY }],
+};
+
+// Kept by the app on every record; written once when the record is created.
+export const METADATA_SCHEMA = {
+    type: 'object',
+    properties: {
+        created: { type: 'string', description: 'When the record was created: an ISO 8601 time in UTC, e.g. 2026-12-24T16:41:39.295Z.' },
+    },
 };
 
 export const CV_PAGE_SCHEMA = {
@@ -60,9 +68,11 @@ export const CV_PAGE_SCHEMA = {
             },
         },
         references: { type: 'object', additionalProperties: { type: 'object' } },
+        fields: { type: 'object', description: 'Reserved for page content checked by the page type; how the page renders goes in options.' },
+        metadata: METADATA_SCHEMA,
         options: {
             type: 'object',
-            description: 'Page parameters for the app (theme) and for templates (anything else).',
+            description: 'How the page renders: the theme for the app, anything else for templates.',
             properties: {
                 theme: { type: 'string' },
             },
@@ -72,7 +82,7 @@ export const CV_PAGE_SCHEMA = {
             description: 'How the app treats the page; not page content.',
             additionalProperties: false,
             properties: {
-                hiddenMeta: { type: 'array', items: { type: 'string' } },
+                hiddenFields: { type: 'array', items: { type: 'string' } },
                 hiddenTypes: { type: 'array', items: { type: 'string' } },
             },
         },

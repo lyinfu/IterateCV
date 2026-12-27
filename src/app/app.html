@@ -100,6 +100,13 @@
   .work > .notes { grid-area: notes; }
   .work > .divider--editor { grid-area: editor-divider; }
   .work > .preview { grid-area: preview; }
+  .work[data-preview-at="bottom"] {
+    grid-template-columns: minmax(320px, 1fr) 0 auto;
+    grid-template-rows: minmax(120px, var(--editor-height, 1fr)) 0 minmax(160px, 1.4fr);
+    grid-template-areas: "editor notes-divider notes" "editor-divider editor-divider editor-divider" "preview preview preview"; }
+  .work[data-preview-at="bottom"] > .notes { width: var(--notes-width, 280px); height: auto; max-height: none;
+                                             border-top: 0; border-left: 1px solid var(--line); }
+  .work[data-preview-at="bottom"] > .preview { border-left: 0; border-top: 1px solid var(--line); }
   /* A divider takes no room: its handle reaches over the border next to it. */
   .divider { position: relative; z-index: 3; cursor: col-resize; touch-action: none; outline: none; flex: none; }
   .divider::after { content: ""; position: absolute; }
@@ -327,6 +334,8 @@ const state = {
   previewDeps: null,
   // The preview shows one long sheet or printed pages; the choice is remembered.
   previewMode: localStorage.getItem("iteratecv.previewMode") === "pages" ? "pages" : "sheet",
+  // The preview sits right of the editor or below it; the choice is remembered.
+  previewAt: localStorage.getItem("iteratecv.previewAt") === "bottom" ? "bottom" : "right",
   // A block previews alone or with all its variants; the choice is remembered.
   blockScope: localStorage.getItem("iteratecv.blockScope") === "variants" ? "variants" : "block",
   previewVariants: null,
@@ -657,28 +666,39 @@ $("#forward").onclick = () => goVisit(1);
 // ---------- resizable panels
 
 // Each size is the panel's own, kept in a CSS variable and remembered; double-clicking its divider resets it.
-// A panel on the x axis grows from its left edge; the notes, on the y axis, grow upwards from the work area's bottom.
+// A panel grows away from its fixed edge, the one its divider is not on.
 const PANELS = {
-  sidebar: { axis: "x", variable: "--sidebar-width", storageKey: "iteratecv.sidebarWidth",
+  sidebar: { axis: "x", fixedEdge: "left", variable: "--sidebar-width", storageKey: "iteratecv.sidebarWidth",
              element: () => $("aside"), min: 180, max: () => 480 },
-  editor: { axis: "x", variable: "--editor-width", storageKey: "iteratecv.editorWidth",
-            element: () => $("#work .editor"), min: 320, max: () => $("#work").clientWidth - 360 },
-  notes: { axis: "y", variable: "--notes-height", storageKey: "iteratecv.notesHeight",
-           element: () => $("#notes"), min: 48, max: () => $("#work").clientHeight - 120 },
+  editorWidth: { axis: "x", fixedEdge: "left", variable: "--editor-width", storageKey: "iteratecv.editorWidth",
+                 element: () => $("#work .editor"), min: 320, max: () => $("#work").clientWidth - 360 },
+  editorHeight: { axis: "y", fixedEdge: "top", variable: "--editor-height", storageKey: "iteratecv.editorHeight",
+                  element: () => $("#work .editor"), min: 120, max: () => $("#work").clientHeight - 160 },
+  notesHeight: { axis: "y", fixedEdge: "bottom", variable: "--notes-height", storageKey: "iteratecv.notesHeight",
+                 element: () => $("#notes"), min: 48, max: () => $("#work").clientHeight - 120 },
+  notesWidth: { axis: "x", fixedEdge: "right", variable: "--notes-width", storageKey: "iteratecv.notesWidth",
+                element: () => $("#notes"), min: 160, max: () => $("#work").clientWidth - 320 },
+};
+// The panel each divider of the work area resizes, by where the preview is.
+const WORK_DIVIDER_PANELS = {
+  right: { editor: "editorWidth", notes: "notesHeight" },
+  bottom: { editor: "editorHeight", notes: "notesWidth" },
 };
 const DIVIDER_KEY_STEP = 16;
-const DIVIDER_KEYS = {
-  x: { ArrowLeft: -DIVIDER_KEY_STEP, ArrowRight: DIVIDER_KEY_STEP },
-  y: { ArrowUp: DIVIDER_KEY_STEP, ArrowDown: -DIVIDER_KEY_STEP },
-};
+const DIVIDER_KEY_DIRECTIONS = { x: { ArrowLeft: -1, ArrowRight: 1 }, y: { ArrowUp: -1, ArrowDown: 1 } };
+const GROWS_TOWARDS_POINTER = { left: true, top: true, right: false, bottom: false };
 
-function panelSize(name) {
-  const box = PANELS[name].element().getBoundingClientRect();
-  return PANELS[name].axis === "x" ? box.width : box.height;
+function panelOf(slot) {
+  return PANELS[WORK_DIVIDER_PANELS[state.previewAt][slot] ?? slot];
 }
 
-function setPanelSize(name, size) {
-  const panel = PANELS[name];
+function panelSize(panel) {
+  const box = panel.element().getBoundingClientRect();
+  return panel.axis === "x" ? box.width : box.height;
+}
+
+function setPanelSize(slot, size) {
+  const panel = panelOf(slot);
   if (size === null) {
     document.documentElement.style.removeProperty(panel.variable);
     localStorage.removeItem(panel.storageKey);
@@ -687,17 +707,27 @@ function setPanelSize(name, size) {
     document.documentElement.style.setProperty(panel.variable, `${clamped}px`);
     localStorage.setItem(panel.storageKey, String(clamped));
   }
-  describeDivider(name);
+  describeDivider(slot);
+}
+
+/** The panel's size with its divider dragged to the pointer. */
+function sizeAtPointer(panel, box, pointer) {
+  const { axis, fixedEdge } = panel;
+  const position = axis === "x" ? pointer.clientX : pointer.clientY;
+  return GROWS_TOWARDS_POINTER[fixedEdge] ? position - box[fixedEdge] : box[fixedEdge] - position;
 }
 
 const dividers = new Map();
 
-/** Gives a divider its range and current size, so assistive technology can announce them. */
-function describeDivider(name) {
-  const node = dividers.get(name);
-  const panel = PANELS[name];
+/** Gives a divider its orientation, range and current size, so assistive technology can announce them. */
+function describeDivider(slot) {
+  const node = dividers.get(slot);
+  const panel = panelOf(slot);
   if (!node?.isConnected || !panel.element()) return;
-  const size = Math.round(panelSize(name));
+  node.classList.toggle("divider--x", panel.axis === "x");
+  node.classList.toggle("divider--y", panel.axis === "y");
+  node.setAttribute("aria-orientation", panel.axis === "x" ? "vertical" : "horizontal");
+  const size = Math.round(panelSize(panel));
   node.setAttribute("aria-valuemin", String(panel.min));
   node.setAttribute("aria-valuemax", String(Math.max(panel.min, Math.round(panel.max()))));
   node.setAttribute("aria-valuenow", String(size));
@@ -705,22 +735,20 @@ function describeDivider(name) {
 }
 
 function describeDividers() {
-  for (const name of dividers.keys()) describeDivider(name);
+  for (const slot of dividers.keys()) describeDivider(slot);
 }
 
-function divider(name, label, node = el("div")) {
-  const { axis } = PANELS[name];
-  dividers.set(name, node);
-  Object.assign(node, { className: `divider divider--${axis} divider--${name}`, tabIndex: 0, title: "Drag to resize; double-click to reset" });
+function divider(slot, label, node = el("div")) {
+  dividers.set(slot, node);
+  Object.assign(node, { className: `divider divider--${slot} divider--${panelOf(slot).axis}`, tabIndex: 0, title: "Drag to resize; double-click to reset" });
   node.setAttribute("role", "separator");
-  node.setAttribute("aria-orientation", axis === "x" ? "vertical" : "horizontal");
   node.setAttribute("aria-label", label);
   node.addEventListener("pointerdown", e => {
     if (e.button !== 0) return;
     e.preventDefault();
     node.setPointerCapture(e.pointerId);
-    const box = PANELS[name].element().getBoundingClientRect();
-    const sizeAt = axis === "x" ? move => move.clientX - box.left : move => box.bottom - move.clientY;
+    const panel = panelOf(slot);
+    const box = panel.element().getBoundingClientRect();
     const drag = new AbortController();
     const end = () => {
       drag.abort();
@@ -728,17 +756,19 @@ function divider(name, label, node = el("div")) {
       delete document.body.dataset.resizing;
     };
     node.classList.add("dragging");
-    document.body.dataset.resizing = axis;
-    node.addEventListener("pointermove", move => setPanelSize(name, sizeAt(move)), { signal: drag.signal });
+    document.body.dataset.resizing = panel.axis;
+    node.addEventListener("pointermove", move => setPanelSize(slot, sizeAtPointer(panel, box, move)), { signal: drag.signal });
     node.addEventListener("pointerup", end, { signal: drag.signal });
     node.addEventListener("pointercancel", end, { signal: drag.signal });
   });
-  node.addEventListener("dblclick", () => setPanelSize(name, null));
+  node.addEventListener("dblclick", () => setPanelSize(slot, null));
   node.addEventListener("keydown", e => {
-    const step = DIVIDER_KEYS[axis][e.key];
-    if (!step) return;
+    const panel = panelOf(slot);
+    const direction = DIVIDER_KEY_DIRECTIONS[panel.axis][e.key];
+    if (!direction) return;
     e.preventDefault();
-    setPanelSize(name, panelSize(name) + step);
+    const growth = GROWS_TOWARDS_POINTER[panel.fixedEdge] ? direction : -direction;
+    setPanelSize(slot, panelSize(panel) + growth * DIVIDER_KEY_STEP);
   });
   return node;
 }
@@ -748,6 +778,7 @@ for (const panel of Object.values(PANELS)) {
   const saved = Number(localStorage.getItem(panel.storageKey));
   if (saved) document.documentElement.style.setProperty(panel.variable, `${saved}px`);
 }
+$("#work").dataset.previewAt = state.previewAt;
 divider("sidebar", "Resize the sidebar", $("#sidebar-divider"));
 describeDivider("sidebar");
 window.addEventListener("resize", describeDividers);
@@ -1079,6 +1110,12 @@ function renderPreviewbar() {
       onclick: printPages,
     }),
   ));
+  const previewAtToggle = el("button", {
+    id: "preview-at-toggle", className: "gap",
+    onclick: () => setPreviewAt(state.previewAt === "right" ? "bottom" : "right"),
+  });
+  describePreviewAtToggle(previewAtToggle);
+  bar.append(previewAtToggle);
   return bar;
 }
 
@@ -1345,6 +1382,21 @@ function setPreviewMode(mode) {
   }
   cancelPagedLayout();
   if (state.lastPreviewHtml) showPreview(state.lastPreviewHtml);
+}
+
+function setPreviewAt(place) {
+  state.previewAt = place;
+  localStorage.setItem("iteratecv.previewAt", place);
+  $("#work").dataset.previewAt = place;
+  describePreviewAtToggle($("#preview-at-toggle"));
+  describeDividers();
+}
+
+/** The toggle shows where pressing it moves the preview. */
+function describePreviewAtToggle(button) {
+  const toBottom = state.previewAt === "right";
+  button.textContent = toBottom ? "Below" : "Beside";
+  button.title = toBottom ? "Move the preview below the editor" : "Move the preview beside the editor";
 }
 
 function setBlockScope(scope) {

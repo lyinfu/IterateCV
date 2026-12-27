@@ -244,6 +244,9 @@ function statusOf(markdown, offset, focused) {
     return `${bullet.text.length} characters in this bullet · ${total}`;
 }
 
+let helpCount = 0;
+const nextHelpId = () => `w-help-${++helpCount}`;
+
 /**
  * Mounts the Write view in `container`, on the bullets of `target`. `ctx` connects it to the app:
  *   getText(), setText(text)   the editor's YAML
@@ -260,11 +263,17 @@ export function mountWriter(container, ctx, target = blockContent) {
         className: 'w-text', spellcheck: true, ariaLabel: 'Bullets',
         placeholder: '- A bullet, in **Markdown**\n- A heading\n  - An item under it',
     });
-    const help = el('div', { className: 'w-help', textContent: 'A bullet with indented bullets under it is a heading; start a heading with - to hide it. Tab and Shift-Tab nest and un-nest; Esc then Tab moves on.' });
+    const help = el('div', { className: 'w-help', id: nextHelpId(), hidden: true, textContent: 'A bullet with indented bullets under it is a heading; start a heading with - to hide it. Tab and Shift-Tab nest and un-nest; Esc then Tab moves on.' });
+    const helpToggle = el('button', { className: 'small', textContent: '?', title: 'How to write bullets', ariaExpanded: 'false' });
+    helpToggle.setAttribute('aria-controls', help.id);
+    helpToggle.onclick = () => {
+        help.hidden = !help.hidden;
+        helpToggle.ariaExpanded = String(!help.hidden);
+    };
     const locate = ctx.locate
         ? el('button', { className: 'small', textContent: 'Locate', title: 'Scroll the preview to the block of these bullets', onclick: () => ctx.locate() })
         : null;
-    container.append(el('div', { className: 'w-bar' }, status, locate, actions), notice, area, help);
+    container.append(el('div', { className: 'w-bar' }, status, locate, actions, helpToggle), notice, area, help);
 
     const isTabOut = tabOutTracker();
     let shownYaml = null;

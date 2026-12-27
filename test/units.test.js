@@ -56,11 +56,13 @@ test('ids: suffix and fallback; unsafe names are rejected', () => {
     assert.equal(isSafeName('核心技能-7q2k9d'), true);
 });
 
-test('links: Obsidian spellings resolve to the same id', () => {
-    for (const l of ['[[foo-1a]]', '[[foo-1a.icv]]', '[[foo-1a.icv.md]]', '[[data/blocks/foo-1a.icv|Foo]]', ' [[foo-1a#h]] ']) {
+test('links: the spellings Obsidian resolves to the record name the same id, and no others', () => {
+    for (const l of ['[[foo-1a.icv]]', '[[foo-1a.icv.md]]', '[[data/blocks/foo-1a.icv|Foo]]', ' [[foo-1a.icv#h]] ']) {
         assert.equal(parseLink(l), 'foo-1a', l);
     }
-    assert.equal(parseLink('foo'), null);
+    for (const l of ['[[foo-1a]]', '[[foo-1a#h]]', '[[foo-1a.md]]', '[[foo-1a.yml]]', '[[foo-1a.yml.md]]', '[[.icv]]', 'foo']) {
+        assert.equal(parseLink(l), null, l);
+    }
     assert.equal(parseLink(3), null);
     assert.equal(toLink('foo-1a'), '[[foo-1a.icv]]');
 });

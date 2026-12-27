@@ -19,7 +19,7 @@ test('builder: writes YAML exactly as the server does', () => {
 });
 
 test('builder: links follow the server rules', () => {
-    for (const l of ['[[a-1.icv]]', '[[a-1]]', '[[x/a-1.icv.md|A]]', 'a-1', null, '[[ ]]']) {
+    for (const l of ['[[a-1.icv]]', '[[a-1]]', '[[a-1.md]]', '[[x/a-1.icv.md|A]]', 'a-1', null, '[[ ]]', '[[.icv]]']) {
         assert.equal(builder.parseLink(l), serverParseLink(l), String(l));
     }
 });

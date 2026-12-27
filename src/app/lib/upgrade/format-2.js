@@ -1,7 +1,8 @@
 // Format 1 → 2:
 //   - `meta/` becomes `definitions/`, and its `types/` becomes `blocks/`
-//   - records are named `<id>.icv.md` (was `.yml.md`), linked as `[[id.icv]]`;
-//     only links to the database's own records are renamed
+//   - records are named `<id>.icv.md` (was `.yml.md`), linked as `[[id.icv]]`
+//     (was `[[id.yml]]`, `[[id.yml.md]]` or `[[id]]`); only links to the
+//     database's own records are renamed
 //   - a block's `meta` (and a page entry's, and a reference copy's) becomes
 //     `fields`; `settings.hiddenMeta` becomes `hiddenFields`
 //   - every record whose frontmatter can be read gets `metadata.created`,
@@ -34,7 +35,7 @@ export const FORMAT_2 = {
     to: 2,
     summary: 'meta → fields, meta/ → definitions/, .yml.md → .icv.md, metadata.created, pageType',
     checks: [
-        'Notes outside the database that link to records as [[id.yml]] are not changed: after the upgrade they need [[id.icv]].',
+        'Notes outside the database that link to records as [[id.yml]] or [[id]] are not changed: after the upgrade they need [[id.icv]].',
         'Your own templates are changed only where they read `block.meta` (now `block.fields`); check them for other uses of `meta`, such as `settings.hiddenMeta` (now `hiddenFields`).',
     ],
     plan: planFormat2,
@@ -44,10 +45,12 @@ async function planFormat2(root, { source = root } = {}) {
     return [...await planDefinitions(root), ...await planRecords(root, source)];
 }
 
-/** `text` with `[[id.yml]]` and `[[id.yml.md]]` links to the records named in `ids` spelled `[[id.icv]]`. */
+/** `text` with `[[id]]`, `[[id.yml]]` and `[[id.yml.md]]` links to the records named in `ids` spelled `[[id.icv]]`. */
 export function renameLinks(text, ids) {
-    return text.replace(/\[\[([^[\]|#]+?)\.yml(?:\.md)?((?:[#|][^\]]*)?)\]\]/g,
-        (link, name, rest) => (ids.has(name.split('/').pop().trim()) ? `[[${name}.icv${rest}]]` : link));
+    return text.replace(/\[\[([^[\]|#]+?)((?:[#|][^\]]*)?)\]\]/g, (link, target, rest) => {
+        const name = target.replace(/\.yml(?:\.md)?$/, '');
+        return ids.has(name.split('/').pop().trim()) ? `[[${name}.icv${rest}]]` : link;
+    });
 }
 
 /** A copy of `mapping` with key `from` named `to`, in the same place; throws when both are there. */

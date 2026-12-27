@@ -181,7 +181,7 @@ test('edge cases: missing fields, attachments, own types, YAML CVs with referenc
     assert.deepEqual(report.unknownTypes, []);
 
     const cv = store.get('pages', 'cv').data;
-    assert.deepEqual(cv.sections[0].blocks, [{ use: '[[prjen1-rocket.icv]]' }, { use: '[[Nowhere]]' }]);
+    assert.deepEqual(cv.sections[0].blocks, [{ use: '[[prjen1-rocket.icv]]' }, { use: '[[Nowhere.icv]]' }]);
     assert.match(warnings, /CV\.md: \[\[Nowhere\]\] is not a block note/);
 
     const ycv = store.get('pages', 'yaml-cv').data;
@@ -190,7 +190,7 @@ test('edge cases: missing fields, attachments, own types, YAML CVs with referenc
     assert.deepEqual(ycv.sections[0].blocks[2], { type: 'employment', fields: { FormalName: 'Inline', StartDate: '2021-01-01' } });
     assert.deepEqual(ycv.settings, { hiddenFields: ['Mobile', 'profile.Email'], hiddenTypes: ['profile'] });
     assert.equal(ycv.references['[[empen1-acme-1.icv]]'].fields.FormalName, 'Acme', 'copies are rebuilt from the migrated blocks');
-    assert.deepEqual(ycv.references['[[Gone]]'], { type: 'skill', content: ['kept copy'] }, 'a missing block keeps its v1 copy');
+    assert.deepEqual(ycv.references['[[Gone.icv]]'], { type: 'skill', content: ['kept copy'] }, 'a missing block keeps its v1 copy');
 
     // Without --types, the unknown code is kept as the type and reported.
     const plain = await planMigration(vault);

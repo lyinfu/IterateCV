@@ -10,7 +10,7 @@
 //     record: never inherited or rendered
 // Chains (variant -> base -> ...) are followed; cycles are errors.
 import { AppError } from './errors.js';
-import { parseLink, toLink } from './links.js';
+import { linkProblem, parseLink, toLink } from './links.js';
 
 export const BLOCKS = 'blocks';
 export const PAGES = 'pages';
@@ -136,7 +136,7 @@ export class Resolver {
         if (data.use !== undefined) {
             const baseId = parseLink(data.use);
             if (!baseId) {
-                throw new ResolveError(`block "${id}": "use" must be a wikilink such as "[[some-block.icv]]"`);
+                throw new ResolveError(`block "${id}": ${linkProblem(data.use)}`);
             }
             try {
                 base = this.block(baseId, [...seen, id]);
@@ -179,7 +179,7 @@ export class Resolver {
         if (entry.use !== undefined) {
             id = parseLink(entry.use);
             if (!id) {
-                throw new ResolveError(`"use" must be a wikilink such as "[[some-block.icv]]", not ${JSON.stringify(entry.use)}`);
+                throw new ResolveError(linkProblem(entry.use));
             }
             const reference = findReference(page.references, id);
             try {

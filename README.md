@@ -29,6 +29,9 @@ If stored in an Obsidian vault, you can build custom queries using Obsidian Base
 
 ## At a Glance
 
+### Walkthrough
+https://github.com/user-attachments/assets/7e06dca7-4286-46b9-b178-2ef3dbe99fd2
+
 ### Screenshots
 
 ![A glimpse of the UI](assets/ui-overview.jpg)

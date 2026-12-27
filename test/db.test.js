@@ -40,13 +40,23 @@ test('use chains, cycles and missing bases', async t => {
     assert.deepEqual(v.chain, ['speedwagon-parody-5mz1rk', 'speedwagon-anti-vampire-programme-2hx8c5']);
 
     await db.store.create('blocks', { data: { use: '[[loop-b.icv]]' } }, { id: 'loop-a' });
-    await db.store.create('blocks', { data: { use: '[[loop-a]]' } }, { id: 'loop-b' });
+    await db.store.create('blocks', { data: { use: '[[loop-a.icv]]' } }, { id: 'loop-b' });
     await db.store.create('blocks', { data: { use: '[[nowhere.icv]]' } }, { id: 'orphan' });
     assert.throws(() => resolver.block('loop-a'), /circle: loop-a -> loop-b -> loop-a/);
     assert.throws(() => resolver.block('orphan'), /uses "nowhere", which is not found/);
     const issues = checkDatabase(db.ctx).map(i => `${i.id}: ${i.message}`);
     assert.ok(issues.some(i => i.startsWith('orphan:')));
     assert.ok(issues.some(i => i.startsWith('loop-a:')));
+});
+
+test('a link without ".icv" names no record, and says how to write it', async t => {
+    const db = await tempDb();
+    t.after(db.cleanup);
+    await db.store.create('pages', { data: { type: 'cv', sections: [{ blocks: [{ use: '[[joseph-joestar-4k7m2q]]' }] }] } }, { id: 'bare' });
+    await db.store.create('blocks', { data: { use: '[[joseph-joestar-4k7m2q.md]]' } }, { id: 'bare-base' });
+    const issues = checkDatabase(db.ctx).map(i => `${i.id}: ${i.message}`).join('\n');
+    assert.match(issues, /^bare: .*"use" links to "\[\[joseph-joestar-4k7m2q\]\]", which is not a record: links to records end with "\.icv"/m);
+    assert.match(issues, /^bare-base: block "bare-base": "use" links to "\[\[joseph-joestar-4k7m2q\.md\]\]", which is not a record/m);
 });
 
 test('notes in the collections that are not records are reported', async t => {

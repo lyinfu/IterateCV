@@ -124,9 +124,9 @@ test('format 2: keys already under metadata are kept, with created added', () =>
 });
 
 test('format 2: links to records, in every spelling format 1 renames', () => {
-    assert.equal(renameLinks('[[a.yml]] [[a.yml.md]] [[a.yml#h]] [[a.yml|A]] [[dir/a.yml]] [[a]] [[a.md]] [[ok.icv]]', IDS),
-        '[[a.icv]] [[a.icv]] [[a.icv#h]] [[a.icv|A]] [[dir/a.icv]] [[a]] [[a.md]] [[ok.icv]]');
-    assert.equal(renameLinks('[[settings.yml]] [[notes/plan.yml.md]]', IDS), '[[settings.yml]] [[notes/plan.yml.md]]', 'links to files that are not records stay');
+    assert.equal(renameLinks('[[a.yml]] [[a.yml.md]] [[a.yml#h]] [[a.yml|A]] [[dir/a.yml]] [[a]] [[a#h|A]] [[a.md]] [[ok.icv]]', IDS),
+        '[[a.icv]] [[a.icv]] [[a.icv#h]] [[a.icv|A]] [[dir/a.icv]] [[a.icv]] [[a.icv#h|A]] [[a.md]] [[ok.icv]]');
+    assert.equal(renameLinks('[[settings.yml]] [[notes/plan.yml.md]] [[Weekly notes]]', IDS), '[[settings.yml]] [[notes/plan.yml.md]] [[Weekly notes]]', 'links to files that are not records stay');
 });
 
 test('format 2: definitions', () => {

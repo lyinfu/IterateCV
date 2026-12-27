@@ -430,7 +430,7 @@ export async function planMigration(vault, {
         const el = elements.get(linkTarget(target));
         if (!el) {
             warn(file, `[[${target}]] is not a block note in ${blocksDir}; kept as a link that does not resolve`);
-            return `[[${linkTarget(target)}]]`;
+            return toLink(linkTarget(target));
         }
         return toLink(el.id);
     };

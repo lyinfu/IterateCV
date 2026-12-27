@@ -34,11 +34,7 @@ export function parseLink(value) {
         return null;
     }
     const m = /^\s*\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|[^\]]*)?\]\]\s*$/.exec(value);
-    if (!m) {
-        return null;
-    }
-    const name = m[1].trim().split('/').pop();
-    return name.replace(/\.icv\.md$/, '').replace(/\.icv$/, '') || null;
+    return m ? /^(.+?)\.icv(?:\.md)?$/.exec(m[1].trim().split('/').pop())?.[1] ?? null : null;
 }
 
 export const DRAG_TYPES = { block: DRAG_BLOCK };

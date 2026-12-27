@@ -12,9 +12,10 @@
 // format bump to each step.
 //
 // Planning runs every step on a scratch copy, so later steps see what earlier
-// ones did and the database is never touched. Applying copies the database
-// into a backup folder the user picks, then plans and applies each step in
-// place. What the user confirms first is in ./checklist.js.
+// ones did and the database is never touched. A database holding symbolic
+// links is refused: a copy would keep the links, and so write through them.
+// Applying copies the database into a backup folder the user picks, then
+// plans and applies each step in place. What the user confirms first is in ./checklist.js.
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import os from 'node:os';
@@ -46,6 +47,7 @@ export function stepsBetween(format, target, upgrades) {
 
 /** What upgrading would change, step by step. Nothing in `root` is written. */
 export async function planUpgrade(root, { upgrades = UPGRADES, target = DB_FORMAT } = {}) {
+    root = await realDatabase(root);
     const { format } = await readDbInfo(root);
     const steps = stepsBetween(format, target, upgrades);
     if (!steps.length) {
@@ -55,7 +57,7 @@ export async function planUpgrade(root, { upgrades = UPGRADES, target = DB_FORMA
     const copy = path.join(scratch, 'db');
     try {
         await copyDatabase(root, copy);
-        return { from: format, to: target, steps: await runSteps(copy, steps, path.resolve(root)) };
+        return { from: format, to: target, steps: await runSteps(copy, steps, root) };
     } finally {
         await fsp.rm(scratch, { recursive: true, force: true });
     }
@@ -63,9 +65,10 @@ export async function planUpgrade(root, { upgrades = UPGRADES, target = DB_FORMA
 
 /** What the user confirms before applying, with the vault holding the database when one is found. */
 export async function upgradeChecklist(root, { upgrades = UPGRADES, target = DB_FORMAT, backup } = {}) {
+    root = await realDatabase(root);
     const { format } = await readDbInfo(root);
     return checklist({
-        root: path.resolve(root),
+        root,
         backupParent: backup ? path.resolve(backup) : null,
         vault: findObsidianVault(root),
         steps: stepsBetween(format, target, upgrades),
@@ -77,7 +80,7 @@ export async function upgradeChecklist(root, { upgrades = UPGRADES, target = DB_
  * database, the format and the date), then upgrades it in place.
  */
 export async function applyUpgrade(root, { upgrades = UPGRADES, target = DB_FORMAT, backup } = {}) {
-    root = path.resolve(root);
+    root = await realDatabase(root);
     const { format } = await readDbInfo(root);
     const steps = stepsBetween(format, target, upgrades);
     if (!steps.length) {
@@ -106,11 +109,12 @@ async function runSteps(root, steps, source) {
 
 async function formatBump(root, to) {
     const { text } = await readDbInfo(root);
-    const formatLine = /^format:[ \t]*\d+[ \t]*$/m;
+    // A comment after the number is kept.
+    const formatLine = /^(format:[ \t]*)\d+(?=[ \t]*(?:#.*)?$)/m;
     if (!formatLine.test(text)) {
         throw new AppError('db.yaml: no "format: <number>" line to update');
     }
-    return { op: 'write', path: 'db.yaml', before: text, text: text.replace(formatLine, `format: ${to}`) };
+    return { op: 'write', path: 'db.yaml', before: text, text: text.replace(formatLine, `$1${to}`) };
 }
 
 function resolveInside(root, relative) {
@@ -167,10 +171,10 @@ async function newBackupDir(root, backup, format) {
     if (!backup) {
         throw new AppError('choose a folder for the backup, outside the database and any Obsidian vault');
     }
-    const parent = path.resolve(backup);
-    if (!fs.statSync(parent, { throwIfNoEntry: false })?.isDirectory()) {
-        throw new AppError(`the backup folder does not exist: ${parent}`);
+    if (!fs.statSync(path.resolve(backup), { throwIfNoEntry: false })?.isDirectory()) {
+        throw new AppError(`the backup folder does not exist: ${path.resolve(backup)}`);
     }
+    const parent = await fsp.realpath(backup);
     if (isInside(parent, root)) {
         throw new AppError(`the backup folder cannot be inside the database: ${parent}`);
     }
@@ -189,6 +193,30 @@ async function newBackupDir(root, backup, format) {
 
 function isInside(dir, root) {
     return dir === root || dir.startsWith(root + path.sep);
+}
+
+/** The database's real path; throws when anything in it is a symbolic link. */
+async function realDatabase(root) {
+    const real = await fsp.realpath(path.resolve(root));
+    const links = await symbolicLinks(real);
+    if (links.length) {
+        const shown = links.slice(0, 10).join(', ') + (links.length > 10 ? `, and ${links.length - 10} more` : '');
+        throw new AppError(`the database holds symbolic links (${shown}); an upgrade would write through them. Replace them with what they point to, then upgrade`);
+    }
+    return real;
+}
+
+async function symbolicLinks(root, relative = '') {
+    const links = [];
+    for (const entry of await fsp.readdir(path.join(root, relative), { withFileTypes: true })) {
+        const rel = relative ? `${relative}/${entry.name}` : entry.name;
+        if (entry.isSymbolicLink()) {
+            links.push(rel);
+        } else if (entry.isDirectory()) {
+            links.push(...await symbolicLinks(root, rel));
+        }
+    }
+    return links;
 }
 
 async function copyDatabase(from, to) {

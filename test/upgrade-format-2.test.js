@@ -113,6 +113,15 @@ test('format 2: a record keeps a created time it already has, and one without fr
     assert.equal(upgradeRecordText('Just a body\n', 'x', CREATED).text, `---\nmetadata:\n  created: "${CREATED}"\n---\nJust a body\n`);
 });
 
+test('format 2: keys already under metadata are kept, with created added', () => {
+    const block = upgradeRecordText('---\ntitle: A\nmetadata:\n  # where it came from\n  source: LinkedIn\nlang: en\n---\n', 'x', CREATED);
+    assert.equal(block.text, `---\ntitle: A\nmetadata:\n  # where it came from\n  source: LinkedIn\n  created: "${CREATED}"\nlang: en\n---\n`);
+    assert.equal(block.note, undefined);
+    const flow = upgradeRecordText('---\nmetadata: {source: LinkedIn}\n---\n', 'x', CREATED);
+    assert.deepEqual(parseRecordText(flow.text).data.metadata, { source: 'LinkedIn', created: CREATED });
+    assert.match(flow.note, /written out whole/);
+});
+
 test('format 2: links in every spelling of a record name', () => {
     assert.equal(renameLinks('[[a.yml]] [[a.yml.md]] [[a.yml#h]] [[a.yml|A]] [[a]] [[b.md]] [[ok.icv]]'),
         '[[a.icv]] [[a.icv]] [[a.icv#h]] [[a.icv|A]] [[a]] [[b.md]] [[ok.icv]]');

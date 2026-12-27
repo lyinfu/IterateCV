@@ -3,7 +3,8 @@
 //   - records are named `<id>.icv.md` (was `.yml.md`), linked as `[[id.icv]]`
 //   - a block's `meta` (and a page entry's, and a reference copy's) becomes
 //     `fields`; `settings.hiddenMeta` becomes `hiddenFields`
-//   - every record gets `metadata.created`, from its file's time
+//   - every record whose frontmatter can be read gets `metadata.created`,
+//     from its file's time; keys already under `metadata` are kept
 //   - templates read `block.fields`; schemas and skeletons say `fields`
 //   - themes say which page type they are for: `pageType: cv`
 //
@@ -19,7 +20,7 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { dumpYaml, parseYaml, splitFrontmatter } from '../record.js';
 import { sameData } from '../resolve.js';
-import { spliceTopLevelKey } from '../top-level-key.js';
+import { appendToTopLevelKey, spliceTopLevelKey } from '../top-level-key.js';
 
 const OLD_EXT = '.yml.md';
 const NEW_EXT = '.icv.md';
@@ -110,8 +111,13 @@ function checkedYaml(edited, expected, parse = parseYaml) {
     return { text: dumpYaml(expected), note: REWRITTEN_WHOLE };
 }
 
-function withCreated(source, created) {
-    return spliceTopLevelKey(source, 'metadata', ['metadata:', `  created: ${JSON.stringify(created)}`]);
+/** `source` with `metadata.created` added; null when `metadata` is written in a way that cannot be added to as text. */
+function withCreated(source, created, metadata) {
+    const line = `created: ${JSON.stringify(created)}`;
+    if (metadata === undefined || metadata === null) {
+        return spliceTopLevelKey(source, 'metadata', ['metadata:', `  ${line}`]);
+    }
+    return appendToTopLevelKey(source, 'metadata', [line]);
 }
 
 /** The earlier of a file's birth and modification times; birth times are missing on some systems and wrong on copies. */
@@ -165,13 +171,19 @@ export function upgradeRecordText(text, where, created) {
     if (data.metadata !== undefined && !isMapping(data.metadata)) {
         throw new Error(`${where}: "metadata" is now kept by the app; rename this key, then upgrade`);
     }
-    const expected = upgradeRecordData(data, where);
-    const edited = renameLinks(renameYamlKeys(parts.yaml));
+    const { metadata, ...rest } = data;
+    const expected = upgradeRecordData(rest, where);
+    let edited = renameLinks(renameYamlKeys(parts.yaml));
+    if (metadata?.created === undefined) {
+        expected.metadata = { ...metadata, created };
+        edited = withCreated(edited, created, metadata) ?? '';
+    } else {
+        expected.metadata = metadata;
+    }
     const { text: yaml, note } = checkedYaml(edited, expected);
-    const final = data.metadata?.created === undefined ? withCreated(yaml, created) : yaml;
     const hasFrontmatter = /^\uFEFF?---[ \t]*\r?\n/.test(text);
     const body = renameLinks(parts.body);
-    const upgraded = hasFrontmatter || final.trim() ? `---\n${final.replace(/\s+$/, '')}\n---\n${body}` : body;
+    const upgraded = hasFrontmatter || yaml.trim() ? `---\n${yaml.replace(/\s+$/, '')}\n---\n${body}` : body;
     return note ? { text: upgraded, note } : { text: upgraded };
 }
 

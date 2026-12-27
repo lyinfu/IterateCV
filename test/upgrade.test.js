@@ -36,7 +36,8 @@ const UPGRADES = [
 ];
 
 async function makeDatabase(t, dbYaml = DB_YAML) {
-    const parent = await fsp.mkdtemp(path.join(os.tmpdir(), 'iteratecv-upgrade-test-'));
+    // Real paths, as the runner reports them; the system's temporary folder can be a link.
+    const parent = await fsp.realpath(await fsp.mkdtemp(path.join(os.tmpdir(), 'iteratecv-upgrade-test-')));
     t.after(() => fsp.rm(parent, { recursive: true, force: true }));
     const root = path.join(parent, 'db');
     await fsp.mkdir(path.join(root, 'data/blocks'), { recursive: true });
@@ -184,4 +185,38 @@ test('confirming stops at the first answer that is not yes', async () => {
 test('a db.yaml without a format line cannot be bumped', async t => {
     const { root } = await makeDatabase(t, 'app: iteratecv\nformat: "1"\n');
     await assert.rejects(planUpgrade(root, { upgrades: UPGRADES, target: 2 }), /no "format: <number>" line/);
+});
+
+test('a comment after the format number is kept', async t => {
+    const { root, backup } = await makeDatabase(t, 'app: iteratecv\nformat: 1 # the database format\n');
+    await applyUpgrade(root, { upgrades: UPGRADES, target: 3, backup });
+    assert.equal(await fsp.readFile(path.join(root, 'db.yaml'), 'utf8'), 'app: iteratecv\nformat: 3 # the database format\n');
+});
+
+test('a database reached through a symbolic link is upgraded where it really is, and backed up as files', async t => {
+    const { parent, root, backup } = await makeDatabase(t);
+    const link = path.join(parent, 'link');
+    await fsp.symlink(root, link);
+    const original = await snapshot(root);
+
+    await planUpgrade(link, { upgrades: UPGRADES, target: 3 });
+    assert.deepEqual(await snapshot(root), original, 'a dry run leaves it alone');
+
+    const result = await applyUpgrade(link, { upgrades: UPGRADES, target: 3, backup });
+    assert.ok(!(await fsp.lstat(result.backup)).isSymbolicLink());
+    assert.deepEqual(await snapshot(result.backup), original);
+    assert.match(await fsp.readFile(path.join(root, 'db.yaml'), 'utf8'), /format: 3/);
+});
+
+test('a database holding symbolic links is refused, and left alone', async t => {
+    const { parent, root, backup } = await makeDatabase(t);
+    const elsewhere = path.join(parent, 'elsewhere');
+    await fsp.rename(path.join(root, 'data'), elsewhere);
+    await fsp.symlink(elsewhere, path.join(root, 'data'));
+    const original = await snapshot(elsewhere);
+
+    await assert.rejects(planUpgrade(root, { upgrades: UPGRADES, target: 3 }), /holds symbolic links \(data\)/);
+    await assert.rejects(applyUpgrade(root, { upgrades: UPGRADES, target: 3, backup }), /holds symbolic links/);
+    assert.deepEqual(await snapshot(elsewhere), original);
+    assert.deepEqual(await fsp.readdir(backup), []);
 });

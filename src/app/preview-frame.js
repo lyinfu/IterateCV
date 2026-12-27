@@ -7,7 +7,8 @@
 // Once the frame is ready, it says {ready}: Sheet mode once its document has
 // loaded, scrolled back to `restore`; Pages mode when paged-preview.js says it is
 // laid out, and the app then answers {scrollTo} and {shown}. From then on it
-// reports its scroll position, and answers {locate} with {located}.
+// reports its scroll position, answers {locate} with {located}, and
+// {measurePaper} with {paper: {width, scrollbar}} (see paperWidth).
 // A classic script, as the frame cannot load modules: it sets `globalThis.previewFrame`.
 
 globalThis.previewFrame = (() => {
@@ -47,6 +48,36 @@ globalThis.previewFrame = (() => {
         });
     }
 
+    // Wider than any paper, so a sheet or page measured at it shows its own width.
+    const UNBOUNDED_WIDTH = 10000;
+
+    const inFlow = element => !['fixed', 'absolute'].includes(getComputedStyle(element).position);
+
+    /** The widest box under `parent` that does not just fill the document's width. */
+    function boundedWidth(parent) {
+        const widths = [...parent.children].filter(inFlow).map(child => {
+            const { width } = child.getBoundingClientRect();
+            return width < UNBOUNDED_WIDTH - 1 ? width : boundedWidth(child);
+        });
+        return Math.max(0, ...widths);
+    }
+
+    /**
+     * The width of the sheet or pages as they would be laid out with room to
+     * spare, so a preview narrower than the paper still measures the paper;
+     * null when nothing in the document has a width of its own.
+     */
+    function paperWidth() {
+        const root = document.documentElement;
+        const { scrollX: x, scrollY: y } = window;
+        const width = root.style.width;
+        root.style.width = `${UNBOUNDED_WIDTH}px`;
+        const measured = boundedWidth(document.body);
+        root.style.width = width;
+        window.scrollTo(x, y);
+        return measured || null;
+    }
+
     let readyReported = false;
 
     function ready() {
@@ -74,6 +105,9 @@ globalThis.previewFrame = (() => {
         if (Number.isFinite(to?.x) && Number.isFinite(to?.y)) {
             window.scrollTo(to.x, to.y);
             tell({ scrolled: true });
+        }
+        if (event.data?.measurePaper) {
+            tell({ paper: { width: paperWidth(), scrollbar: window.innerWidth - document.documentElement.clientWidth } });
         }
         if (event.data?.shown) {
             repaintScrolled();

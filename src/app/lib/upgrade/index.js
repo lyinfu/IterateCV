@@ -1,0 +1,229 @@
+// Database upgrades: each step takes the files of one format to the next.
+// They work on raw files, since the store only opens the current format.
+//
+// A step is {from, to, summary, plan(root)}, where `plan` reads the database
+// and returns the changes, in the order they are applied, without writing:
+//   {op: 'write', path, before, text}   `before` is null for a new file
+//   {op: 'move', from, to}              a file or a directory
+//   {op: 'delete', path, before}
+// Paths are relative to the database root. The runner adds the `db.yaml`
+// format bump to each step.
+//
+// Planning runs every step on a scratch copy, so later steps see what earlier
+// ones did and the database is never touched. Applying copies the database
+// into a backup folder the user picks, then plans and applies each step in
+// place. What the user confirms first is in ./checklist.js.
+import fs from 'node:fs';
+import fsp from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { AppError, ConflictError } from '../errors.js';
+import { randomSuffix } from '../ids.js';
+import { diffLines, foldUnchanged } from '../line-diff.js';
+import { DB_FORMAT, readDbInfo } from '../store.js';
+import { checklist, findObsidianVault } from './checklist.js';
+
+export const UPGRADES = [];
+
+/** The steps from `format` to `target`, in order; throws when one is missing. */
+export function stepsBetween(format, target, upgrades) {
+    if (format > target) {
+        throw new AppError(`the database is format ${format}, newer than this app supports (${target})`);
+    }
+    const steps = [];
+    for (let at = format; at < target; at++) {
+        const step = upgrades.find(u => u.from === at);
+        if (!step || step.to !== at + 1) {
+            throw new AppError(`no upgrade from format ${at} to ${at + 1}`);
+        }
+        steps.push(step);
+    }
+    return steps;
+}
+
+/** What upgrading would change, step by step. Nothing in `root` is written. */
+export async function planUpgrade(root, { upgrades = UPGRADES, target = DB_FORMAT } = {}) {
+    const { format } = await readDbInfo(root);
+    const steps = stepsBetween(format, target, upgrades);
+    if (!steps.length) {
+        return { from: format, to: target, steps: [] };
+    }
+    const scratch = await fsp.mkdtemp(path.join(os.tmpdir(), 'iteratecv-upgrade-'));
+    const copy = path.join(scratch, 'db');
+    try {
+        await copyDatabase(root, copy);
+        return { from: format, to: target, steps: await runSteps(copy, steps) };
+    } finally {
+        await fsp.rm(scratch, { recursive: true, force: true });
+    }
+}
+
+/** What the user confirms before applying, with the vault holding the database when one is found. */
+export async function upgradeChecklist(root, { upgrades = UPGRADES, target = DB_FORMAT, backup } = {}) {
+    const { format } = await readDbInfo(root);
+    return checklist({
+        root: path.resolve(root),
+        backupParent: backup ? path.resolve(backup) : null,
+        vault: findObsidianVault(root),
+        steps: stepsBetween(format, target, upgrades),
+    });
+}
+
+/**
+ * Copies the database into a new folder inside `backup` (named after the
+ * database, the format and the date), then upgrades it in place.
+ */
+export async function applyUpgrade(root, { upgrades = UPGRADES, target = DB_FORMAT, backup } = {}) {
+    root = path.resolve(root);
+    const { format } = await readDbInfo(root);
+    const steps = stepsBetween(format, target, upgrades);
+    if (!steps.length) {
+        return { from: format, to: target, steps: [], backup: null };
+    }
+    const backupDir = await newBackupDir(root, backup, format);
+    await copyDatabase(root, backupDir);
+    try {
+        return { from: format, to: target, steps: await runSteps(root, steps), backup: backupDir };
+    } catch (e) {
+        throw new AppError(`${e.message}. The database may be partly upgraded; the backup is in ${backupDir}`, e.status ?? 500);
+    }
+}
+
+async function runSteps(root, steps) {
+    const done = [];
+    for (const step of steps) {
+        const changes = [...await step.plan(root), await formatBump(root, step.to)];
+        for (const change of changes) {
+            await applyChange(root, change);
+        }
+        done.push({ from: step.from, to: step.to, summary: step.summary, changes });
+    }
+    return done;
+}
+
+async function formatBump(root, to) {
+    const { text } = await readDbInfo(root);
+    const formatLine = /^format:[ \t]*\d+[ \t]*$/m;
+    if (!formatLine.test(text)) {
+        throw new AppError('db.yaml: no "format: <number>" line to update');
+    }
+    return { op: 'write', path: 'db.yaml', before: text, text: text.replace(formatLine, `format: ${to}`) };
+}
+
+function resolveInside(root, relative) {
+    const full = path.resolve(root, relative);
+    if (!full.startsWith(root + path.sep)) {
+        throw new AppError(`${relative} is outside the database`);
+    }
+    return full;
+}
+
+async function readIfExists(file) {
+    try {
+        return await fsp.readFile(file, 'utf8');
+    } catch (e) {
+        if (e.code === 'ENOENT') {
+            return null;
+        }
+        throw e;
+    }
+}
+
+async function applyChange(root, change) {
+    if (change.op === 'move') {
+        const from = resolveInside(root, change.from);
+        const to = resolveInside(root, change.to);
+        if (!fs.existsSync(from)) {
+            throw new ConflictError(`${change.from} is missing, so it cannot be moved`);
+        }
+        if (fs.existsSync(to)) {
+            throw new ConflictError(`${change.to} already exists, so ${change.from} cannot be moved there`);
+        }
+        await fsp.mkdir(path.dirname(to), { recursive: true });
+        await fsp.rename(from, to);
+        return;
+    }
+    if (change.op !== 'write' && change.op !== 'delete') {
+        throw new AppError(`unknown upgrade change "${change.op}"`);
+    }
+    const file = resolveInside(root, change.path);
+    if (await readIfExists(file) !== change.before) {
+        throw new ConflictError(`${change.path} is not as the upgrade expected; it may have changed meanwhile`);
+    }
+    if (change.op === 'delete') {
+        await fsp.unlink(file);
+        return;
+    }
+    await fsp.mkdir(path.dirname(file), { recursive: true });
+    const temp = path.join(path.dirname(file), `.${path.basename(file)}.${randomSuffix(8)}.tmp`);
+    await fsp.writeFile(temp, change.text, { flag: 'wx' });
+    await fsp.rename(temp, file);
+}
+
+async function newBackupDir(root, backup, format) {
+    if (!backup) {
+        throw new AppError('choose a folder for the backup, outside the database and any Obsidian vault');
+    }
+    const parent = path.resolve(backup);
+    if (!fs.statSync(parent, { throwIfNoEntry: false })?.isDirectory()) {
+        throw new AppError(`the backup folder does not exist: ${parent}`);
+    }
+    if (isInside(parent, root)) {
+        throw new AppError(`the backup folder cannot be inside the database: ${parent}`);
+    }
+    const vault = findObsidianVault(parent);
+    if (vault) {
+        throw new AppError(`the backup folder is inside the Obsidian vault ${vault}, which would see every record twice`);
+    }
+    const date = new Date().toISOString().slice(0, 10);
+    const base = path.join(parent, `${path.basename(root)}.format-${format}-backup-${date}`);
+    let dir = base;
+    for (let n = 2; fs.existsSync(dir); n++) {
+        dir = `${base}-${n}`;
+    }
+    return dir;
+}
+
+function isInside(dir, root) {
+    return dir === root || dir.startsWith(root + path.sep);
+}
+
+async function copyDatabase(from, to) {
+    await fsp.cp(from, to, { recursive: true, errorOnExist: true, force: false, preserveTimestamps: true });
+}
+
+/** The plan as text, with a diff for each file written. */
+export function formatPlan(plan) {
+    if (!plan.steps.length) {
+        return `The database is format ${plan.from}, which is current: nothing to upgrade.\n`;
+    }
+    const lines = [`Upgrade from format ${plan.from} to ${plan.to}:`];
+    for (const step of plan.steps) {
+        lines.push('', `Format ${step.from} → ${step.to}: ${step.summary}`);
+        for (const change of step.changes) {
+            lines.push(...describeChange(change));
+        }
+    }
+    return lines.join('\n') + '\n';
+}
+
+function describeChange(change) {
+    if (change.op === 'move') {
+        return [`  move    ${change.from} → ${change.to}`];
+    }
+    if (change.op === 'delete') {
+        return [`  delete  ${change.path}`];
+    }
+    const heading = `  ${change.before === null ? 'create' : 'update'}  ${change.path}`;
+    const rows = foldUnchanged(diffLines(change.before ?? '', change.text));
+    return [heading, ...rows.map(diffRow)];
+}
+
+const DIFF_MARK = { same: ' ', removed: '-', added: '+' };
+
+function diffRow(row) {
+    if (row.kind === 'skipped') {
+        return `          … ${row.count} unchanged line${row.count === 1 ? '' : 's'}`;
+    }
+    return `        ${DIFF_MARK[row.kind]} ${row.text}`;
+}

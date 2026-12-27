@@ -16,6 +16,27 @@ import { AppError, ConflictError, NotFoundError } from './errors.js';
 export const DB_FORMAT = 1;
 export const DEFAULT_COLLECTIONS = ['blocks', 'pages'];
 
+/** `db.yaml` as written (`text`), parsed (`info`), and its format number, of any version. */
+export async function readDbInfo(root) {
+    const file = path.join(path.resolve(root), 'db.yaml');
+    let text;
+    let info;
+    try {
+        text = await fsp.readFile(file, 'utf8');
+        info = parseYaml(text);
+    } catch (e) {
+        if (e.code === 'ENOENT') {
+            throw new AppError(`${file} not found: is ${path.resolve(root)} a database directory?`, 500);
+        }
+        throw new AppError(`${file}: ${e.message}`, 500);
+    }
+    const format = Number(info.format);
+    if (!Number.isInteger(format) || format < 1) {
+        throw new AppError(`${file}: "format" must be a positive integer`, 500);
+    }
+    return { text, info, format };
+}
+
 function revOf(text) {
     return crypto.createHash('sha1').update(text).digest('hex').slice(0, 16);
 }
@@ -75,25 +96,13 @@ export class Store extends EventEmitter {
     }
 
     async #readDbInfo() {
-        const file = path.join(this.root, 'db.yaml');
-        let info;
-        try {
-            info = parseYaml(await fsp.readFile(file, 'utf8'));
-        } catch (e) {
-            if (e.code === 'ENOENT') {
-                throw new AppError(`${file} not found: is ${this.root} a database directory?`, 500);
-            }
-            throw new AppError(`${file}: ${e.message}`, 500);
-        }
-        const format = Number(info.format);
-        if (!Number.isInteger(format) || format < 1) {
-            throw new AppError(`${file}: "format" must be a positive integer`, 500);
-        }
+        const { info, format } = await readDbInfo(this.root);
         if (format > DB_FORMAT) {
             throw new AppError(`the database is format ${format}, newer than this app supports (${DB_FORMAT})`, 500);
         }
         if (format < DB_FORMAT) {
-            throw new AppError(`the database is format ${format} and needs migrating to ${DB_FORMAT}`, 500);
+            throw new AppError(`the database is format ${format} and needs upgrading to ${DB_FORMAT}: `
+                + 'run `node src/app/cli.js upgrade --dry-run` to review the changes, then `upgrade --apply --backup <folder>`', 500);
         }
         return info;
     }

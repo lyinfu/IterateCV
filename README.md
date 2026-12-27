@@ -75,6 +75,8 @@ npm test
 npm run doctor                   # Check the whole database
 node src/app/cli.js render <page-id> -o cv.html
 node src/app/cli.js port <page-id> -o standalone.yml.md
+node src/app/cli.js upgrade --dry-run   # After updating the app: show what upgrading your database would change
+node src/app/cli.js upgrade --apply --backup <folder>   # Confirm a checklist, copy the database into <folder>, then upgrade it
 ```
 
 Each command reads `config.yaml`. Add `-c config.example.yaml` to run it against the example database instead, e.g. `node src/app/cli.js render default-en-3fr8ws -c config.example.yaml -o cv.html`.

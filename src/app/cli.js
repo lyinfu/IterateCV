@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // iteratecv serve | doctor | render <page> [-o file.html] | port <page> [-o file.yml.md] | migrate <vault> --to <dir>
+//           | upgrade --dry-run | upgrade --apply --backup <folder>
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,6 +14,9 @@ import { checkDatabase } from './lib/doctor.js';
 import { dumpYaml, joinRecordText } from './lib/record.js';
 import { startServer } from './lib/server.js';
 import { migrate, formatReport } from './lib/migrate/index.js';
+import readline from 'node:readline/promises';
+import { applyUpgrade, formatPlan, planUpgrade, upgradeChecklist } from './lib/upgrade/index.js';
+import { confirmEach } from './lib/upgrade/checklist.js';
 import { parseYaml } from './lib/record.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -35,6 +39,10 @@ const USAGE = `usage: node src/app/cli.js <command> [options]
       --keep-names           ids are the note names as they are: "EMPEN1 Speedwagon 1.yml.md", linked as
                              [[EMPEN1 Speedwagon 1.yml]] (instead of slugs: empen1-speedwagon-1)
       --dry-run              print the report without writing anything
+  upgrade --dry-run          show what upgrading the database to this app's format would change
+  upgrade --apply            after you confirm a checklist, back the database up, then upgrade it
+      --backup <folder>      required with --apply: an existing folder, outside the database and any Obsidian
+                             vault, that gets a dated copy of the database
 
 options:
   -c, --config <file>        config file (default: config.yaml at the repository root;
@@ -54,6 +62,8 @@ async function main() {
             all: { type: 'boolean' },
             'strip-codes': { type: 'boolean' },
             'keep-names': { type: 'boolean' },
+            apply: { type: 'boolean' },
+            backup: { type: 'string' },
             help: { type: 'boolean', short: 'h' },
         },
     });
@@ -99,6 +109,10 @@ async function main() {
         console.log(`${result.plan.blocks.length} blocks and ${result.plan.pages.length} pages written to ${values.to}`);
         console.log(`${result.plan.report.warnings.length} warnings, doctor: ${errors} errors. Report: ${result.reportPath}`);
         return errors ? 1 : 0;
+    }
+
+    if (command === 'upgrade') {
+        return upgrade(config.general.dataDir, { dryRun: values['dry-run'], apply: values.apply, backup: values.backup });
     }
 
     if (command === 'serve') {
@@ -148,6 +162,43 @@ async function main() {
 
     console.error(USAGE);
     return 2;
+}
+
+async function upgrade(root, { dryRun, apply, backup }) {
+    if (dryRun === apply) {
+        console.error('usage: node src/app/cli.js upgrade --dry-run | upgrade --apply --backup <folder>');
+        return 2;
+    }
+    const plan = await planUpgrade(root);
+    process.stdout.write(formatPlan(plan));
+    if (!plan.steps.length) {
+        return 0;
+    }
+    const items = await upgradeChecklist(root, { backup });
+    if (dryRun) {
+        console.log(`\nTo apply it, run with --apply --backup <folder>. You will be asked to confirm:`);
+        items.forEach((item, i) => console.log(`  ${i + 1}. ${item}`));
+        return 0;
+    }
+    if (!backup) {
+        console.error('--apply needs --backup <folder>: an existing folder outside the database and any Obsidian vault');
+        return 2;
+    }
+    if (!process.stdin.isTTY) {
+        console.error('upgrade --apply asks for confirmation, so it has to run in a terminal');
+        return 2;
+    }
+    console.log('\nBefore upgrading, confirm each of these:');
+    const prompt = readline.createInterface({ input: process.stdin, output: process.stdout });
+    const confirmed = await confirmEach(items, question => prompt.question(question)).finally(() => prompt.close());
+    if (!confirmed) {
+        console.log('Not confirmed: nothing was changed.');
+        return 1;
+    }
+    const result = await applyUpgrade(root, { backup });
+    console.log(`Backed up to ${result.backup}`);
+    console.log(`Upgraded from format ${result.from} to ${result.to}`);
+    return 0;
 }
 
 main().then(code => {

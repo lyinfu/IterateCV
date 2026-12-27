@@ -13,7 +13,7 @@
 │   ├── preview-frame.js  runs inside the preview's frame and talks to the app, in both modes
 │   ├── preview-overlay.js the preview's hover box, Write button, double-click and locating
 │   ├── review.js         the review of a change set, loaded by app.html
-│   ├── cli.js            serve | doctor | render | port | migrate
+│   ├── cli.js            serve | doctor | render | port | migrate | upgrade
 │   └── lib/              the server and the database code
 ├── test/                 the test suites (npm test)
 ├── docs/                 documentation; v1's is in docs/v1
@@ -202,6 +202,15 @@ templates:                        # optional: this theme's own HTML for some blo
 - The **style** is inlined into the page, so a rendered page is a single file.
 - **Paths** can point anywhere inside the database, so themes can share a layout or a stylesheet, or take one from `blob/`.
 - **`templates`** replaces a type's own template when this theme is used. The example `modern` theme reuses the default layout, has its own style, and shows employment locations with its own template.
+
+## Upgrading the database
+
+`db.yaml` holds the database's `format`. The app opens only its own format: a newer one is refused, and an older one has to be upgraded first with `node src/app/cli.js upgrade`.
+
+- **Review first:** `upgrade --dry-run` runs every step on a scratch copy and prints what it would change (files moved, created, deleted, and a diff of each file written), followed by the checklist below. The database is not touched.
+- **Checklist:** `--apply` asks you to confirm each item before anything is written: the backup folder is outside every Obsidian vault (or the vault would see every record twice), the vault that holds the database is backed up, and Obsidian and anything else that edits the database are closed. The list is in `src/app/lib/upgrade/checklist.js`, and a step can add items of its own (`checks`). The vault is the nearest folder at or above the database that holds `.obsidian/`; when none is found, the item still asks about one.
+- **Backup:** `--backup <folder>` is required with `--apply`. It must exist and be outside the database and any vault found above it. The database is copied into it as e.g. `db.format-1-backup-2026-12-27` before the upgrade starts.
+- **Steps:** each step takes one format to the next (`src/app/lib/upgrade/`). It plans its changes from the files as they are, the runner adds the `format` bump in `db.yaml` (comments kept), and each change is applied in order. A file that is not as planned (edited in Obsidian meanwhile, say) stops the upgrade, and the error names the backup.
 
 ## Fault-tolerance mechanism
 

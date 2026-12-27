@@ -177,45 +177,12 @@ A page usually only references blocks, but it can also carry a copy of each bloc
 - **Refresh references** rewrites only the `references` key; everything else in the file stays as written. It shows the change for review first (see [Change sets](#change-sets)), and says so when the references are already up to date.
 - **Standalone copy**, or `node src/app/cli.js port <page>`, saves a new page with the copies.
 
-## Names starting with `_`
+## Block types and themes
 
-Names starting with `_` are kept for definitions the app will publish later, in `src/app/definitions/` (there are none yet). In the database's `definitions/`, a block type, theme, schema `$id` or top-level template file whose name starts with `_` is reported and left out, so the app's own can never clash with yours. When the app has its own, they load first and yours sit next to them: your templates can import theirs, and your `locale.yml` overrides their labels.
+A block's `type` names its **block type**, a directory in `definitions/blocks/` with a Nunjucks template, an optional JSON Schema and an optional `type.yml` (name, labels, the data new blocks start with). A page's `options.theme` names its **theme**, a directory in `definitions/themes/` with a layout and a style; a theme can replace some block types' templates, and `extends` another theme. Names starting with `_` are kept for definitions the app will publish later.
 
-## Block types
-
-A block type is a directory in `definitions/blocks/`:
-
-- **`template.njk`** renders one block. It gets:
-  - `block`: the resolved block, with `fields`, `content`, `id`, and `groups` (content grouped by heading, hidden headings removed)
-  - `labels`: `meta/locale.yml` merged with the type's own labels, for the page's language. A label missing in that language comes from the app's `defaultLang`, then from English.
-  - `page`, `section`, `lang` and `theme`
-- **`schema.json`** (optional) is a JSON Schema (2020-12) for the resolved block. A schema violation is a warning: the block still renders.
-- **`type.yml`** (optional) holds `name`, `description`, `labels` per language, and `skeleton`, the starting data for new blocks in the app.
-
-Filters: `md` (Markdown), `mdi` (inline Markdown), `date(format, fallback)` (`yyyy`, `MMMM`, `MMM`, `MM`, `M`, `dd`, `d`; month names follow the page language), `groups`, `compact`, `quoteComma`. Autoescaping is on; data goes through `md` or `mdi` to allow Markdown and HTML.
-
-Templates emit semantic HTML with stable class names (`cv-entry__title`, `cv-content`, …). A theme can replace a type's template with its own (see below).
-
-## Themes
-
-A theme has two parts: a **layout**, the Nunjucks template that produces the page's HTML, and a **style**, its CSS. `theme.yml` names both:
-
-```yaml
-name: Modern
-description: ...
-# The type of page it lays out; cv when left out. The app offers a theme only for pages of its type.
-pageType: cv
-layout: ../default/layout.njk     # paths are relative to the theme's directory
-style: style.css
-templates:                        # optional: this theme's own HTML for some block types
-  employment: templates/employment.njk
-```
-
-- **`extends`** names another theme. This theme takes its layout, templates and page type, unless it gives its own: its `layout` replaces the other's, its `templates` replace the other's one type at a time, and its `style` comes after the other's CSS. So a theme that changes a few things only holds those, e.g. `extends: modern` and `style: style.css` with a different accent colour. A theme cannot extend one for another page type, and a circle of themes is reported.
-- The **layout** gets `page`, `options`, `lang`, `theme`, `sections` (each with `title`, `options`, `classes`, and its blocks already rendered to `html`), `baseCss` and `style`.
-- The **style** is inlined into the page, so a rendered page is a single file.
-- **Paths** can point anywhere inside the database, so themes can share a layout or a stylesheet, or take one from `blob/`.
-- **`templates`** replaces a type's own template when this theme is used. The example `modern` theme reuses the default layout, has its own style, and shows employment locations with its own template.
+- [block-types.md](block-types.md): the `definitions/` folder, writing a block type, labels, filters, macros, and the HTML classes themes rely on
+- [themes.md](themes.md): `theme.yml`, `extends`, the layout and styling
 
 ## Upgrading the database
 

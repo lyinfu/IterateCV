@@ -149,8 +149,8 @@ Reuse a block's content with the `use` keyword. Entries in `fields` can be parti
 
 ### Other Features
 
-- [Custom block types](docs/tech-specs.md#types)
-- [Custom themes](docs/tech-specs.md#themes)
+- [Custom block types](docs/block-types.md)
+- [Custom themes](docs/themes.md)
 - [Sorting options](docs/tech-specs.md#sorting)
 - [Standalone pages](docs/tech-specs.md#standalone-pages-references) for exporting data
 - [**Doctor**](docs/tech-specs.md#fault-tolerance-mechanism) for error detection

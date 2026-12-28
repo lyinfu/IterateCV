@@ -209,9 +209,13 @@
   .notes a { color: var(--accent); cursor: pointer; }
   .preview { display: grid; min-width: 0; min-height: 0; border-left: 1px solid var(--line);
              grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto;
-             grid-template-areas: "bar" "frame" "zoombar"; }
+             grid-template-areas: "bar" "frame" "frame-zoombar"; }
   #previewbar { grid-area: bar; }
-  #zoombar { grid-area: zoombar; justify-content: flex-end; border-bottom: 0; border-top: 1px solid var(--line); }
+  /* Beside the preview, the zoom bar takes only the corner it needs, over the bottom of the frame. */
+  #zoombar { grid-area: frame-zoombar; justify-self: end; position: relative; z-index: 2;
+             border: 1px solid var(--line); border-width: 1px 0 0 1px; border-top-left-radius: 6px; }
+  .work[data-preview-at="bottom"] .preview-frame { grid-area: frame; }
+  .work[data-preview-at="bottom"] #zoombar { grid-area: zoombar; justify-self: stretch; border-width: 1px 0 0; border-radius: 0; }
   .preview .viewbar { align-items: center; flex-wrap: wrap; row-gap: 4px; }
   .preview .viewbar button { white-space: nowrap; }
   #pin-target { max-width: 18em; overflow: hidden; text-overflow: ellipsis; }
@@ -220,7 +224,7 @@
   .preview .gap { margin-left: 8px; }
   #zoom-level { min-width: 58px; padding: 2px 6px; font-variant-numeric: tabular-nums; }
   /* Zoom scales the whole frame, so it works without reaching into the preview's document. */
-  .preview-frame { grid-area: frame; position: relative; overflow: hidden; background: #e9e9e6; --zoom: 1; }
+  .preview-frame { grid-area: frame / frame / frame-zoombar / frame; position: relative; overflow: hidden; background: #e9e9e6; --zoom: 1; }
   .preview-frame iframe { position: absolute; top: 0; left: 0; border: 0; transform-origin: 0 0; transform: scale(var(--zoom));
                           width: calc(100% / var(--zoom)); height: calc(100% / var(--zoom)); z-index: 1; background: #e9e9e6; }
   /* Pages being laid out sit under the version shown. Kept on screen, as browsers pause frames that are hidden. */
@@ -1250,6 +1254,15 @@ function applyZoom() {
   $("#preview-frame")?.style.setProperty("--zoom", state.previewZoom);
   const label = $("#zoom-level");
   if (label) label.textContent = `${Math.round(state.previewZoom * 100)}%`;
+  sendEndRoom();
+}
+
+/** Beside the editor, the zoom bar lies over the frame's corner: the frame leaves room for it, in its own (zoomed) pixels. */
+function sendEndRoom(frame = shownPreviewFrame()) {
+  const bar = $("#zoombar");
+  if (!frame?.contentWindow || !bar) return;
+  const room = state.previewAt === "right" ? Math.ceil(bar.offsetHeight / state.previewZoom) : 0;
+  frame.contentWindow.postMessage({ endRoom: room }, "*");
 }
 
 function previewScrollKey() {
@@ -1435,6 +1448,7 @@ function setPreviewAt(place) {
   setNotesFolded(false);
   describePreviewAtToggle($("#preview-at-toggle"));
   describeDividers();
+  sendEndRoom();
 }
 
 /** The toggle shows where pressing it moves the preview. */
@@ -1562,7 +1576,10 @@ function setPagedLayout(layout) {
 window.addEventListener("message", e => {
   const layout = state.pagedLayout;
   if (layout && e.source === layout.frame.contentWindow) {
-    if (e.data?.ready) onPagesLaidOut(layout);
+    if (e.data?.ready) {
+      sendEndRoom(layout.frame);
+      onPagesLaidOut(layout);
+    }
     if (e.data?.scrolled && !layout.inPlace) revealLaidOutPages(layout);
   }
   const iframe = shownPreviewFrame();
@@ -1570,6 +1587,7 @@ window.addEventListener("message", e => {
   // A Pages frame is ready once its layout is finished, above.
   if (e.data?.ready && !layout) {
     iframe.dataset.ready = "";
+    sendEndRoom(iframe);
     runPendingLocate();
   }
   if (e.data?.open) openFromPreview(e.data.open);

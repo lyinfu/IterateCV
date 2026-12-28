@@ -7,7 +7,8 @@
 // Once the frame is ready, it says {ready}: Sheet mode once its document has
 // loaded, scrolled back to `restore`; Pages mode when paged-preview.js says it is
 // laid out, and the app then answers {scrollTo} and {shown}. From then on it
-// reports its scroll position, answers {locate} with {located}, and
+// reports its scroll position, with `byUser` when it follows the reader's own
+// input rather than the app or the layout, answers {locate} with {located}, and
 // {measurePaper} with {paper: {width, scrollbar}} (see paperWidth). Given
 // {endRoom}, it leaves that many pixels below its content, so the end can
 // scroll clear of what the app lays over the frame.
@@ -22,16 +23,41 @@ globalThis.previewFrame = (() => {
         onWrite: marker => tell({ write: marker }),
     }) ?? null;
 
+    // How long after the reader's input a scroll still counts as theirs.
+    const USER_SCROLL_WINDOW = 500;
+    let inputAt = -Infinity;
+    let pointerHeld = false;
+    const noteInput = () => {
+        inputAt = performance.now();
+    };
+    for (const type of ['wheel', 'touchmove', 'keydown']) {
+        window.addEventListener(type, noteInput, { capture: true, passive: true });
+    }
+    window.addEventListener('pointerdown', () => {
+        pointerHeld = true;
+    }, { capture: true });
+    for (const type of ['pointerup', 'pointercancel']) {
+        window.addEventListener(type, () => {
+            pointerHeld = false;
+            noteInput();
+        }, { capture: true });
+    }
+
     let reportQueued = false;
+    let scrolledByUser = false;
 
     function reportScroll() {
+        if (pointerHeld || performance.now() - inputAt < USER_SCROLL_WINDOW) {
+            scrolledByUser = true;
+        }
         if (reportQueued) {
             return;
         }
         reportQueued = true;
         requestAnimationFrame(() => {
             reportQueued = false;
-            tell({ previewScroll: { x: window.scrollX, y: window.scrollY, key } });
+            tell({ previewScroll: { x: window.scrollX, y: window.scrollY, key }, byUser: scrolledByUser });
+            scrolledByUser = false;
         });
     }
 

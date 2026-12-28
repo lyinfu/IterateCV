@@ -21,6 +21,7 @@
     --accent: #2f5d8a; --accent-ink: #fff; --warn: #8a5a00; --warn-bg: #fff6e0; --err: #a32020; --err-bg: #fdeaea;
     --added-bg: #e6f4e6; --removed-bg: #fbe9e9; --added-word-bg: #b5e0b5; --removed-word-bg: #f3bfbf;
     --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    --preview-bg: #e9e9e6;
     color-scheme: light;
   }
   :root.dark {
@@ -214,6 +215,12 @@
   /* Beside the preview, the zoom bar takes only the corner it needs, over the bottom of the frame. */
   #zoombar { grid-area: frame-zoombar; justify-self: end; position: relative; z-index: 2;
              border: 1px solid var(--line); border-width: 1px 0 0 1px; border-top-left-radius: 6px; }
+  /* Lying over the preview, it takes the preview's light colours in either theme, and gets out of the way while the reader scrolls, unless they are on it from the keyboard: a clicked button keeps focus too. */
+  .work[data-preview-at="right"] #zoombar {
+    --panel: #f6f6f4; --ink: #1d1d1b; --muted: #6b6b66; --line: #d2d2cc; --accent: #2f5d8a; --accent-ink: #fff;
+    color-scheme: light; background: var(--preview-bg); color: var(--ink); transition: opacity .2s; }
+  .work[data-preview-at="right"] #zoombar[data-scrolling]:not(:has(:focus-visible)) { opacity: 0; pointer-events: none; }
+  @media (prefers-reduced-motion: reduce) { #zoombar { transition: none; } }
   .work[data-preview-at="bottom"] .preview-frame { grid-area: frame; }
   .work[data-preview-at="bottom"] #zoombar { grid-area: zoombar; justify-self: stretch; border-width: 1px 0 0; border-radius: 0; }
   .preview .viewbar { align-items: center; flex-wrap: wrap; row-gap: 4px; }
@@ -224,9 +231,9 @@
   .preview .gap { margin-left: 8px; }
   #zoom-level { min-width: 58px; padding: 2px 6px; font-variant-numeric: tabular-nums; }
   /* Zoom scales the whole frame, so it works without reaching into the preview's document. */
-  .preview-frame { grid-area: frame / frame / frame-zoombar / frame; position: relative; overflow: hidden; background: #e9e9e6; --zoom: 1; }
+  .preview-frame { grid-area: frame / frame / frame-zoombar / frame; position: relative; overflow: hidden; background: var(--preview-bg); --zoom: 1; }
   .preview-frame iframe { position: absolute; top: 0; left: 0; border: 0; transform-origin: 0 0; transform: scale(var(--zoom));
-                          width: calc(100% / var(--zoom)); height: calc(100% / var(--zoom)); z-index: 1; background: #e9e9e6; }
+                          width: calc(100% / var(--zoom)); height: calc(100% / var(--zoom)); z-index: 1; background: var(--preview-bg); }
   /* Pages being laid out sit under the version shown. Kept on screen, as browsers pause frames that are hidden. */
   .preview-frame iframe.laying-out { z-index: 0; pointer-events: none; }
   #layout-status { color: var(--muted); }
@@ -1600,8 +1607,21 @@ window.addEventListener("message", e => {
   const position = e.data?.previewScroll;
   if (Number.isFinite(position?.x) && Number.isFinite(position?.y) && typeof position.key === "string") {
     rememberScroll({ x: position.x, y: position.y }, position.key);
+    if (e.data.byUser) hideZoombarWhileScrolling();
   }
 });
+
+// How long the zoom bar stays hidden after the reader's last scroll.
+const ZOOMBAR_SCROLL_PAUSE = 600;
+let zoombarTimer = null;
+
+function hideZoombarWhileScrolling() {
+  const bar = $("#zoombar");
+  if (!bar) return;
+  bar.dataset.scrolling = "";
+  clearTimeout(zoombarTimer);
+  zoombarTimer = setTimeout(() => delete bar.dataset.scrolling, ZOOMBAR_SCROLL_PAUSE);
+}
 
 function setNotesFolded(folded) {
   state.notesFolded = folded;

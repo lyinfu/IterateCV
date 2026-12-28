@@ -6,6 +6,9 @@ CVs built from a directory of YAML records, stored as Markdown frontmatter. Each
 >
 > The web app is at an early stage, and more changes are on the way.
 
+## Walkthrough
+https://github.com/user-attachments/assets/7e06dca7-4286-46b9-b178-2ef3dbe99fd2
+
 ## Basic Elements and Workflow
 
 The concepts are the same as in [v1](docs/v1/README.md): **blocks** (an experience, a skill, …) are arranged into **sections** of a **page**. Pages have a type; a `cv` page represents one CV.
@@ -28,9 +31,6 @@ If stored in an Obsidian vault, you can build custom queries using Obsidian Base
 > Coming from v1 and looking for the Obsidian vault? See [Migrating from v1](docs/migration.md#migrating-from-v1). The v1 docs are in [`docs/v1`](docs/v1/README.md), and the v1 vault is in [`legacy/v1/IterateCV`](legacy/v1/IterateCV).
 
 ## At a Glance
-
-### Walkthrough
-https://github.com/user-attachments/assets/7e06dca7-4286-46b9-b178-2ef3dbe99fd2
 
 ### Screenshots
 

@@ -107,7 +107,9 @@
   .work[data-preview-at="bottom"] > .notes { width: var(--notes-width, 280px); height: auto; max-height: none;
                                              border-top: 0; border-left: 1px solid var(--line); }
   .work[data-preview-at="bottom"] > .preview { border-left: 0; border-top: 1px solid var(--line); }
-  .work[data-preview-at="bottom"] #previewbar { order: 1; border-bottom: 0; border-top: 1px solid var(--line); }
+  .work[data-preview-at="bottom"] > .preview { grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: minmax(0, 1fr) auto;
+                                               grid-template-areas: "frame frame" "bar zoombar"; }
+  .work[data-preview-at="bottom"] #previewbar { border-bottom: 0; border-top: 1px solid var(--line); }
   .notes-fold { display: none; }
   .work[data-preview-at="bottom"] .notes-fold { display: flex; float: right; gap: 8px; align-items: center; margin-top: 4px; }
   .notes-summary { display: none; }
@@ -205,7 +207,11 @@
   .notes li.warning { color: var(--warn); }
   .notes li.error { color: var(--err); }
   .notes a { color: var(--accent); cursor: pointer; }
-  .preview { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-left: 1px solid var(--line); }
+  .preview { display: grid; min-width: 0; min-height: 0; border-left: 1px solid var(--line);
+             grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto;
+             grid-template-areas: "bar" "frame" "zoombar"; }
+  #previewbar { grid-area: bar; }
+  #zoombar { grid-area: zoombar; justify-content: flex-end; border-bottom: 0; border-top: 1px solid var(--line); }
   .preview .viewbar { align-items: center; flex-wrap: wrap; row-gap: 4px; }
   .preview .viewbar button { white-space: nowrap; }
   #pin-target { max-width: 18em; overflow: hidden; text-overflow: ellipsis; }
@@ -214,7 +220,7 @@
   .preview .gap { margin-left: 8px; }
   #zoom-level { min-width: 58px; padding: 2px 6px; font-variant-numeric: tabular-nums; }
   /* Zoom scales the whole frame, so it works without reaching into the preview's document. */
-  .preview-frame { flex: 1; position: relative; overflow: hidden; background: #e9e9e6; --zoom: 1; }
+  .preview-frame { grid-area: frame; position: relative; overflow: hidden; background: #e9e9e6; --zoom: 1; }
   .preview-frame iframe { position: absolute; top: 0; left: 0; border: 0; transform-origin: 0 0; transform: scale(var(--zoom));
                           width: calc(100% / var(--zoom)); height: calc(100% / var(--zoom)); z-index: 1; background: #e9e9e6; }
   /* Pages being laid out sit under the version shown. Kept on screen, as browsers pause frames that are hidden. */
@@ -1018,7 +1024,7 @@ function renderWork() {
     divider("notes", "Resize the warnings and notes"),
     el("div", { className: "notes", id: "notes" }),
     divider("editor", "Resize the editor and the preview"),
-    el("div", { className: "preview" }, renderPreviewbar(), previewFrame),
+    el("div", { className: "preview" }, renderPreviewbar(), previewFrame, renderZoombar()),
   );
   applyZoom();
   const viewShown = showView(state.editorView[o.collection]);
@@ -1097,12 +1103,6 @@ function renderPreviewbar() {
     b.setAttribute("aria-pressed", String(mode === state.previewMode));
     modes.append(b);
   }
-  const zoom = el("div", { className: "push", role: "group", ariaLabel: "Zoom" },
-    el("button", { textContent: "Fit", title: "Zoom so the page's width fits the preview", onclick: fitZoom }),
-    el("button", { textContent: "−", title: "Zoom out", onclick: () => stepZoom(-1) }),
-    el("button", { id: "zoom-level", title: "Reset to 100%", onclick: () => setZoom(1) }),
-    el("button", { textContent: "+", title: "Zoom in", onclick: () => stepZoom(1) }),
-  );
   const layoutStatus = el("span", { id: "layout-status", className: "gap", role: "status", textContent: "Laying out…", hidden: !state.pagedLayout });
   bar.append(modes, layoutStatus, renderPinControl());
   if (target.collection === "blocks") {
@@ -1114,14 +1114,8 @@ function renderPreviewbar() {
     variantsToggle.setAttribute("aria-pressed", String(state.blockScope === "variants"));
     bar.append(variantsToggle);
   }
-  const previewAtToggle = el("button", {
-    id: "preview-at-toggle", className: "gap",
-    onclick: () => setPreviewAt(state.previewAt === "right" ? "bottom" : "right"),
-  });
-  describePreviewAtToggle(previewAtToggle);
-  bar.append(zoom, previewAtToggle);
   const saved = target.collection === "pages" ? "page" : "block";
-  bar.append(el("div", { className: "gap", role: "group", ariaLabel: "Open or print" },
+  bar.append(el("div", { className: "push", role: "group", ariaLabel: "Open or print" },
     el("button", {
       textContent: "Open in tab", title: `Open the saved ${saved} on its own; printed from there, the browser decides where pages break`,
       onclick: () => window.open(previewedRenderUrl(), "_blank"),
@@ -1132,6 +1126,22 @@ function renderPreviewbar() {
     }),
   ));
   return bar;
+}
+
+/** How the preview is shown: its zoom and where it sits; below it, or beside the main bar when the preview is at the bottom. */
+function renderZoombar() {
+  const zoom = el("div", { role: "group", ariaLabel: "Zoom" },
+    el("button", { textContent: "Fit", title: "Zoom so the page's width fits the preview", onclick: fitZoom }),
+    el("button", { textContent: "−", title: "Zoom out", onclick: () => stepZoom(-1) }),
+    el("button", { id: "zoom-level", title: "Reset to 100%", onclick: () => setZoom(1) }),
+    el("button", { textContent: "+", title: "Zoom in", onclick: () => stepZoom(1) }),
+  );
+  const previewAtToggle = el("button", {
+    id: "preview-at-toggle", className: "gap",
+    onclick: () => setPreviewAt(state.previewAt === "right" ? "bottom" : "right"),
+  });
+  describePreviewAtToggle(previewAtToggle);
+  return el("div", { className: "viewbar", id: "zoombar" }, zoom, previewAtToggle);
 }
 
 /** Pin, for no pin; with one, a choice between the open file and the pinned one, and a button to unpin. */

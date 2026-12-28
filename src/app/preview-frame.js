@@ -8,7 +8,9 @@
 // loaded, scrolled back to `restore`; Pages mode when paged-preview.js says it is
 // laid out, and the app then answers {scrollTo} and {shown}. From then on it
 // reports its scroll position, answers {locate} with {located}, and
-// {measurePaper} with {paper: {width, scrollbar}} (see paperWidth).
+// {measurePaper} with {paper: {width, scrollbar}} (see paperWidth). Given
+// {endRoom}, it leaves that many pixels below its content, so the end can
+// scroll clear of what the app lays over the frame.
 // A classic script, as the frame cannot load modules: it sets `globalThis.previewFrame`.
 
 globalThis.previewFrame = (() => {
@@ -108,6 +110,9 @@ globalThis.previewFrame = (() => {
         }
         if (event.data?.measurePaper) {
             tell({ paper: { width: paperWidth(), scrollbar: window.innerWidth - document.documentElement.clientWidth } });
+        }
+        if (Number.isFinite(event.data?.endRoom)) {
+            document.documentElement.style.paddingBottom = `${event.data.endRoom}px`;
         }
         if (event.data?.shown) {
             repaintScrolled();

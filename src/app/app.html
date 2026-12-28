@@ -86,6 +86,11 @@
            flex-wrap: wrap; }
   header .title { font-weight: 600; margin-right: auto; display: flex; flex-direction: column; min-width: 0; }
   header .title small { font-weight: 400; color: var(--muted); font-family: var(--mono); font-size: 11px; }
+  header .title .file-path { border: 0; background: none; padding: 0; text-align: left; cursor: pointer;
+                             overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  header .title .file-path:hover { color: var(--ink); text-decoration: underline; }
+  aside li button.located { animation: located 1s ease-out; }
+  @keyframes located { from { box-shadow: inset 0 0 0 2px var(--accent-ink); } }
   #banner:empty { display: none; }
   #banner { padding: 8px 14px; background: var(--warn-bg); color: var(--warn); border-bottom: 1px solid var(--line);
             display: flex; gap: 8px; align-items: center; }
@@ -532,8 +537,26 @@ function historyStepOf(e) {
   return 0;
 }
 
-function focusSidebarItem({ collection, id }) {
-  sidebarItems().find(b => b.dataset.collection === collection && b.dataset.id === id)?.focus();
+function sidebarItemOf({ collection, id }) {
+  return sidebarItems().find(b => b.dataset.collection === collection && b.dataset.id === id);
+}
+
+function focusSidebarItem(file) {
+  sidebarItemOf(file)?.focus();
+}
+
+// A filter that hides the file is cleared, so it can be shown.
+function locateInSidebar(file) {
+  if (!sidebarItemOf(file)) setFilter("");
+  const item = sidebarItemOf(file);
+  if (!item) return;
+  item.focus({ preventScroll: true });
+  item.scrollIntoView({ block: "center" });
+  // Reading the layout between removing and adding the class restarts a flash already running.
+  item.classList.remove("located");
+  void item.offsetWidth;
+  item.classList.add("located");
+  item.addEventListener("animationend", () => item.classList.remove("located"), { once: true });
 }
 
 /** Opens the first item of the type before (-1) or after (1) the one the given item is in. */
@@ -971,7 +994,9 @@ function renderToolbar() {
   bar.replaceChildren();
   const title = recordTitle(o.record.data, o.id);
   const file = `${o.collection}/${o.id}.icv.md`;
-  bar.append(el("div", { className: "title" }, title, el("small", { textContent: file })));
+  const filePath = el("button", { className: "file-path", textContent: file, title: "Locate in the sidebar",
+    onclick: () => locateInSidebar(o) });
+  bar.append(el("div", { className: "title" }, title, el("small", {}, filePath)));
   const btn = (label, fn, extra = {}) => el("button", { textContent: label, onclick: fn, ...extra });
   bar.append(btn("Save", save, { className: "primary", id: "save", disabled: !state.dirty, title: "⌘S" }));
   bar.append(btn("Revert", () => openRecord(o.collection, o.id, { force: true })));

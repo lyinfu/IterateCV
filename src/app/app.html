@@ -1461,7 +1461,7 @@ function setPreviewAt(place) {
 /** The toggle shows where pressing it moves the preview. */
 function describePreviewAtToggle(button) {
   const toBottom = state.previewAt === "right";
-  button.textContent = toBottom ? "Below" : "Beside";
+  button.textContent = toBottom ? "Wide" : "Beside";
   button.title = toBottom ? "Move the preview below the editor" : "Move the preview beside the editor";
 }
 

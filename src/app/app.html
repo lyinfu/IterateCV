@@ -2134,6 +2134,11 @@ function setCompareSide(side, target) {
   showCompare();
 }
 
+function clearCompared() {
+  Object.assign(compared, { left: null, right: null });
+  showCompare();
+}
+
 function swapCompared() {
   Object.assign(compared, { left: compared.right, right: compared.left });
   showCompare();
@@ -2185,8 +2190,10 @@ async function comparedText(side) {
 }
 
 async function showCompare() {
-  showToolbar("Compare", el("button", { textContent: "Swap sides", title: "Swap the left and right files",
-    disabled: !compared.left && !compared.right, onclick: swapCompared }));
+  const empty = !compared.left && !compared.right;
+  showToolbar("Compare",
+    el("button", { textContent: "Swap sides", title: "Swap the left and right files", disabled: empty, onclick: swapCompared }),
+    el("button", { textContent: "Clear", title: "Clear both sides", disabled: empty, onclick: clearCompared }));
   const diffArea = el("div", { className: "compare-result" });
   $("#work").replaceChildren(el("div", { id: "compare", className: "tool-page" },
     el("div", { className: "compare-slots" }, compareSlot("left"), compareSlot("right")), diffArea));

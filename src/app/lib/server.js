@@ -30,6 +30,7 @@ const APP_FILES = {
     '/builder.js': path.join(APP_DIR, 'builder.js'),
     '/context-menu.js': path.join(APP_DIR, 'context-menu.js'),
     '/content-markdown.js': path.join(APP_DIR, 'lib', 'content-markdown.js'),
+    '/diff-view.js': path.join(APP_DIR, 'diff-view.js'),
     '/line-diff.js': path.join(APP_DIR, 'lib', 'line-diff.js'),
     '/paged-preview.js': path.join(APP_DIR, 'paged-preview.js'),
     '/preview-overlay.js': path.join(APP_DIR, 'preview-overlay.js'),

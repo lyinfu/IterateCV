@@ -67,6 +67,7 @@
                   display: grid; place-items: center; border: 0; background: none; color: var(--muted); padding: 0;
                   font-size: 15px; line-height: 1; }
   #clear-filter:hover { color: var(--ink); }
+  #clear-filter[hidden] { display: none; }
   .no-match { color: var(--muted); margin: 4px 6px; }
   /* While scrolling, a section's title stays under the head, and a type's heading under the title, each until
      its section or type ends. Their heights are measured into variables, so each knows where to stop. */
@@ -257,6 +258,20 @@
   .tool-card { display: grid; gap: 4px; width: 100%; height: 100%; text-align: left; padding: 10px 12px; border-radius: 7px; }
   .tool-card strong { font-size: 14px; }
   .tool-card span { color: var(--muted); }
+  /* Compare: the two files over their diff, left over its left side and right over its right. */
+  #compare { display: grid; gap: 12px; align-content: start; }
+  .compare-slots { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .compare-slot { display: flex; gap: 8px; align-items: center; min-width: 0; min-height: 44px; padding: 6px 10px;
+                  border: 1px dashed var(--line); border-radius: 7px; }
+  .compare-slot.filled { border-style: solid; }
+  .compare-slot.drop-target { border-color: var(--accent); background: var(--panel); }
+  .compare-slot-side { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+  .compare-slot-file { display: grid; min-width: 0; margin-right: auto; border: 0; background: none; padding: 0; text-align: left; }
+  .compare-slot-file small { color: var(--muted); font: 11px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .compare-slot-file:hover strong { text-decoration: underline; }
+  .compare-slot-hint, .compare-note { color: var(--muted); margin: 0; }
+  .compare-result { display: grid; gap: 8px; }
+  .compare-diff { border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
   #doctor table { border-collapse: collapse; width: 100%; }
   #doctor td { border-bottom: 1px solid var(--line); padding: 4px 8px; vertical-align: top; }
   #doctor td.level-error { color: var(--err); }
@@ -287,7 +302,7 @@
   dialog.review form { display: grid; gap: 10px; }
   .review-head { display: flex; gap: 10px; align-items: baseline; }
   .review-summary { color: var(--muted); }
-  .review-notes, .review-warnings { margin: 0; padding-left: 18px; }
+  .diff-notes, .review-warnings { margin: 0; padding-left: 18px; }
   .review-warnings { color: var(--warn); }
   .review-files { overflow: auto; max-height: calc(88vh - 120px); display: grid; gap: 8px; align-content: start; }
   .review-file { border: 1px solid var(--line); border-radius: 6px; }
@@ -299,20 +314,20 @@
   .review-name { font-weight: 600; }
   .review-path { color: var(--muted); font: 11px var(--mono); margin-right: auto; }
   .review-counts { color: var(--muted); font: 11px var(--mono); }
-  /* Long lines wrap, so each row is as tall as its longest side. */
-  .review-diff { font: 12px/1.5 var(--mono); }
-  .review-row { display: grid; grid-template-columns: 4ch 2ch minmax(0, 1fr); }
-  .review-diff--split .review-row { grid-template-columns: 4ch 2ch minmax(0, 1fr) 4ch 2ch minmax(0, 1fr); }
-  .review-diff--split .review-row > :nth-child(4) { border-left: 1px solid var(--line); }
-  .review-text { font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; padding-right: 8px; box-sizing: border-box; }
-  .review-no { color: var(--muted); text-align: right; padding-right: 4px; user-select: none; }
-  .review-sign { text-align: center; user-select: none; }
-  .review-cell--added { background: var(--added-bg); }
-  .review-cell--removed { background: var(--removed-bg); }
-  .review-cell--added .review-word { background: var(--added-word-bg); border-radius: 2px; }
-  .review-cell--removed .review-word { background: var(--removed-word-bg); border-radius: 2px; }
-  .review-cell--none { background: var(--bg); }
-  .review-row--skipped { display: block; color: var(--muted); padding: 1px 6ch; background: var(--bg); }
+  /* Line diffs, in the change review and in Compare. Long lines wrap, so each row is as tall as its longest side. */
+  .diff { font: 12px/1.5 var(--mono); }
+  .diff-row { display: grid; grid-template-columns: 4ch 2ch minmax(0, 1fr); }
+  .diff--split .diff-row { grid-template-columns: 4ch 2ch minmax(0, 1fr) 4ch 2ch minmax(0, 1fr); }
+  .diff--split .diff-row > :nth-child(4) { border-left: 1px solid var(--line); }
+  .diff-text { font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; padding-right: 8px; box-sizing: border-box; }
+  .diff-no { color: var(--muted); text-align: right; padding-right: 4px; user-select: none; }
+  .diff-sign { text-align: center; user-select: none; }
+  .diff-cell--added { background: var(--added-bg); }
+  .diff-cell--removed { background: var(--removed-bg); }
+  .diff-cell--added .diff-word { background: var(--added-word-bg); border-radius: 2px; }
+  .diff-cell--removed .diff-word { background: var(--removed-word-bg); border-radius: 2px; }
+  .diff-cell--none { background: var(--bg); }
+  .diff-row--skipped { display: block; color: var(--muted); padding: 1px 6ch; background: var(--bg); }
 </style>
 </head>
 <body>
@@ -446,6 +461,9 @@ async function loadLists() {
   $("#pin")?.replaceWith(renderPinControl());
 }
 
+// A page or a block dragged from the sidebar, as "collection/id".
+const DRAG_RECORD = "application/x-iteratecv-record";
+
 function itemButton(collection, item, label, extraClass = "") {
   const active = state.open && state.open.collection === collection && state.open.id === item.id;
   // Safari does not focus a clicked button, and the arrow keys move on from the focused item.
@@ -453,15 +471,15 @@ function itemButton(collection, item, label, extraClass = "") {
     onclick: () => { b.focus(); openRecord(collection, item.id); } });
   Object.assign(b.dataset, { collection, id: item.id });
   if (active) b.setAttribute("aria-current", "true");
-  if (collection === "blocks") {
-    // Drag into a page in the builder; dropped on the text view, it inserts the link.
-    b.draggable = true;
-    b.addEventListener("dragstart", e => {
-      e.dataTransfer.effectAllowed = "copy";
-      e.dataTransfer.setData("application/x-iteratecv-block", item.id);
-      e.dataTransfer.setData("text/plain", `"${link(item.id)}"`);
-    });
-  }
+  // Drag into Compare; a block also into a page in the builder, and dropped on the text view, it inserts the link.
+  b.draggable = true;
+  b.addEventListener("dragstart", e => {
+    e.dataTransfer.effectAllowed = "copy";
+    e.dataTransfer.setData(DRAG_RECORD, `${collection}/${item.id}`);
+    if (collection !== "blocks") return;
+    e.dataTransfer.setData("application/x-iteratecv-block", item.id);
+    e.dataTransfer.setData("text/plain", `"${link(item.id)}"`);
+  });
   if (item.error) b.append(el("span", { className: "bad", textContent: "⚠ " }));
   b.append(label);
   return el("li", {}, b);
@@ -645,6 +663,10 @@ function sidebarMenu(item) {
       pinItem,
     ],
     [{ label: "Open in new tab", items: views }],
+    compareShown()
+      ? [{ label: "Set as left", run: () => setCompareSide("left", target) },
+         { label: "Set as right", run: () => setCompareSide("right", target) }]
+      : [{ label: "Compare with…", title: "Open Compare with this file on the left", run: () => compareWith(target) }],
     isBlock ? [fileActionItem("copyLink", target)] : [],
     [fileActionItem("duplicate", target), isBlock && fileActionItem("newVariant", target)].filter(Boolean),
     [fileActionItem("remove", target)],
@@ -1124,8 +1146,8 @@ async function showView(view) {
     container.textContent = `This view could not load: ${e.message}`;
     return;
   }
-  // Another record was opened meanwhile.
-  if (views !== state.structuredViews) return;
+  // Another record was opened meanwhile, or a tool took the work area.
+  if (views !== state.structuredViews || !container.isConnected) return;
   views[view].instance = STRUCTURED_VIEWS[view].mount(mod, container);
 }
 
@@ -2029,8 +2051,15 @@ const doctorTool = {
 
 // The tools, by section, in the order the tools page and the tools menu list them.
 // A tool shows itself in the toolbar and the work area, with no file open.
+const compareTool = {
+  label: "Compare",
+  description: "Compare the text of two files, pages or blocks, side by side. Drag them in from the sidebar.",
+  show: showCompare,
+};
+
 const TOOL_SECTIONS = [
   { title: "Check", tools: [doctorTool] },
+  { title: "Inspect", tools: [compareTool] },
 ];
 
 /** Closes the open file, once its edits are saved or discarded, so the tool has the work area; false if kept open. */
@@ -2084,6 +2113,98 @@ async function showDoctor() {
     issues.length ? el("table", {}, ...rows) : el("p", { textContent: "No issues found." })));
 }
 
+
+// ---------- compare
+
+// The two files Compare shows, {collection, id} or null; kept when another file is opened, so Compare returns to them.
+const compared = { left: null, right: null };
+
+function compareShown() {
+  return !!$("#compare");
+}
+
+function compareWith(target) {
+  Object.assign(compared, { left: target, right: null });
+  openTool(compareTool);
+}
+
+function setCompareSide(side, target) {
+  compared[side] = target;
+  showCompare();
+}
+
+function swapCompared() {
+  Object.assign(compared, { left: compared.right, right: compared.left });
+  showCompare();
+}
+
+function compareSlot(side) {
+  const target = compared[side];
+  const item = target && listedItem(target);
+  const slot = el("div", { className: `compare-slot ${target ? "filled" : ""}` },
+    el("span", { className: "compare-slot-side", textContent: side }));
+  if (target) {
+    slot.append(
+      el("button", { className: "compare-slot-file", title: "Open this file", onclick: () => openRecord(target.collection, target.id) },
+        el("strong", { textContent: item?.title || target.id }),
+        el("small", { textContent: `${target.collection}/${target.id}.icv.md` })),
+      el("button", { className: "small", textContent: "×", title: `Clear the ${side} side`, ariaLabel: `Clear the ${side} side`,
+        onclick: () => setCompareSide(side, null) }));
+  } else {
+    slot.append(el("p", { className: "compare-slot-hint", textContent: "Drag a page or block here from the sidebar." }));
+  }
+  const dragsRecord = e => e.dataTransfer.types.includes(DRAG_RECORD);
+  slot.addEventListener("dragover", e => {
+    if (!dragsRecord(e)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "copy";
+    slot.classList.add("drop-target");
+  });
+  slot.addEventListener("dragleave", e => { if (!slot.contains(e.relatedTarget)) slot.classList.remove("drop-target"); });
+  slot.addEventListener("drop", e => {
+    if (!dragsRecord(e)) return;
+    e.preventDefault();
+    const [collection, id] = e.dataTransfer.getData(DRAG_RECORD).split("/");
+    setCompareSide(side, { collection, id });
+  });
+  return slot;
+}
+
+/** The text a file's text view shows; null, with the side cleared, when it is gone. */
+async function comparedText(side) {
+  const { collection, id } = compared[side];
+  try {
+    return (await api(`/api/data/${collection}/${encodeURIComponent(id)}`)).yaml;
+  } catch (e) {
+    if (e.status !== 404) throw e;
+    banner(`${collection}/${id} was deleted, so Compare cleared the ${side} side.`);
+    compared[side] = null;
+    return null;
+  }
+}
+
+async function showCompare() {
+  showToolbar("Compare", el("button", { textContent: "Swap sides", title: "Swap the left and right files",
+    disabled: !compared.left && !compared.right, onclick: swapCompared }));
+  const diffArea = el("div", { className: "compare-result" });
+  $("#work").replaceChildren(el("div", { id: "compare", className: "tool-page" },
+    el("div", { className: "compare-slots" }, compareSlot("left"), compareSlot("right")), diffArea));
+  if (!compared.left || !compared.right) return;
+  const [[left, right], { diffLines }, { diffCounts, diffView }] = await Promise.all([
+    Promise.all([comparedText("left"), comparedText("right")]), import("/line-diff.js"), import("/diff-view.js"),
+  ]);
+  // A newer Compare, or another view, has taken the work area meanwhile.
+  if (!diffArea.isConnected) return;
+  if (left === null || right === null) { showCompare(); return; }
+  if (left === right) {
+    diffArea.replaceChildren(el("p", { className: "compare-note", textContent: "The two files have the same text." }));
+    return;
+  }
+  const lines = diffLines(left, right);
+  diffArea.replaceChildren(el("p", { className: "compare-note", textContent: `${diffCounts(lines)} lines, from left to right` }),
+    el("div", { className: "compare-diff" }, diffView(lines, { twoColumns: true })));
+}
+
 // ---------- live updates
 
 document.addEventListener("keydown", e => {
@@ -2103,6 +2224,7 @@ events.onmessage = async msg => {
     banner(`The pinned ${event.collection === "pages" ? "page" : "block"} ${event.id} was deleted, so the preview shows the open file again.`);
     setPinned(null);
   }
+  if (compareShown() && Object.values(compared).some(target => target && sameRecord(event, target))) showCompare();
   const o = state.open;
   if (!o) return;
   if (event.definitions) { preview(); return; }

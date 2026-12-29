@@ -23,8 +23,9 @@ export async function loadAppModules() {
         '/builder.js': pathToFileURL(path.join(dir, 'builder.mjs')).href,
         '/writer.js': pathToFileURL(path.join(dir, 'writer.mjs')).href,
         '/review.js': pathToFileURL(path.join(dir, 'review.mjs')).href,
+        '/diff-view.js': pathToFileURL(path.join(dir, 'diff-view.mjs')).href,
     };
-    for (const name of ['builder', 'writer', 'review']) {
+    for (const name of ['builder', 'writer', 'review', 'diff-view']) {
         const source = await fsp.readFile(path.join(APP_DIR, `${name}.js`), 'utf8');
         const linked = source.replace(/from '(\/[^']+)'/g, (match, url) => `from ${JSON.stringify(urls[url] ?? url)}`);
         await fsp.writeFile(path.join(dir, `${name}.mjs`), linked);

@@ -157,7 +157,7 @@ export function mountBuilder(container, ctx) {
 
     function change(mutate, message = '') {
         const { data } = current();
-        if (!data) {
+        if (!data || ctx.readOnly) {
             return;
         }
         const before = ctx.getText();
@@ -195,6 +195,9 @@ export function mountBuilder(container, ctx) {
 
     // Drag starts only from a handle, so text in inputs can still be selected.
     function draggableFrom(item, handle, start) {
+        if (ctx.readOnly) {
+            return;
+        }
         handle.addEventListener('mousedown', () => { item.draggable = true; });
         item.addEventListener('mouseup', () => { item.draggable = false; });
         item.addEventListener('dragstart', e => {
@@ -235,9 +238,10 @@ export function mountBuilder(container, ctx) {
     function sectionView(section, si) {
         const blocks = Array.isArray(section?.blocks) ? section.blocks : [];
         const head = el('div', { className: 'b-section__head' });
-        const handle = el('span', { className: 'b-handle', title: 'Drag to move this section', textContent: '⋮⋮' });
+        const handle = el('span', { className: 'b-handle', title: 'Drag to move this section', textContent: '⋮⋮', hidden: !!ctx.readOnly });
         const title = el('input', {
             className: 'b-title',
+            readOnly: !!ctx.readOnly,
             value: section?.title ?? '',
             placeholder: '(no heading)',
             title: 'Section heading',
@@ -257,7 +261,7 @@ export function mountBuilder(container, ctx) {
             }
         });
 
-        const order = el('select', { className: 'b-order', title: 'How blocks in this section are ordered in the CV' },
+        const order = el('select', { className: 'b-order', title: 'How blocks in this section are ordered in the CV', disabled: !!ctx.readOnly },
             el('option', { value: 'date', textContent: 'Newest first' }),
             el('option', { value: 'oldest', textContent: 'Oldest first' }),
             el('option', { value: 'none', textContent: 'As arranged' }));
@@ -285,7 +289,7 @@ export function mountBuilder(container, ctx) {
 
         head.append(handle, title, el('label', { className: 'b-order-label' }, 'Order ', order),
             el('button', { className: 'small', textContent: 'Raw', title: 'Edit this section in the Raw view', onclick: () => ctx.showInText(locate(ctx.getText(), si)) }),
-            el('button', {
+            ctx.readOnly ? null : el('button', {
                 className: 'small', textContent: '×', title: 'Remove this section',
                 onclick: () => {
                     if (blocks.length && !confirm(`Remove "${section?.title || 'this section'}" and its ${blocks.length} block(s) from the page?`)) {
@@ -297,13 +301,13 @@ export function mountBuilder(container, ctx) {
 
         const list = el('ol', { className: 'b-blocks' });
         blocks.forEach((entry, bi) => list.append(blockView(entry, si, bi)));
-        const empty = el('div', { className: 'b-empty', textContent: 'Drag blocks here from the list on the left' });
+        const empty = el('div', { className: 'b-empty', textContent: ctx.readOnly ? 'No blocks' : 'Drag blocks here from the list on the left' });
 
         // Blocks can be dropped anywhere on the section.
         const item = el('li', { className: 'b-section' }, head,
             section?.remarks ? el('div', { className: 'b-remarks', textContent: section.remarks }) : null,
             list, blocks.length ? null : empty);
-        const acceptsBlock = e => drag?.kind === 'block' || (!drag && e.dataTransfer.types.includes(DRAG_BLOCK));
+        const acceptsBlock = e => !ctx.readOnly && (drag?.kind === 'block' || (!drag && e.dataTransfer.types.includes(DRAG_BLOCK)));
         item.addEventListener('dragover', e => {
             if (!acceptsBlock(e)) {
                 return;
@@ -357,7 +361,7 @@ export function mountBuilder(container, ctx) {
 
     function blockView(entry, si, bi) {
         const d = describeEntry(entry, ctx);
-        const handle = el('span', { className: 'b-handle', title: 'Drag to move this block', textContent: '⋮⋮' });
+        const handle = el('span', { className: 'b-handle', title: 'Drag to move this block', textContent: '⋮⋮', hidden: !!ctx.readOnly });
         const remarks = isMapping(entry) && entry.remarks
             ? el('span', { className: 'b-note', title: String(entry.remarks), textContent: 'note' }) : null;
         const item = el('li', { className: `b-block${d.bad ? ' b-bad' : ''}` },
@@ -368,14 +372,14 @@ export function mountBuilder(container, ctx) {
             remarks,
             el('span', { className: 'b-actions' },
                 d.id && !d.bad ? el('button', { className: 'small', textContent: 'Open', title: 'Open this block', onclick: () => ctx.openBlock(d.id) }) : null,
-                isExtractable(entry) && !d.bad ? el('button', {
+                isExtractable(entry) && !d.bad && !ctx.readOnly ? el('button', {
                     className: 'small', textContent: 'Make block',
                     title: d.id ? 'Save these overrides as a block of their own, which this entry then uses' : 'Save this block as a block of its own, which this entry then uses',
                     onclick: () => ctx.extractBlock({ section: si, entry: bi, label: d.label, usedId: d.id ?? null }),
                 }) : null,
                 isWritable(entry) ? el('button', { className: 'small', textContent: 'Write', title: 'Write this entry\'s bullets in the Write view', onclick: () => ctx.writeEntry(si, bi) }) : null,
                 el('button', { className: 'small', textContent: 'Raw', title: 'Edit this entry in the Raw view', onclick: () => ctx.showInText(locate(ctx.getText(), si, bi)) }),
-                el('button', { className: 'small', textContent: '×', title: 'Remove from this page (the block itself is kept)', onclick: () => change(data => blocksOf(sectionsOf(data)[si]).splice(bi, 1)) })));
+                ctx.readOnly ? null : el('button', { className: 'small', textContent: '×', title: 'Remove from this page (the block itself is kept)', onclick: () => change(data => blocksOf(sectionsOf(data)[si]).splice(bi, 1)) })));
         draggableFrom(item, handle, () => ({ kind: 'block', si, bi }));
         return item;
     }
@@ -394,13 +398,15 @@ export function mountBuilder(container, ctx) {
             return;
         }
         const sections = data.sections ?? [];
-        const bar = el('div', { className: 'b-bar' },
-            el('button', { textContent: 'Undo', disabled: !history.length, onclick: undo, title: 'Undo the last builder change' }),
-            el('span', { className: hint ? 'b-hint b-hint--on' : 'b-hint', textContent: hint || 'Drag blocks from the left into a section; drag ⋮⋮ to reorder.' }));
+        const bar = ctx.readOnly
+            ? el('div', { className: 'b-bar' }, el('span', { className: 'b-hint', textContent: 'Archived, so read-only. Unarchive it to change it.' }))
+            : el('div', { className: 'b-bar' },
+                el('button', { textContent: 'Undo', disabled: !history.length, onclick: undo, title: 'Undo the last builder change' }),
+                el('span', { className: hint ? 'b-hint b-hint--on' : 'b-hint', textContent: hint || 'Drag blocks from the left into a section; drag ⋮⋮ to reorder.' }));
         const list = el('ol', { className: 'b-sections' });
         sections.forEach((s, si) => list.append(sectionView(s, si)));
         list.addEventListener('dragover', e => {
-            if (drag?.kind !== 'section') {
+            if (ctx.readOnly || drag?.kind !== 'section') {
                 return;
             }
             e.preventDefault();
@@ -435,7 +441,7 @@ export function mountBuilder(container, ctx) {
                 last?.select();
             },
         });
-        container.append(bar, list, add);
+        container.append(bar, list, ctx.readOnly ? '' : add);
     }
 
     container.addEventListener('keydown', e => {

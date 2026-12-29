@@ -20,6 +20,7 @@ export const IS_VALUES = {
     base: 'a block that variants use',
     variant: 'a block that uses another',
     unused: 'a block nothing uses',
+    archived: 'an archived record',
 };
 
 /** Examples for the help list, each with what it finds. */
@@ -31,6 +32,7 @@ export const FILTER_EXAMPLES = [
     ['uses:speedwagon', 'records that use a matching record'],
     ['lang:zh OR lang:en', 'either term'],
     ['-is:variant', 'leave out what a term matches'],
+    ['is:archived', 'archived records, which the sidebar hides by default'],
     ['"hamon academy"', 'a phrase, spaces included'],
 ];
 
@@ -232,6 +234,8 @@ function isMatches(item, value, index) {
         return isBlock && (item.uses ?? []).length > 0;
     case 'unused':
         return isBlock && index.usersOf(item).length === 0;
+    case 'archived':
+        return !!item.archived;
     default:
         return false;
     }
@@ -261,7 +265,7 @@ function matches(node, item, index) {
 
 /**
  * What the filter needs to know about the records beyond each one: items are
- * {collection, id, title, type, lang, fields, uses}, `uses` being the ids of the blocks it uses.
+ * {collection, id, title, type, lang, fields, uses, archived}, `uses` being the ids of the blocks it uses.
  */
 export function indexRecords({ pages = [], blocks = [], typeNameOf = item => item.type }) {
     const usersById = new Map();
@@ -280,12 +284,22 @@ export function indexRecords({ pages = [], blocks = [], typeNameOf = item => ite
     };
 }
 
-/** The filter typed, as {empty, problems, test(item, index)}. */
+function mentions(node, name, value) {
+    if (!node) {
+        return false;
+    }
+    const children = node.and ?? node.or ?? (node.not ? [node.not] : []);
+    return children.some(child => mentions(child, name, value))
+        || (node.kind === 'operator' && node.name === name && fold(node.value) === value);
+}
+
+/** The filter typed, as {empty, problems, mentions(name, value), test(item, index)}. */
 export function compileFilter(text) {
     const tree = parse(tokenize(String(text ?? '')));
     return {
         empty: !tree,
         problems: problemsOf(tree),
+        mentions: (name, value) => mentions(tree, name, fold(value)),
         test: (item, index) => !tree || matches(tree, item, index),
     };
 }

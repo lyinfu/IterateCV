@@ -67,6 +67,12 @@
   #clear-filter:hover, #filter-help-btn:hover, #filter-help-btn[aria-expanded="true"] { color: var(--ink); }
   #clear-filter[hidden] { display: none; }
   .no-match { color: var(--muted); margin: 4px 6px; }
+  .filter-chips { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px; }
+  .filter-chips:not(:has(button:not([hidden]))) { display: none; }
+  .filter-chip { border-radius: 10px; padding: 1px 8px; font-size: 12px; color: var(--muted); }
+  .filter-chip[aria-pressed="true"] { color: var(--ink); }
+  aside li button.archived { font-style: italic; }
+  .archived-mark { color: var(--muted); font-size: 11px; font-style: normal; }
   #filter-problems { grid-column: 1 / -1; margin: 0; color: var(--err); font-size: 12px; }
   #filter-help { position: absolute; top: calc(100% + 4px); left: 0; z-index: 3; width: 100cqw; max-height: 60vh;
                  overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 6px;
@@ -108,6 +114,8 @@
            flex-wrap: wrap; }
   header .title { font-weight: 600; margin-right: auto; display: flex; flex-direction: column; min-width: 0; }
   header .title small { font-weight: 400; color: var(--muted); font-family: var(--mono); font-size: 11px; }
+  .archived-tag { font-size: 12px; color: var(--warn); background: var(--warn-bg); border: 1px solid currentColor;
+                  border-radius: 10px; padding: 1px 8px; white-space: nowrap; }
   header .title .file-path { border: 0; background: none; padding: 0; text-align: left; cursor: pointer;
                              overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   header .title .file-path:hover { color: var(--ink); text-decoration: underline; }
@@ -373,6 +381,7 @@
       <div id="filter-help" role="region" aria-label="How to filter" hidden></div>
     </div>
     <p id="filter-problems" role="status" hidden></p>
+    <div class="filter-chips"><button class="small filter-chip" id="archived-chip" hidden></button></div>
     <span class="history">
       <button class="history-button" id="back" aria-label="Back" disabled>‹</button>
       <button class="history-button" id="forward" aria-label="Forward" disabled>›</button>
@@ -416,6 +425,8 @@ const state = {
   dirty: false,
   // The sidebar's filter as typed, and compiled by /record-filter.js with what it knows of every record.
   filter: "", recordFilter: null, compiledFilter: null, filterIndex: null,
+  // Archived files are left out of the sidebar until the chip under the filter shows them; on again at every reload.
+  hideArchived: true,
   // The files opened, oldest first, and the place of the open one, as in a browser's history.
   visits: [], visitAt: -1,
   previewTimer: null, previewSeq: 0, lastPreviewHtml: "",
@@ -517,12 +528,37 @@ function itemButton(collection, item, label, extraClass = "") {
   });
   if (item.error) b.append(el("span", { className: "bad", textContent: "⚠ " }));
   b.append(label);
+  if (item.archived) {
+    b.classList.add("archived");
+    b.append(el("span", { className: "archived-mark", textContent: " · archived" }));
+  }
   return el("li", {}, b);
 }
 
+/** Whether the sidebar leaves archived files out: by default, unless the filter asks for them with is:archived. */
+function hidingArchived() {
+  return state.hideArchived && !state.compiledFilter?.mentions("is", "archived");
+}
+
 function matchesFilter(item) {
+  if (item.archived && hidingArchived()) return false;
   return !state.compiledFilter || state.compiledFilter.test(item, state.filterIndex);
 }
+
+function renderArchivedChip() {
+  const chip = $("#archived-chip");
+  const count = [...state.pages, ...state.blocks].filter(r => r.archived).length;
+  const asked = !!state.compiledFilter?.mentions("is", "archived");
+  chip.hidden = !count || asked;
+  chip.setAttribute("aria-pressed", String(state.hideArchived));
+  chip.textContent = state.hideArchived ? `Archived hidden (${count}) ×` : "Hide archived";
+  chip.title = state.hideArchived ? "Show archived files in the lists too" : "Leave archived files out of the lists again";
+}
+
+$("#archived-chip").onclick = () => {
+  state.hideArchived = !state.hideArchived;
+  renderLists();
+};
 
 function typeName(id) {
   return state.definitions.types.find(t => t.id === id)?.name || id;
@@ -578,6 +614,7 @@ function renderLists() {
   for (const section of [$("#pages"), container]) {
     if (!section.children.length && !state.compiledFilter?.empty) section.append(el("p", { className: "no-match", textContent: "No matches" }));
   }
+  renderArchivedChip();
   const problems = state.compiledFilter?.problems ?? [];
   $("#filter-problems").textContent = problems.join(" ");
   $("#filter-problems").hidden = !problems.length;
@@ -670,9 +707,13 @@ function focusSidebarItem(file) {
   sidebarItemOf(file)?.focus();
 }
 
-// A filter that hides the file is cleared, so it can be shown.
+// A filter that hides the file is cleared, and archived files shown, so it can be shown.
 function locateInSidebar(file) {
   if (!sidebarItemOf(file)) setFilter("");
+  if (!sidebarItemOf(file) && state.hideArchived) {
+    state.hideArchived = false;
+    renderLists();
+  }
   const item = sidebarItemOf(file);
   if (!item) return;
   item.focus({ preventScroll: true });
@@ -758,7 +799,7 @@ function sidebarMenu(item) {
       : [{ label: "Compare with…", title: "Open Compare with this file on the left", run: () => compareWith(target) }],
     isBlock ? [fileActionItem("copyLink", target)] : [],
     [fileActionItem("duplicate", target), isBlock && fileActionItem("newVariant", target)].filter(Boolean),
-    [fileActionItem("remove", target)],
+    [fileActionItem(listedRecord(target)?.archived ? "unarchive" : "archive", target), fileActionItem("remove", target)],
   ];
 }
 
@@ -985,6 +1026,7 @@ const STRUCTURED_VIEWS = {
   builder: {
     module: "/builder.js",
     mount: (mod, container) => mod.mountBuilder(container, {
+      readOnly: openIsArchived(),
       getText: editorText,
       setText: setEditorText,
       blockInfo: id => state.blocks.find(b => b.id === id) || null,
@@ -998,7 +1040,7 @@ const STRUCTURED_VIEWS = {
   write: {
     module: "/writer.js",
     mount: (mod, container) => {
-      const ctx = { getText: editorText, setText: setEditorText, loadBlock, showInText, openBlock: id => openRecord("blocks", id) };
+      const ctx = { readOnly: openIsArchived(), getText: editorText, setText: setEditorText, loadBlock, showInText, openBlock: id => openRecord("blocks", id) };
       if (state.open.collection === "blocks") {
         const blockId = state.open.id;
         return mod.mountWriter(container, { ...ctx, locate: () => locateFromWriter({ id: blockId }) });
@@ -1153,6 +1195,11 @@ function renderToolbar() {
     onclick: () => locateInSidebar(o) });
   bar.append(el("div", { className: "title" }, title, el("small", {}, filePath)));
   const btn = (label, fn, extra = {}) => el("button", { textContent: label, onclick: fn, ...extra });
+  const archived = openIsArchived();
+  if (archived) {
+    bar.append(el("span", { className: "archived-tag", title: `Archived ${new Date(archived).toLocaleString()}; read-only until it is unarchived` },
+      `Archived ${new Date(archived).toLocaleDateString()}`));
+  }
   const saveMenu = btn("▾", () => showSplitMenu(saveMenu, [[{ label: "Review…", title: "See the unsaved changes before saving them", run: reviewAndSettle }]]),
     { className: "primary split-arrow", id: "save-menu", disabled: !state.dirty, title: "More ways to save", ariaLabel: "More ways to save", ariaHasPopup: "menu" });
   bar.append(el("span", { className: "split-button" }, btn("Save", save, { className: "primary", id: "save", disabled: !state.dirty, title: "⌘S" }), saveMenu));
@@ -1162,22 +1209,25 @@ function renderToolbar() {
   if (o.collection === "blocks") {
     bar.append(action("newVariant"));
     const used = o.record.usedBy && (o.record.usedBy.pages.length || o.record.usedBy.blocks.length);
-    bar.append(btn("Push into uses", pushBlock, {
-      disabled: !used,
-      title: used ? "Review moving this block's fields into the pages and variants that use it, then deleting it" : "Nothing uses this block",
-    }));
+    if (!archived) {
+      bar.append(btn("Push into uses", pushBlock, {
+        disabled: !used,
+        title: used ? "Review moving this block's fields into the pages and variants that use it, then deleting it" : "Nothing uses this block",
+      }));
+    }
     bar.append(action("copyLink"));
   } else if (o.collection === "pages") {
-    bar.append(btn("Refresh references", refreshReferences, { title: "Review and rewrite this page's references with current copies of its blocks" }));
+    if (!archived) bar.append(btn("Refresh references", refreshReferences, { title: "Review and rewrite this page's references with current copies of its blocks" }));
     bar.append(btn("Standalone copy", standaloneCopy, { title: "Save a new page that carries every block it uses" }));
   }
+  bar.append(action(archived ? "unarchive" : "archive"));
   bar.append(action("remove"));
 }
 
 function renderWork() {
   const o = state.open;
   const work = $("#work");
-  const textarea = el("textarea", { spellcheck: false, value: o.yaml });
+  const textarea = el("textarea", { spellcheck: false, value: o.yaml, readOnly: openIsArchived() });
   // Writing checkers such as Harper and Grammarly ignore spellcheck on a textarea, but skip one marked like this.
   textarea.dataset.enableGrammarly = "false";
   textarea.addEventListener("input", () => {
@@ -2144,8 +2194,41 @@ const FILE_ACTIONS = {
   duplicate: { label: "Duplicate", title: "Save a copy of this file under a new id", run: duplicate },
   newVariant: { label: "New variant", title: "A new block that uses this one", run: newVariant },
   copyLink: { label: "Copy link", title: "Copy the link that uses this block", run: target => copyLink(target.id) },
+  archive: { label: "Archive", title: "Retire this file: it is kept, still works where it is used, opens read-only, and leaves the sidebar's daily view", run: target => setArchived(target, true) },
+  unarchive: { label: "Unarchive", title: "Make this file active again, so it can be changed", run: target => setArchived(target, false) },
   remove: { label: "Delete", title: "Delete this file", run: remove },
 };
+
+/** The sidebar's entry for a file, as last listed. */
+function listedRecord({ collection, id }) {
+  return (collection === "pages" ? state.pages : state.blocks).find(r => r.id === id) ?? null;
+}
+
+/** When the open file was archived, as saved; null while it is active. */
+function openIsArchived() {
+  const archived = state.open?.record.data?.metadata?.archived;
+  return typeof archived === "string" && archived ? archived : null;
+}
+
+/** Archives or unarchives a file; only its `metadata.archived` changes. */
+async function setArchived(target, archived) {
+  const isOpen = isOpenRecord(target);
+  if (isOpen && !await settleUnsaved()) return;
+  try {
+    const rev = isOpen ? state.open.rev : listedRecord(target)?.rev;
+    await api(`/api/data/${target.collection}/${encodeURIComponent(target.id)}/archive`, {
+      method: "POST", body: { archived, rev },
+    });
+    if (isOpen) await openRecord(target.collection, target.id, { force: true, remember: false });
+    else await loadLists();
+    const name = listedRecord(target)?.title || target.id;
+    banner(archived
+      ? `Archived “${name}”. It opens read-only, and the sidebar hides it while “Archived hidden” is on.`
+      : `Unarchived “${name}”.`);
+  } catch (e) {
+    banner(e.message, { error: true });
+  }
+}
 
 function fileActionButton(key, target) {
   const { label, title, run } = FILE_ACTIONS[key];

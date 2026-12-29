@@ -34,6 +34,7 @@ export const METADATA_SCHEMA = {
     type: 'object',
     properties: {
         created: { type: 'string', description: 'When the record was created: an ISO 8601 time in UTC, e.g. 2026-12-24T16:41:39.295Z.' },
+        archived: { type: 'string', description: 'When the record was archived, as created is written; absent while it is active.' },
     },
 };
 

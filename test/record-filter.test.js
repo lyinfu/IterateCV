@@ -12,7 +12,7 @@ const blocks = [
     { collection: 'blocks', id: 'hamon-focus-7bqd3n', title: 'Speedwagon (Hamon focus)', type: 'employment', lang: 'en',
         fields: { StartDate: '1938-03-01', EndDate: '1939' }, uses: ['speedwagon-2hx8c5'] },
     { collection: 'blocks', id: 'hamon-academy-6pf2jw', title: 'Hamon Academy', type: 'education', lang: 'en-GB',
-        fields: { Tags: ['breathing', 'ripple'] }, uses: [] },
+        fields: { Tags: ['breathing', 'ripple'] }, uses: [], archived: '2026-12-29T10:00:00.000Z' },
 ];
 const index = indexRecords({ pages, blocks, typeNameOf: item => ({ cv: 'CV', employment: 'Employment', education: 'Education' })[item.type] });
 const found = text => [...pages, ...blocks].filter(item => compileFilter(text).test(item, index)).map(item => item.id);
@@ -64,6 +64,9 @@ test('record filter: is:', () => {
     assert.deepEqual(found('is:base'), ['speedwagon-2hx8c5']);
     assert.deepEqual(found('is:variant'), ['hamon-focus-7bqd3n']);
     assert.deepEqual(found('is:unused'), ['hamon-focus-7bqd3n', 'hamon-academy-6pf2jw']);
+    assert.deepEqual(found('is:archived'), ['hamon-academy-6pf2jw']);
+    assert.equal(compileFilter('hamon -(is:Archived)').mentions('is', 'archived'), true, 'wherever it is, in any case');
+    assert.equal(compileFilter('archived').mentions('is', 'archived'), false);
     const unknown = compileFilter('is:archive');
     assert.match(unknown.problems[0], /"is:archive" is not a filter/);
     assert.deepEqual(found('is:archive'), []);

@@ -271,6 +271,7 @@
   .compare-slot-file:hover strong { text-decoration: underline; }
   .compare-slot-hint, .compare-note { color: var(--muted); margin: 0; }
   .compare-result { display: grid; gap: 8px; }
+  .compare-summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   .compare-diff { border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
   #doctor table { border-collapse: collapse; width: 100%; }
   #doctor td { border-bottom: 1px solid var(--line); padding: 4px 8px; vertical-align: top; }
@@ -302,6 +303,13 @@
   dialog.review form { display: grid; gap: 10px; }
   .review-head { display: flex; gap: 10px; align-items: baseline; }
   .review-summary { color: var(--muted); }
+  .review-head .diff-layout-switch { margin-left: auto; }
+  /* Side by side or inline, as two joined buttons; the chosen one is pressed. */
+  .diff-layout-switch { display: flex; }
+  .diff-layout-switch button { padding: 2px 10px; }
+  .diff-layout-switch button:first-child { border-radius: 5px 0 0 5px; }
+  .diff-layout-switch button:last-child { border-radius: 0 5px 5px 0; margin-left: -1px; }
+  .diff-layout-switch button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
   .diff-notes, .review-warnings { margin: 0; padding-left: 18px; }
   .review-warnings { color: var(--warn); }
   .review-files { overflow: auto; max-height: calc(88vh - 120px); display: grid; gap: 8px; align-content: start; }
@@ -318,6 +326,7 @@
   .diff { font: 12px/1.5 var(--mono); }
   .diff-row { display: grid; grid-template-columns: 4ch 2ch minmax(0, 1fr); }
   .diff--split .diff-row { grid-template-columns: 4ch 2ch minmax(0, 1fr) 4ch 2ch minmax(0, 1fr); }
+  .diff--inline .diff-row { grid-template-columns: 4ch 4ch 2ch minmax(0, 1fr); }
   .diff--split .diff-row > :nth-child(4) { border-left: 1px solid var(--line); }
   .diff-text { font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; padding-right: 8px; box-sizing: border-box; }
   .diff-no { color: var(--muted); text-align: right; padding-right: 4px; user-select: none; }
@@ -2198,7 +2207,7 @@ async function showCompare() {
   $("#work").replaceChildren(el("div", { id: "compare", className: "tool-page" },
     el("div", { className: "compare-slots" }, compareSlot("left"), compareSlot("right")), diffArea));
   if (!compared.left || !compared.right) return;
-  const [[left, right], { diffLines }, { diffCounts, diffView }] = await Promise.all([
+  const [[left, right], { diffLines }, { chosenLayout, diffCounts, diffView, layoutSwitch }] = await Promise.all([
     Promise.all([comparedText("left"), comparedText("right")]), import("/line-diff.js"), import("/diff-view.js"),
   ]);
   // A newer Compare, or another view, has taken the work area meanwhile.
@@ -2209,8 +2218,10 @@ async function showCompare() {
     return;
   }
   const lines = diffLines(left, right);
-  diffArea.replaceChildren(el("p", { className: "compare-note", textContent: `${diffCounts(lines)} lines, from left to right` }),
-    el("div", { className: "compare-diff" }, diffView(lines, { twoColumns: true })));
+  const diff = el("div", { className: "compare-diff" }, diffView(lines, chosenLayout()));
+  const showLayout = layout => diff.replaceChildren(diffView(lines, layout));
+  diffArea.replaceChildren(el("div", { className: "compare-summary" },
+    el("p", { className: "compare-note", textContent: `${diffCounts(lines)} lines, from left to right` }), layoutSwitch(showLayout)), diff);
 }
 
 // ---------- live updates

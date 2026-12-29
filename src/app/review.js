@@ -1,10 +1,11 @@
 // The review of a change set (see lib/changes.js): every file it creates,
 // changes or deletes, as a diff of its frontmatter, before anything is written.
-// Files are shown side by side, before on the left and after on the right,
-// so every file in a set reads the same way. A set that only creates files,
-// or only deletes them, has one side to show, so it uses the full width.
+// Files are shown side by side, before on the left and after on the right, or
+// inline, as chosen; either way every file in a set reads the same way. A set
+// that only creates files, or only deletes them, has one side to show, so it
+// uses the full width.
 import { diffLines } from '/line-diff.js';
-import { diffCounts, diffView } from '/diff-view.js';
+import { chosenLayout, diffCounts, diffView, layoutSwitch } from '/diff-view.js';
 
 const OPS = {
     create: { label: 'New', noun: 'new' },
@@ -37,7 +38,7 @@ export function changeDiff(change) {
     return diffLines(change.op === 'create' ? '' : change.before, change.op === 'delete' ? '' : change.yaml);
 }
 
-function fileView(change, twoColumns) {
+function fileView(change, layout) {
     const lines = changeDiff(change);
     return el('details', { className: `review-file review-file--${change.op}`, open: true },
         el('summary', {},
@@ -45,7 +46,7 @@ function fileView(change, twoColumns) {
             el('span', { className: 'review-name', textContent: change.title ?? change.id }),
             el('span', { className: 'review-path', textContent: `${change.collection}/${change.id}.icv.md` }),
             el('span', { className: 'review-counts', textContent: diffCounts(lines) })),
-        diffView(lines, { twoColumns }));
+        diffView(lines, layout));
 }
 
 /**
@@ -59,13 +60,18 @@ export function reviewChanges(dialog, plan, { applyLabel = 'Apply', discardLabel
         const list = (items, className) => (items?.length
             ? [el('ul', { className }, ...items.map(text => el('li', { textContent: text })))]
             : []);
+        const twoColumns = usesTwoColumns(plan.changes);
+        const files = el('div', { className: 'review-files' });
+        const showFiles = layout => files.replaceChildren(...plan.changes.map(change => fileView(change, layout)));
+        showFiles(twoColumns ? chosenLayout() : 'single');
         dialog.replaceChildren(el('form', { method: 'dialog' },
             el('div', { className: 'review-head' },
                 heading,
-                el('span', { className: 'review-summary', textContent: changeSummary(plan.changes) })),
+                el('span', { className: 'review-summary', textContent: changeSummary(plan.changes) }),
+                ...(twoColumns ? [layoutSwitch(showFiles)] : [])),
             ...list(plan.notes, 'review-notes'),
             ...list(plan.warnings, 'review-warnings'),
-            el('div', { className: 'review-files' }, ...plan.changes.map(change => fileView(change, usesTwoColumns(plan.changes)))),
+            files,
             el('menu', {},
                 ...(discardLabel ? [el('button', { value: 'discard', className: 'danger', textContent: discardLabel })] : []),
                 el('button', { value: 'cancel', textContent: 'Cancel' }),

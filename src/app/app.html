@@ -56,15 +56,28 @@
   .history { display: flex; gap: 4px; }
   .history-button { font-size: 16px; line-height: 1; padding: 0 9px; }
   .filter-box { position: relative; min-width: 0; }
-  #filter { width: 100%; padding-right: 30px; }
+  #filter { width: 100%; padding-right: 52px; }
   #filter::-webkit-search-cancel-button { display: none; }
   /* 24 px square, the smallest comfortable target for a pointer. */
-  #clear-filter { position: absolute; right: 2px; top: 50%; transform: translateY(-50%); width: 24px; height: 24px;
-                  display: grid; place-items: center; border: 0; background: none; color: var(--muted); padding: 0;
-                  font-size: 15px; line-height: 1; }
-  #clear-filter:hover { color: var(--ink); }
+  #clear-filter, #filter-help-btn { position: absolute; right: 2px; top: 50%; transform: translateY(-50%); width: 24px;
+                  height: 24px; display: grid; place-items: center; border: 0; background: none; color: var(--muted);
+                  padding: 0; font-size: 15px; line-height: 1; }
+  #clear-filter { right: 26px; }
+  #filter-help-btn { font-size: 13px; }
+  #clear-filter:hover, #filter-help-btn:hover, #filter-help-btn[aria-expanded="true"] { color: var(--ink); }
   #clear-filter[hidden] { display: none; }
   .no-match { color: var(--muted); margin: 4px 6px; }
+  #filter-problems { grid-column: 1 / -1; margin: 0; color: var(--err); font-size: 12px; }
+  #filter-help { position: absolute; top: calc(100% + 4px); left: 0; z-index: 3; width: max(100%, 260px); max-height: 60vh;
+                 overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 6px;
+                 padding: 6px 8px; font-size: 12px; box-shadow: 0 4px 14px rgb(0 0 0 / .15); }
+  #filter-help[hidden] { display: none; }
+  #filter-help p { margin: 4px 2px; color: var(--muted); }
+  #filter-help ul { list-style: none; margin: 0 0 4px; padding: 0; }
+  #filter-help button { display: flex; gap: 8px; width: 100%; text-align: left; border: 0; background: none; padding: 3px 4px; }
+  #filter-help button:hover { background: var(--bg); }
+  #filter-help code { white-space: nowrap; }
+  #filter-help button span { color: var(--muted); }
   /* While scrolling, a section's title stays under the head, and a type's heading under the title, each until
      its section or type ends. Their heights are measured into variables, so each knows where to stop. */
   aside h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted);
@@ -352,9 +365,14 @@
       <button class="small" id="doctor-btn" title="Check the whole database">Doctor</button>
     </div>
     <div class="filter-box">
-      <input type="search" id="filter" placeholder="Filter by title or file name" aria-label="Filter pages and blocks by title or file name">
+      <input type="search" id="filter" placeholder="Filter by title or file name" aria-label="Filter pages and blocks"
+             aria-describedby="filter-problems">
       <button id="clear-filter" title="Clear the filter" aria-label="Clear the filter" hidden>×</button>
+      <button id="filter-help-btn" title="How to filter" aria-label="How to filter" aria-expanded="false"
+              aria-controls="filter-help">?</button>
+      <div id="filter-help" role="region" aria-label="How to filter" hidden></div>
     </div>
+    <p id="filter-problems" role="status" hidden></p>
     <span class="history">
       <button class="history-button" id="back" aria-label="Back" disabled>‹</button>
       <button class="history-button" id="forward" aria-label="Forward" disabled>›</button>
@@ -396,8 +414,8 @@ const state = {
   definitions: null, pages: [], blocks: [],
   open: null,      // {collection, id, rev, yaml}
   dirty: false,
-  // Words the sidebar's items must all contain, in their title or file name.
-  filter: "",
+  // The sidebar's filter as typed, and compiled by /record-filter.js with what it knows of every record.
+  filter: "", recordFilter: null, compiledFilter: null, filterIndex: null,
   // The files opened, oldest first, and the place of the open one, as in a browser's history.
   visits: [], visitAt: -1,
   previewTimer: null, previewSeq: 0, lastPreviewHtml: "",
@@ -463,9 +481,16 @@ function banner(text, { error = false, actions = [] } = {}) {
 // ---------- sidebar
 
 async function loadLists() {
-  [state.definitions, state.pages, state.blocks] = await Promise.all([
-    api("/api/definitions"), api("/api/data/pages"), api("/api/data/blocks"),
+  const [definitions, pages, blocks, recordFilter] = await Promise.all([
+    api("/api/definitions"), api("/api/data/pages"), api("/api/data/blocks"), import("/record-filter.js"),
   ]);
+  state.definitions = definitions;
+  state.pages = pages.map(p => ({ ...p, collection: "pages" }));
+  state.blocks = blocks.map(b => ({ ...b, collection: "blocks" }));
+  if (!state.recordFilter) {
+    state.recordFilter = recordFilter;
+    state.compiledFilter = recordFilter.compileFilter(state.filter);
+  }
   renderLists();
   // The pinned file may have been retitled.
   $("#pin")?.replaceWith(renderPinControl());
@@ -496,9 +521,11 @@ function itemButton(collection, item, label, extraClass = "") {
 }
 
 function matchesFilter(item) {
-  const words = state.filter.toLowerCase().split(/\s+/).filter(Boolean);
-  const text = `${item.title ?? ""} ${item.id}.icv.md`.toLowerCase();
-  return words.every(word => text.includes(word));
+  return !state.compiledFilter || state.compiledFilter.test(item, state.filterIndex);
+}
+
+function typeName(id) {
+  return state.definitions.types.find(t => t.id === id)?.name || id;
 }
 
 function sidebarItems() {
@@ -508,6 +535,9 @@ function sidebarItems() {
 function renderLists() {
   const focused = document.activeElement?.closest?.("aside li button")?.dataset;
   const focusedKey = focused && `${focused.collection}/${focused.id}`;
+  state.filterIndex = state.recordFilter?.indexRecords({
+    pages: state.pages, blocks: state.blocks, typeNameOf: item => item.collection === "pages" ? pageTypeName(item.type) : typeName(item.type),
+  });
   // Pages grouped by their `type`.
   const pageGroups = new Map();
   for (const p of state.pages.filter(matchesFilter)) {
@@ -517,7 +547,7 @@ function renderLists() {
   }
   // Each type is a group of its own, so its sticky heading leaves when the group ends.
   $("#pages").replaceChildren(...[...pageGroups].sort().map(([type, items]) => el("div", {},
-    el("h3", { textContent: type === "cv" ? "CV" : type }),
+    el("h3", { textContent: pageTypeName(type) }),
     el("ul", {}, ...items.map(p => itemButton("pages", p, p.title || p.id))))));
   // Blocks grouped by type; variants listed under the block they use.
   const byType = new Map();
@@ -526,7 +556,6 @@ function renderLists() {
     if (!byType.has(key)) byType.set(key, []);
     byType.get(key).push(b);
   }
-  const typeName = id => state.definitions.types.find(t => t.id === id)?.name || id;
   const container = $("#blocks");
   container.replaceChildren();
   for (const [type, items] of [...byType].sort((a, b) => typeName(a[0]).localeCompare(typeName(b[0])))) {
@@ -547,8 +576,11 @@ function renderLists() {
     if (list.children.length) container.append(el("div", {}, el("h3", { textContent: typeName(type) }), list));
   }
   for (const section of [$("#pages"), container]) {
-    if (!section.children.length && state.filter.trim()) section.append(el("p", { className: "no-match", textContent: "No matches" }));
+    if (!section.children.length && !state.compiledFilter?.empty) section.append(el("p", { className: "no-match", textContent: "No matches" }));
   }
+  const problems = state.compiledFilter?.problems ?? [];
+  $("#filter-problems").textContent = problems.join(" ");
+  $("#filter-problems").hidden = !problems.length;
   const refocused = focusedKey && sidebarItems().find(b => `${b.dataset.collection}/${b.dataset.id}` === focusedKey);
   refocused?.focus();
   renderVisitButtons();
@@ -557,17 +589,62 @@ function renderLists() {
 
 // ---------- sidebar keys and visits
 
+function pageTypeName(type) {
+  return type === "cv" ? "CV" : type;
+}
+
 function setFilter(text) {
   state.filter = text;
+  state.compiledFilter = state.recordFilter?.compileFilter(text) ?? null;
   $("#filter").value = text;
   $("#clear-filter").hidden = !text;
   renderLists();
 }
 
+// The filter's help, opened by its ?: a click on a term adds it to the filter.
+function fillFilterHelp(help) {
+  const { OPERATORS, IS_VALUES, FILTER_EXAMPLES } = state.recordFilter;
+  const term = (text, what) => el("li", {}, el("button", {
+    type: "button", title: `Add ${text} to the filter`,
+    onclick: () => {
+      setFilter(`${state.filter.trim()} ${text}`.trimStart());
+      showFilterHelp(false);
+      $("#filter").focus();
+    },
+  }, el("code", { textContent: text }), el("span", { textContent: what })));
+  help.append(
+    el("p", { textContent: "Words match the title or file name. Also:" }),
+    el("ul", {}, ...Object.entries(OPERATORS).map(([name, what]) => term(`${name}:`, what))),
+    el("p", { textContent: `is: takes ${Object.entries(IS_VALUES).map(([value, what]) => `${value} (${what})`).join(", ")}.` }),
+    el("p", { textContent: "Examples:" }),
+    el("ul", {}, ...FILTER_EXAMPLES.map(([text, what]) => term(text, what))),
+  );
+}
+
+function showFilterHelp(show) {
+  const help = $("#filter-help");
+  if (show && !help.childElementCount) fillFilterHelp(help);
+  help.hidden = !show;
+  $("#filter-help-btn").setAttribute("aria-expanded", String(show));
+}
+
+const filterHelpOpen = () => !$("#filter-help").hidden;
+
 $("#filter").addEventListener("input", e => setFilter(e.target.value));
 $("#filter").addEventListener("keydown", e => {
   if (e.key === "Enter") sidebarItems()[0]?.click();
-  if (e.key === "Escape" && state.filter) setFilter("");
+  if (e.key !== "Escape") return;
+  if (filterHelpOpen()) showFilterHelp(false);
+  else if (state.filter) setFilter("");
+});
+$("#filter-help-btn").onclick = () => showFilterHelp(!filterHelpOpen());
+$("#filter-help").addEventListener("keydown", e => {
+  if (e.key !== "Escape") return;
+  showFilterHelp(false);
+  $("#filter-help-btn").focus();
+});
+document.addEventListener("mousedown", e => {
+  if (filterHelpOpen() && !e.target.closest(".filter-box")) showFilterHelp(false);
 });
 $("#clear-filter").onclick = () => { setFilter(""); $("#filter").focus(); };
 

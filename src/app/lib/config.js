@@ -4,7 +4,7 @@ import { parseYaml } from './record.js';
 
 /** The settings groups of config.yaml, each with its defaults. A new group is a new key here. */
 export const DEFAULTS = {
-    general: { dataDir: './db', port: 4828, defaultTheme: 'default', defaultLang: 'en' },
+    general: { dataDir: './db', port: 4828, defaultTheme: 'default', defaultLang: 'en', trash: true },
     preview: { otherVariantsOpacity: 0.65 },
     ui: { theme: 'auto' },
     writer: {
@@ -58,6 +58,7 @@ export async function loadConfig(file) {
     }
     config.general.dataDir = path.resolve(path.dirname(configPath), String(config.general.dataDir));
     config.general.port = Number(config.general.port);
+    config.general.trash = booleanFrom(config.general.trash, setting('general.trash'));
     config.preview.otherVariantsOpacity = numberFrom(config.preview.otherVariantsOpacity, setting('preview.otherVariantsOpacity'), { min: 0, max: 1 });
     config.ui.theme = themeFrom(config.ui.theme, setting('ui.theme'));
     config.writer = writerFrom(config.writer, key => setting(`writer.${key}`));
@@ -110,6 +111,13 @@ function cssValueFrom(value, name, { optional = false } = {}) {
         throw new Error(`${name} must be a CSS value without ; { } < > or \\, not ${JSON.stringify(value)}`);
     }
     return value.trim();
+}
+
+function booleanFrom(value, name) {
+    if (typeof value !== 'boolean') {
+        throw new Error(`${name} must be true or false, not ${JSON.stringify(value)}`);
+    }
+    return value;
 }
 
 function numberFrom(value, name, { min, max }) {

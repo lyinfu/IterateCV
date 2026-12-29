@@ -214,6 +214,10 @@ export function planReplaceBlock(store, block, replacement, { archive = true } =
     };
 }
 
+const trashNote = store => (store.trash
+    ? 'The deleted file goes to the trash, where Tools › Trash can restore it.'
+    : 'The trash is off (general.trash in config.yaml), so the file is deleted for good.');
+
 /**
  * Deletes `record`. A block that pages or variants use is pushed into them
  * first, as Push into uses does, so they render as before and link to nothing missing.
@@ -229,7 +233,7 @@ export function planDelete(store, record) {
             return {
                 ...pushed,
                 title: `Delete ${name}`,
-                notes: [`${name} is used, so deleting it moves what it holds into what uses it first, which then renders as before.`, ...pushed.notes],
+                notes: [`${name} is used, so deleting it moves what it holds into what uses it first, which then renders as before.`, ...pushed.notes, trashNote(store)],
             };
         }
     }
@@ -237,7 +241,7 @@ export function planDelete(store, record) {
         title: `Delete ${name}`,
         changes: [deleteChange(record)],
         warnings: [],
-        notes: [record.collection === PAGES ? `Deletes the page ${name}; the blocks it uses are kept.` : `Nothing uses ${name}.`, ...remarksNote],
+        notes: [record.collection === PAGES ? `Deletes the page ${name}; the blocks it uses are kept.` : `Nothing uses ${name}.`, ...remarksNote, trashNote(store)],
     };
 }
 

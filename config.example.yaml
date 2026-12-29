@@ -9,6 +9,8 @@ general:
   defaultTheme: default
   # For pages and new records without lang; also the fallback for missing labels
   defaultLang: en
+  # true: deleted files move to .icv-trash/ in the database, to restore or empty in Tools > Trash; false: deleted for good
+  trash: true
 preview:
   # In a block's "All variants" preview, the variants that aren't open; 0 to 1, 1 turns dimming off
   otherVariantsOpacity: 0.65

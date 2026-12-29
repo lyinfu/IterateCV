@@ -3,7 +3,7 @@
 
 ```text
 .
-├── config.example.yaml   the settings template (general: dataDir, port, defaultTheme, defaultLang; preview: otherVariantsOpacity; ui: theme; writer: font, colours, indent size)
+├── config.example.yaml   the settings template (general: dataDir, port, defaultTheme, defaultLang, trash; preview: otherVariantsOpacity; ui: theme; writer: font, colours, indent size)
 ├── config.yaml           your own settings, copied from the template; not tracked by git
 ├── src/app/
 │   ├── app.html          the management UI
@@ -21,6 +21,7 @@
 ├── legacy/v1/IterateCV/  the v1 Obsidian vault, kept for reference and the migrator's tests
 └── example/db/           the database (an example one; point dataDir elsewhere for your own)
     ├── db.yaml           database format version, for upgrades
+    ├── .icv-trash/       deleted records, while general.trash is on: <collection>/<time deleted>/<id>.icv.md
     ├── blob/             raw assets, served at /blob/...
     ├── data/
     │   ├── blocks/       <id>.icv.md, one record per file
@@ -323,6 +324,9 @@ An operation that changes files beyond the open one is planned first, as a chang
 
 **Delete** is planned as a change set and shown for review, so the file's contents are seen before they go. A page, or a block nothing uses, is deleted alone, its remarks quoted. A block that pages or variants use is first pushed into them, as **Push into uses** does, so they render as before and no link is left broken; archived pages and variants among them are changed too, marked in the review.
 
+- **Trash:** with `general.trash` on in `config.yaml` (the default), a deleted file moves to `.icv-trash/` in the database, into a folder named after the time it was deleted (in UTC, with `-` for `:`), so a record deleted twice keeps both copies. Obsidian does not show folders whose name starts with a dot. With it off, files are deleted for good. The review says which.
+- **Tools › Trash** lists the trashed files, newest first: **Restore** moves one back under its own id, as it was, metadata included, and is refused while a record of that id exists; **Delete for good** and **Empty trash** delete them, after a question. Restoring brings the file back, not the links that deleting rewrote: a block pushed into its pages when it was deleted comes back used by nothing.
+
 ### Pushing a block into what uses it
 
 **Push into uses**, on a block that pages or variants use, is the way back: for a block used in few places, its fields move into each page entry and variant that uses it, which then use its base instead, and the block is deleted. Everything renders as before, title included.
@@ -348,6 +352,8 @@ An operation that changes files beyond the open one is planned first, as a chang
 | `POST /api/plans/:operation` | plan a change set without writing: `{title, changes, warnings}` |
 | `POST /api/changes` | apply `{changes}`, as planned → `{applied}`; 409 if a file changed since |
 | `GET /api/doctor` | all issues |
+| `GET /api/trash` | `{enabled, items}`: whether the trash is on, and each trashed file as `{key, collection, id, title, deleted}`, newest first |
+| `POST /api/trash` | `{restore: key}` moves one back (409 if its id is taken); `{purge: [keys]}` or `{purge: "all"}` deletes for good |
 | `GET /api/events` | server-sent events when records or definitions change; a block's event names the block it uses as `base` |
 | `GET /render/:page` | the page as an HTML document; `?pages` lays it out with Paged.js, and `&print` then opens the print dialog |
 | `GET /builder.js`, `GET /context-menu.js`, `GET /writer.js`, `GET /content-markdown.js`, `GET /top-level-key.js`, `GET /line-diff.js`, `GET /review.js`, `GET /section-lines.js`, `GET /paged-preview.js`, `GET /preview-overlay.js`, `GET /preview-frame.js`, `GET /record-filter.js`, `GET /vendor/js-yaml.mjs`, `GET /vendor/paged.polyfill.js` | scripts the app loads |

@@ -14,6 +14,14 @@ import { generateId, isSafeName, randomSuffix } from './ids.js';
 import { AppError, ConflictError, NotFoundError } from './errors.js';
 import { DEFINITIONS_DIR } from './registry.js';
 
+/** Where deleted records go when the trash is on: `<collection>/<time deleted>/<id>.icv.md`, out of Obsidian's sight. */
+export const TRASH_DIR = '.icv-trash';
+
+/** The time now as a folder name: an ISO time in UTC with `-` for `:`, which some file systems refuse. */
+export function trashStamp(date = new Date()) {
+    return date.toISOString().replace(/:/g, '-');
+}
+
 export const DB_FORMAT = 2;
 export const DEFAULT_COLLECTIONS = ['blocks', 'pages'];
 
@@ -70,9 +78,12 @@ function unwrapInput(input) {
 }
 
 export class Store extends EventEmitter {
-    constructor(root) {
+    /** With `trash`, deleted records move into TRASH_DIR instead of being deleted for good. */
+    constructor(root, { trash = false } = {}) {
         super();
         this.root = path.resolve(root);
+        this.trash = trash;
+        this.trashDir = path.join(this.root, TRASH_DIR);
         this.dataDir = path.join(this.root, 'data');
         this.definitionsDir = path.join(this.root, DEFINITIONS_DIR);
         this.collections = new Map(); // name -> Map(id -> record)
@@ -309,12 +320,34 @@ export class Store extends EventEmitter {
                 await this.#refresh(collection, id);
                 throw new ConflictError(`"${id}" changed since it was read`, publicRecord(current));
             }
-            await fsp.unlink(this.filePath(collection, id)).catch(e => {
+            const file = this.filePath(collection, id);
+            const gone = this.trash ? this.#moveToTrash(collection, file) : fsp.unlink(file);
+            await gone.catch(e => {
                 if (e.code !== 'ENOENT') {
                     throw e;
                 }
             });
             await this.#refresh(collection, id);
+        });
+    }
+
+    // Each deletion gets a folder named after its time, so a record deleted twice keeps both copies under their own name.
+    async #moveToTrash(collection, file) {
+        const folder = path.join(this.trashDir, collection, trashStamp());
+        await fsp.mkdir(folder, { recursive: true });
+        await fsp.rename(file, path.join(folder, path.basename(file)));
+    }
+
+    /** Moves a file back from the trash as record `id`; refused when a record of that id exists. */
+    async restore(collection, id, trashedFile) {
+        this.#collection(collection);
+        return this.#withLock(`${collection}/${id}`, async () => {
+            const file = this.filePath(collection, id);
+            if (this.get(collection, id) || fs.existsSync(file)) {
+                throw new ConflictError(`"${id}" exists again, so the trashed copy cannot be restored; rename one of them first`);
+            }
+            await fsp.rename(trashedFile, file);
+            return this.#refresh(collection, id);
         });
     }
 

@@ -9,6 +9,19 @@ CVs built from a directory of YAML records, stored as Markdown frontmatter. Each
 ## Walkthrough
 https://github.com/user-attachments/assets/7e06dca7-4286-46b9-b178-2ef3dbe99fd2
 
+## Why This Project
+
+It is designed for scenarios where:
+
+- Documents are assembled from modules, like Lego blocks.
+- Data stays updated when a block is updated.
+- Experiences/items can be rearranged instead of copy-pasted and reformatted.
+- Page rendering is unified.
+- Data is fully controlled in plain-text files.
+- Data is portable and suitable for use in AI conversations.
+- Views are flexible and compatible with Obsidian.
+- Multiple languages are supported.
+
 ## Basic Elements and Workflow
 
 The concepts are the same as in [v1](docs/v1/README.md): **blocks** (an experience, a skill, …) are arranged into **sections** of a **page**. Pages have a type; a `cv` page represents one CV.
@@ -157,19 +170,6 @@ Reuse a block's content with the `use` keyword. Entries in `fields` can be parti
 - [Sorting options](docs/tech-specs.md#sorting)
 - [Standalone pages](docs/tech-specs.md#standalone-pages-references) for exporting data
 - [**Doctor**](docs/tech-specs.md#fault-tolerance-mechanism) for error detection
-
-## Why This Project
-
-It is designed for scenarios where:
-
-- Documents are assembled from modules, like Lego blocks.
-- Data stays updated when a block is updated.
-- Experiences/items can be rearranged instead of copy-pasted and reformatted.
-- Page rendering is unified.
-- Data is fully controlled in plain-text files.
-- Data is portable and suitable for use in AI conversations.
-- Views are flexible and compatible with Obsidian.
-- Multiple languages are supported.
 
 ## Expected Programming Skills
 

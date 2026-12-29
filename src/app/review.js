@@ -44,6 +44,7 @@ function fileView(change, layout) {
         el('summary', {},
             el('span', { className: 'review-op', textContent: OPS[change.op].label }),
             el('span', { className: 'review-name', textContent: change.title ?? change.id }),
+            ...(change.archived ? [el('span', { className: 'review-archived', textContent: 'archived', title: 'This file is archived' })] : []),
             el('span', { className: 'review-path', textContent: `${change.collection}/${change.id}.icv.md` }),
             el('span', { className: 'review-counts', textContent: diffCounts(lines) })),
         diffView(lines, layout));
@@ -51,9 +52,10 @@ function fileView(change, layout) {
 
 /**
  * Shows `plan` ({title, changes, warnings, notes}) in `dialog`. The answer is "apply",
- * "cancel" or, given a discardLabel for a red button before the others, "discard".
+ * "cancel", given a discardLabel for a red button before the others, "discard", or,
+ * given an alternativeLabel for another way to do it, beside Cancel, "alternative".
  */
-export function reviewChanges(dialog, plan, { applyLabel = 'Apply', discardLabel } = {}) {
+export function reviewChanges(dialog, plan, { applyLabel = 'Apply', discardLabel, alternativeLabel } = {}) {
     return new Promise(resolve => {
         // Focus starts on the heading, not on Apply, so the notes and the diff come before the action.
         const heading = el('h2', { className: 'review-title', id: 'review-title', tabIndex: -1, textContent: plan.title });
@@ -75,6 +77,7 @@ export function reviewChanges(dialog, plan, { applyLabel = 'Apply', discardLabel
             el('menu', {},
                 ...(discardLabel ? [el('button', { value: 'discard', className: 'danger', textContent: discardLabel })] : []),
                 el('button', { value: 'cancel', textContent: 'Cancel' }),
+                ...(alternativeLabel ? [el('button', { value: 'alternative', textContent: alternativeLabel })] : []),
                 el('button', { value: 'apply', className: 'primary', textContent: applyLabel }))));
         dialog.setAttribute('aria-labelledby', heading.id);
         dialog.returnValue = '';

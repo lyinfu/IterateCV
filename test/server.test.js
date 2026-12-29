@@ -38,6 +38,7 @@ test('API: list, read, preview, create, update with conflicts, port, render', as
     assert.match((await call('/top-level-key.js')).body, /export function spliceTopLevelKey/);
     assert.match((await call('/line-diff.js')).body, /export function diffLines/);
     assert.match((await call('/review.js')).body, /export function reviewChanges/);
+    assert.match((await call('/diff-view.js')).body, /export function diffView/);
     assert.match((await call('/section-lines.js')).body, /export function locate/);
     assert.match((await call('/vendor/js-yaml.mjs')).body, /export \{|export default/);
     const paged = await call('/vendor/paged.polyfill.js');

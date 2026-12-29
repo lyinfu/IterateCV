@@ -104,6 +104,8 @@ To keep a CV in view while you work through its blocks, press **Pin** above the 
 
 Right-click a page or block in the sidebar for more: open it in a new tab, copy its link, duplicate it, make a variant, or delete it, without opening it first.
 
+**Tools** at the top of the sidebar lists the app's tools. To see how two blocks or pages differ, open **Compare** and drag them in from the sidebar, or right-click one and choose **Compare with…**.
+
 ## Technical Design
 
 See the [technical specifications](docs/tech-specs.md) for the app's structure, record formats, API and more.
@@ -170,6 +172,7 @@ Reuse a block's content with the `use` keyword. Entries in `fields` can be parti
 - [Sorting options](docs/tech-specs.md#sorting)
 - [Standalone pages](docs/tech-specs.md#standalone-pages-references) for exporting data
 - [**Doctor**](docs/tech-specs.md#fault-tolerance-mechanism) for error detection
+- [**Compare**](docs/tech-specs.md#the-app) to see how two pages or blocks differ
 
 ## Expected Programming Skills
 

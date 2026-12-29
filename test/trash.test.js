@@ -10,9 +10,11 @@ import { startServer } from '../src/app/lib/server.js';
 
 const BLOCK = 'statement-9tq3vx';
 
+// The example database may ship files in its trash; each test starts from an empty one.
 async function trashingStore(t) {
     const db = await tempDb();
     db.store.close();
+    await fsp.rm(path.join(db.dir, TRASH_DIR), { recursive: true, force: true });
     const store = await new Store(db.dir, { trash: true }).load();
     t.after(async () => {
         store.close();
@@ -24,9 +26,11 @@ async function trashingStore(t) {
 test('trash: off, a deleted record is gone for good', async t => {
     const db = await tempDb();
     t.after(() => db.cleanup());
+    const before = await listTrash(db.store);
     const record = db.store.get('blocks', BLOCK);
     await db.store.remove('blocks', BLOCK, { rev: record.rev });
-    assert.equal(fs.existsSync(path.join(db.dir, TRASH_DIR)), false);
+    assert.equal(fs.existsSync(db.store.filePath('blocks', BLOCK)), false);
+    assert.deepEqual(await listTrash(db.store), before);
 });
 
 test('trash: deleted records are kept, listed newest first, restored as they were', async t => {

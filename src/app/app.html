@@ -51,10 +51,6 @@
                 container-type: inline-size; }
   .aside-title { grid-column: 1 / -1; display: flex; align-items: center; gap: 4px; min-width: 0; }
   aside h1 { font-size: 15px; margin: 0 auto 0 4px; }
-  /* Tools opens the tools page; the arrow beside it, joined to it, lists every tool. */
-  .tools-split { display: flex; }
-  #tools-btn { border-top-right-radius: 0; border-bottom-right-radius: 0; }
-  #tools-menu-btn { border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: -1px; padding: 1px 5px; }
   /* A shortcut only: in a narrow sidebar, the Doctor is reached from the tools menu. */
   @container (max-width: 210px) { #doctor-btn { display: none; } }
   .history { display: flex; gap: 4px; }
@@ -88,6 +84,11 @@
   aside li button .bad { color: var(--err); }
   aside li button.context:not(.active) { color: var(--muted); }
   .small { font-size: 11px; padding: 1px 7px; }
+  /* A button and, joined to it, an arrow that opens a menu of related actions, as Tools and Save have. */
+  .split-button { display: flex; }
+  .split-button > :first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+  .split-button > .split-arrow { border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: -1px; padding-inline: 5px; }
+  .split-button > .primary.split-arrow { border-left-color: var(--accent-ink); }
 
   main { display: flex; flex-direction: column; min-width: 0; min-height: 0; height: 100vh; }
   header { display: flex; gap: 8px; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--line);
@@ -344,9 +345,9 @@
   <div class="aside-head">
     <div class="aside-title">
       <h1>IterateCV</h1>
-      <span class="tools-split">
+      <span class="split-button">
         <button class="small" id="tools-btn" title="Show every tool">Tools</button>
-        <button class="small" id="tools-menu-btn" title="Open a tool" aria-label="Open a tool" aria-haspopup="menu">▾</button>
+        <button class="small split-arrow" id="tools-menu-btn" title="Open a tool" aria-label="Open a tool" aria-haspopup="menu">▾</button>
       </span>
       <button class="small" id="doctor-btn" title="Check the whole database">Doctor</button>
     </div>
@@ -966,6 +967,14 @@ async function settleUnsaved() {
   return false;
 }
 
+/** Shows the open file's unsaved changes; the answer is "apply" to save them, "discard" to revert them, or "cancel". */
+async function reviewUnsaved() {
+  const o = state.open;
+  const { reviewChanges } = await import("/review.js");
+  const change = { op: "update", collection: o.collection, id: o.id, title: recordTitle(o.record.data, o.id), before: o.yaml, yaml: editorText() };
+  return reviewChanges($("#review"), { title: "Unsaved changes", changes: [change] }, { applyLabel: "Save", discardLabel: "Revert" });
+}
+
 /** Asks "Save your changes?"; the answer is "discard", "stay" or "save". Revert and Save in the review answer the same. */
 function askToSave() {
   const o = state.open;
@@ -973,9 +982,7 @@ function askToSave() {
   const form = $("#dialog-form");
   const saveButton = el("button", { value: "save", className: "primary", textContent: "Save" });
   const review = async () => {
-    const { reviewChanges } = await import("/review.js");
-    const change = { op: "update", collection: o.collection, id: o.id, title: recordTitle(o.record.data, o.id), before: o.yaml, yaml: editorText() };
-    const answer = await reviewChanges($("#review"), { title: "Unsaved changes", changes: [change] }, { applyLabel: "Save", discardLabel: "Revert" });
+    const answer = await reviewUnsaved();
     if (answer === "apply") dialog.close("save");
     else if (answer === "discard") dialog.close("discard");
     else saveButton.focus();
@@ -1039,6 +1046,25 @@ function restoreCaret({ inText, start, end, scrollTop }) {
   area.scrollTop = scrollTop;
 }
 
+/** Opens `sections` (see /context-menu.js) under the split button whose arrow is `arrow`. */
+async function showSplitMenu(arrow, sections) {
+  const { left, bottom } = arrow.parentElement.getBoundingClientRect();
+  const { showContextMenu } = await import("/context-menu.js");
+  showContextMenu(sections, { point: { x: left, y: bottom + 2 }, anchor: arrow });
+}
+
+/** Save and its arrow are usable while the open file has unsaved changes. */
+function showSaveState() {
+  for (const button of [$("#save"), $("#save-menu")]) button.disabled = !state.dirty;
+}
+
+/** Shows the unsaved changes, then saves them or reverts them, as the review is answered. */
+async function reviewAndSettle() {
+  const answer = await reviewUnsaved();
+  if (answer === "apply") await save();
+  else if (answer === "discard") await openRecord(state.open.collection, state.open.id, { force: true });
+}
+
 function renderToolbar() {
   const o = state.open;
   const bar = $("#toolbar");
@@ -1049,7 +1075,9 @@ function renderToolbar() {
     onclick: () => locateInSidebar(o) });
   bar.append(el("div", { className: "title" }, title, el("small", {}, filePath)));
   const btn = (label, fn, extra = {}) => el("button", { textContent: label, onclick: fn, ...extra });
-  bar.append(btn("Save", save, { className: "primary", id: "save", disabled: !state.dirty, title: "⌘S" }));
+  const saveMenu = btn("▾", () => showSplitMenu(saveMenu, [[{ label: "Review…", title: "See the unsaved changes before saving them", run: reviewAndSettle }]]),
+    { className: "primary split-arrow", id: "save-menu", disabled: !state.dirty, title: "More ways to save", ariaLabel: "More ways to save", ariaHasPopup: "menu" });
+  bar.append(el("span", { className: "split-button" }, btn("Save", save, { className: "primary", id: "save", disabled: !state.dirty, title: "⌘S" }), saveMenu));
   bar.append(btn("Revert", () => openRecord(o.collection, o.id, { force: true })));
   const action = key => fileActionButton(key, o);
   bar.append(action("duplicate"));
@@ -1076,7 +1104,7 @@ function renderWork() {
   textarea.dataset.enableGrammarly = "false";
   textarea.addEventListener("input", () => {
     state.dirty = textarea.value !== o.yaml;
-    $("#save").disabled = !state.dirty;
+    showSaveState();
     clearTimeout(state.previewTimer);
     state.previewTimer = setTimeout(previewDraft, 350);
   });
@@ -1783,7 +1811,7 @@ async function save({ overwriteRev, reopen = true } = {}) {
     });
     Object.assign(o, { rev: record.rev, yaml: record.yaml });
     state.dirty = false;
-    $("#save").disabled = true;
+    showSaveState();
     banner("");
     if (reopen) await openRecord(o.collection, o.id, { force: true });
     return true;
@@ -2099,13 +2127,10 @@ async function openToolsHome() {
       el("h2", { textContent: title }), el("ul", { className: "tool-list" }, ...tools.map(card))))));
 }
 
-async function showToolsMenu() {
-  const anchor = $("#tools-menu-btn");
-  const { left, bottom } = $(".tools-split").getBoundingClientRect();
-  const { showContextMenu } = await import("/context-menu.js");
+function showToolsMenu() {
   const sections = TOOL_SECTIONS.map(({ title, tools }) =>
     [{ label: title, items: tools.map(tool => ({ label: tool.label, title: tool.description, run: () => openTool(tool) })) }]);
-  showContextMenu(sections, { point: { x: left, y: bottom + 2 }, anchor });
+  showSplitMenu($("#tools-menu-btn"), sections);
 }
 
 $("#tools-btn").onclick = openToolsHome;

@@ -1,14 +1,19 @@
-// Retiring records: archiving and deleting, each planned as a change set.
+// Retiring records: archiving, replacing and deleting, each planned as a change set.
 //
 // Archiving a block can take along its variants that nothing active uses;
-// variants still in use stay active and keep inheriting from it. Deleting a
-// block that something uses pushes it into what uses it first, so nothing is
-// left with a broken link.
+// variants still in use stay active and keep inheriting from it. Replacing a
+// block points what uses it at another block first. Deleting a block that
+// something uses pushes it into what uses it first, so nothing is left with a
+// broken link.
 import { deleteChange, updateChange } from './changes.js';
 import { AppError } from './errors.js';
+import { parseLink, toLink } from './links.js';
+import { withEntriesReplaced } from './page-source.js';
+import { replaceTopLevelKey, withReferences } from './port.js';
 import { planPushBlock } from './push.js';
 import { archivedAt, nameOf, timestamp, withArchived } from './record.js';
-import { BLOCKS, PAGES, Resolver } from './resolve.js';
+import { BLOCKS, PAGES, Resolver, requireResolvable } from './resolve.js';
+import { isMapping } from './block-data.js';
 
 const named = record => `“${nameOf(record)}”`;
 const listOf = records => records.map(named).join(', ');
@@ -102,6 +107,110 @@ export function planArchive(store, record, { archived = true, variants = true } 
         warnings: [],
         notes,
         retiring: retiring.map(v => v.id),
+    };
+}
+
+/** The page's source with every entry that uses `fromId` using `toId` instead, references refreshed. */
+function pageWithBlockReplaced(store, page, fromId, toId, warnings) {
+    const sections = structuredClone(page.data.sections);
+    const replacements = [];
+    sections.forEach((section, si) => (Array.isArray(section?.blocks) ? section.blocks : []).forEach((entry, ei) => {
+        if (isMapping(entry) && parseLink(entry.use) === fromId) {
+            section.blocks[ei] = { ...entry, use: toLink(toId) };
+            replacements.push({ section: si, entry: ei, value: section.blocks[ei] });
+        }
+    }));
+    let yaml = withEntriesReplaced(page.yaml, replacements, sections);
+    if (page.data.references !== undefined) {
+        const refreshed = withReferences(store, { ...page.data, sections });
+        yaml = replaceTopLevelKey(yaml, 'references', refreshed.data.references);
+        warnings.push(...refreshed.warnings);
+    }
+    return { yaml, entries: replacements.length };
+}
+
+/** The ids of `id`'s `use` chain, `id` first. */
+function chainIds(store, id) {
+    const ids = [];
+    for (let at = id; at && !ids.includes(at); at = parseLink(store.get(BLOCKS, at)?.data?.use)) {
+        ids.push(at);
+    }
+    return ids;
+}
+
+function requireReplacement(store, block, replacement) {
+    requireReadable(block, 'replaced');
+    if (!replacement) {
+        throw new AppError('choose the block to replace it with');
+    }
+    requireReadable(replacement, 'used as the replacement');
+    if (replacement.id === block.id) {
+        throw new AppError('a block cannot replace itself');
+    }
+    if (archivedAt(replacement.data)) {
+        throw new AppError(`${named(replacement)} is archived; replace it with an active block`);
+    }
+    requireResolvable(store, block.id, 'Replacing a block');
+    requireResolvable(store, replacement.id, 'Replacing a block');
+    const resolver = new Resolver(store);
+    const [from, to] = [resolver.block(block.id).type, resolver.block(replacement.id).type];
+    if (from !== to) {
+        throw new AppError(`${named(replacement)} is a ${to} block and ${named(block)} a ${from} one; a block can only be replaced with one of its type`);
+    }
+}
+
+/**
+ * Points the active page entries and variants that use `block` at
+ * `replacement` instead, keeping their own overrides, and then, unless
+ * `archive` is false, archives `block`. Archived pages and variants keep using
+ * it, and so do the variants that `replacement` itself is built on, which would
+ * otherwise use themselves.
+ */
+export function planReplaceBlock(store, block, replacement, { archive = true } = {}) {
+    requireReplacement(store, block, replacement);
+    const { pages, blocks } = new Resolver(store).usedBy(block.id);
+    const isActive = record => record && !record.error && !archivedAt(record.data);
+    const pageRecords = pages.map(id => store.get(PAGES, id));
+    const variantRecords = blocks.map(id => store.get(BLOCKS, id));
+    const underReplacement = new Set(chainIds(store, replacement.id));
+    const pagesToChange = pageRecords.filter(isActive);
+    const variantsToChange = variantRecords.filter(v => isActive(v) && !underReplacement.has(v.id));
+    const kept = [
+        ...pageRecords.filter(p => p && !isActive(p)),
+        ...variantRecords.filter(v => v && !isActive(v)),
+    ];
+    const builtOn = variantRecords.filter(v => isActive(v) && underReplacement.has(v.id) && v.id !== replacement.id);
+    const inheritsFromBlock = chainIds(store, replacement.id).includes(block.id);
+    if (!pagesToChange.length && !variantsToChange.length && !archive) {
+        throw new AppError(`nothing active uses ${named(block)}, so there is nothing to point at ${named(replacement)}`);
+    }
+
+    const warnings = [];
+    let entries = 0;
+    const pageChanges = pagesToChange.map(page => {
+        const replaced = pageWithBlockReplaced(store, page, block.id, replacement.id, warnings);
+        entries += replaced.entries;
+        return updateChange(page, replaced.yaml);
+    });
+    const variantChanges = variantsToChange.map(variant => updateChange(variant, replaceTopLevelKey(variant.yaml, 'use', toLink(replacement.id))));
+    const archiveChanges = archive ? [archivedChange(block, timestamp())] : [];
+
+    const [from, to] = [named(block), named(replacement)];
+    const moved = [entries && `${entries} page ${entries === 1 ? 'entry' : 'entries'}`, variantsToChange.length && `${variantsToChange.length} variant${variantsToChange.length === 1 ? '' : 's'}`].filter(Boolean);
+    const notes = [
+        moved.length
+            ? `Points ${moved.join(' and ')} that used ${from} at ${to}. Their own overrides are kept; what they do not override now comes from ${to}.`
+            : `Nothing active uses ${from}.`,
+        ...(kept.length ? [`Archived files keep using ${from}: ${listOf(kept)}.`] : []),
+        ...(builtOn.length ? [`${to} is built on ${listOf(builtOn)}, which keep using ${from}.`] : []),
+        ...(inheritsFromBlock ? [`${to} inherits from ${from}, which stays its base.`] : []),
+        ...(archive ? [`Then archives ${from}.`] : []),
+    ];
+    return {
+        title: archive ? `Replace ${from} with ${to}, then archive it` : `Replace ${from} with ${to}`,
+        changes: [...pageChanges, ...variantChanges, ...archiveChanges],
+        warnings,
+        notes,
     };
 }
 

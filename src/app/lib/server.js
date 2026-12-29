@@ -20,7 +20,7 @@ import { parseLink } from './links.js';
 import { PAGE_TYPES } from './pages.js';
 import { duplicateRecord } from './duplicate.js';
 import { archivedLinkNotes } from './archive.js';
-import { markArchived, planArchive, planDelete } from './retire.js';
+import { markArchived, planArchive, planDelete, planReplaceBlock } from './retire.js';
 import { appHtmlWithSettings } from './app-settings.js';
 
 const APP_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -63,6 +63,9 @@ const PLANNERS = {
         archived: body.archived !== false, variants: body.variants !== false,
     }),
     delete: (store, body) => planDelete(store, store.require(recordCollection(body), String(body.id))),
+    'replace-block': (store, body) => planReplaceBlock(store, store.require(BLOCKS, String(body.block)), store.get(BLOCKS, String(body.with ?? '')), {
+        archive: body.archive !== false,
+    }),
 };
 // The server is for this machine only: there is no setting to listen elsewhere.
 const LISTEN_HOST = '127.0.0.1';

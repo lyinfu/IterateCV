@@ -1221,7 +1221,14 @@ function renderToolbar() {
     if (!archived) bar.append(btn("Refresh references", refreshReferences, { title: "Review and rewrite this page's references with current copies of its blocks" }));
     bar.append(btn("Standalone copy", standaloneCopy, { title: "Save a new page that carries every block it uses" }));
   }
-  bar.append(action(archived ? "unarchive" : "archive"));
+  if (o.collection === "blocks" && !archived) {
+    const archiveMenu = btn("▾", () => showSplitMenu(archiveMenu, [[
+      { label: "Replace with…, then archive", title: "Point what uses this block at another block, then archive this one", run: replaceBlock },
+    ]]), { className: "split-arrow", title: "More ways to archive", ariaLabel: "More ways to archive", ariaHasPopup: "menu" });
+    bar.append(el("span", { className: "split-button" }, action("archive"), archiveMenu));
+  } else {
+    bar.append(action(archived ? "unarchive" : "archive"));
+  }
   bar.append(action("remove"));
 }
 
@@ -2013,6 +2020,42 @@ async function pushBlock() {
     });
   } catch (e) {
     banner(e.message, { error: true, actions: e.status === 409 ? [["Try again", pushBlock]] : [] });
+  }
+}
+
+/** The active blocks of the open block's type that could replace it, as a select. */
+function replacementPicker(blockId) {
+  const type = listedRecord({ collection: "blocks", id: blockId })?.type;
+  const candidates = state.blocks
+    .filter(b => b.id !== blockId && !b.archived && !b.error && b.type === type)
+    .sort((a, b) => (a.title || a.id).localeCompare(b.title || b.id));
+  return el("select", {}, ...candidates.map(b => el("option", { value: b.id, textContent: `${b.title || b.id} — ${b.id}` })));
+}
+
+/** Replaces the open block in what uses it with a block picked, after a review; archiving it too, unless "Replace only". */
+async function replaceBlock() {
+  const o = state.open;
+  if (state.dirty) { banner("Save first: the saved block is replaced.", { error: true }); return; }
+  const input = replacementPicker(o.id);
+  if (!input.options.length) { banner("There is no other active block of this type to replace it with.", { error: true }); return; }
+  const answer = await ask(`Replace “${recordTitle(o.record.data, o.id)}” with`, [{ name: "with", label: "Block", input }], { confirmLabel: "Review…" });
+  if (!answer) return;
+  try {
+    const planReplace = archive => api("/api/plans/replace-block", { method: "POST", body: { block: o.id, with: answer.with, archive } });
+    let plan = await planReplace(true);
+    const { reviewChanges } = await import("/review.js");
+    const choice = await reviewChanges($("#review"), plan, { applyLabel: "Replace and archive", alternativeLabel: "Replace only" });
+    if (choice === "alternative") plan = await planReplace(false);
+    else if (choice !== "apply") return;
+    if (!plan.changes.length) return;
+    const { applied } = await api("/api/changes", { method: "POST", body: { changes: plan.changes } });
+    await openRecord("blocks", o.id, { force: true, remember: false });
+    const moved = applied.filter(a => a.op === "update" && a.id !== o.id).length;
+    banner(`Pointed ${moved} file(s) at the new block${choice === "alternative" ? "" : ", and archived this one"}.`, {
+      actions: [["Open the new block", () => openRecord("blocks", answer.with)]],
+    });
+  } catch (e) {
+    banner(e.message, { error: true, actions: e.status === 409 ? [["Try again", replaceBlock]] : [] });
   }
 }
 

@@ -294,7 +294,7 @@ An operation that changes files beyond the open one is planned first, as a chang
 - **Planning** (`POST /api/plans/:operation`) never writes. A new file gets its id when planned, so the other changes in the set can link to it. Each change carries the `rev` it was planned against.
 - **Applying** (`POST /api/changes`) writes nothing if any file changed or was created since planning. The app then offers to review again. Otherwise it creates new files first, then changes files, and deletes last, so a failure part-way leaves an extra file, never a broken link, and the error lists what was already applied.
 - A change is `{op: create, collection, id, title, yaml}`, `{op: update, …, rev, before, yaml}` or `{op: delete, …, rev, before}`; `before` and `title` are only for the review.
-- Operations: `refresh-references` (`{page}`), `extract-block` (`{page, section, entry, title?, placement?}`), `push-block` (`{block}`), `archive` (`{collection, id, archived?, variants?}`; `archived: false` unarchives, `variants: false` leaves the variants out, and the plan's `retiring` lists them either way) and `delete` (`{collection, id}`), see below.
+- Operations: `refresh-references` (`{page}`), `extract-block` (`{page, section, entry, title?, placement?}`), `push-block` (`{block}`), `archive` (`{collection, id, archived?, variants?}`; `archived: false` unarchives, `variants: false` leaves the variants out, and the plan's `retiring` lists them either way), `replace-block` (`{block, with, archive?}`; `archive: false` leaves the block active) and `delete` (`{collection, id}`), see below.
 - A change to a file that is archived carries `archived: true`, and the review marks it.
 
 ### Making a block from a page entry
@@ -308,6 +308,15 @@ An operation that changes files beyond the open one is planned first, as a chang
 - The app suggests a name from the block and the page; the id comes from the name, as for any new block.
 - An empty `content` or `type` in the entry (`content:`) shows the block's through, as when rendering, so the block's is the one copied.
 - It is refused when the block the entry uses does not resolve from the database alone, e.g. because a base in its chain is missing and the page renders it from a reference copy: the copy would not come along.
+
+### Replacing, then archiving
+
+**Replace with…, then archive**, in the **▾** beside a block's **Archive**, retires a block in favour of another: pick an active block of the same type, and the review shows every active page entry and variant that used the block pointing at the new one, then the block archived. **Replace only** leaves the block active.
+
+- Only `use` changes: entries and variants keep their own overrides, and what they do not override now comes from the new block, so they may render differently. Pages with `references` get them refreshed.
+- Archived pages and variants keep using the old block, so what they print stays the same.
+- When the new block is built on the old one (a variant of it, say), the variants it is built on keep using the old block, since they would otherwise use themselves; the old block stays its base.
+- Refused when the new block is the same block, is archived, or is of another type, or when either does not resolve from the database alone; **Replace only** is refused when nothing active uses the block.
 
 ### Deleting
 

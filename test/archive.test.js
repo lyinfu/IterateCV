@@ -6,8 +6,9 @@ import { tempDb } from './helpers.js';
 import { startServer } from '../src/app/lib/server.js';
 import { archivedLinkNotes } from '../src/app/lib/archive.js';
 import { archivedAt, parseYaml, withArchived } from '../src/app/lib/record.js';
-import { planArchive, planDelete, retiringVariants } from '../src/app/lib/retire.js';
+import { planArchive, planDelete, planReplaceBlock, retiringVariants } from '../src/app/lib/retire.js';
 import { applyChanges } from '../src/app/lib/changes.js';
+import { replaceTopLevelKey, withReferences } from '../src/app/lib/port.js';
 
 const BASE = 'speedwagon-anti-vampire-programme-2hx8c5';
 const VARIANT = 'speedwagon-hamon-focus-7bqd3n';
@@ -136,4 +137,64 @@ test('delete: a page, an unused block, and a used one, which is pushed first', a
     await applyChanges(db.store, used.changes);
     assert.equal(db.store.get('blocks', VARIANT), null);
     assert.deepEqual(archivedLinkNotes(db.store, 'pages', PAGE), []);
+});
+
+test('replace: what uses a block points at another, overrides kept, then it is archived', async t => {
+    const db = await tempDb();
+    t.after(() => db.cleanup());
+    const PARODY = 'speedwagon-parody-5mz1rk';
+    const before = db.store.get('pages', PAGE);
+    const plan = planReplaceBlock(db.store, db.store.get('blocks', VARIANT), db.store.get('blocks', PARODY));
+    assert.equal(plan.title, 'Replace “Speedwagon (Hamon focus)” with “Speedwagon (parody)”, then archive it');
+    assert.deepEqual(plan.changes.map(c => [c.op, c.id]), [['update', PAGE], ['update', VARIANT]]);
+    const pageAfter = parseYaml(plan.changes[0].yaml);
+    const entries = pageAfter.sections.flatMap(s => s.blocks);
+    assert.ok(entries.some(e => e.use === `[[${PARODY}.icv]]`));
+    assert.ok(!entries.some(e => e.use === `[[${VARIANT}.icv]]`));
+    const changedLines = plan.changes[0].yaml.split('\n').filter(line => !before.yaml.split('\n').includes(line));
+    assert.ok(changedLines.every(line => line.includes(PARODY)), 'only the use lines change');
+    assert.ok(archivedAt(parseYaml(plan.changes[1].yaml)));
+    assert.match(plan.notes[0], /Points 1 page entry that used .* at .*overrides are kept/);
+
+    const only = planReplaceBlock(db.store, db.store.get('blocks', VARIANT), db.store.get('blocks', PARODY), { archive: false });
+    assert.deepEqual(only.changes.map(c => c.id), [PAGE]);
+    await applyChanges(db.store, only.changes);
+    assert.throws(() => planReplaceBlock(db.store, db.store.get('blocks', VARIANT), db.store.get('blocks', PARODY), { archive: false }),
+        /nothing active uses/);
+});
+
+test('replace: variants move to the new block, except those it is built on, and archived files stay', async t => {
+    const db = await tempDb();
+    t.after(() => db.cleanup());
+    const parodyPage = db.store.get('pages', 'parody-en-7xn4dq');
+    await db.store.update('pages', parodyPage.id, { yaml: withArchived(parodyPage.yaml, parodyPage.data, '2026-12-29T10:00:00.000Z') }, { rev: parodyPage.rev });
+    // Replacing the base with one of its own variants: the other variant moves onto it.
+    const plan = planReplaceBlock(db.store, db.store.get('blocks', BASE), db.store.get('blocks', VARIANT));
+    assert.deepEqual(plan.changes.map(c => [c.op, c.id]), [['update', 'speedwagon-parody-5mz1rk'], ['update', BASE]]);
+    assert.equal(parseYaml(plan.changes[0].yaml).use, `[[${VARIANT}.icv]]`);
+    assert.match(plan.notes.join(' '), /inherits from “Speedwagon Anti-Vampire Programme”, which stays its base/);
+
+    const hamon = db.store.get('blocks', 'hamon-academy-6pf2jw');
+    assert.throws(() => planReplaceBlock(db.store, db.store.get('blocks', VARIANT), hamon), /only be replaced with one of its type/);
+    assert.throws(() => planReplaceBlock(db.store, db.store.get('blocks', VARIANT), db.store.get('blocks', VARIANT)), /cannot replace itself/);
+    await applyChanges(db.store, planArchive(db.store, db.store.get('blocks', 'speedwagon-parody-5mz1rk')).changes);
+    assert.throws(() => planReplaceBlock(db.store, db.store.get('blocks', VARIANT), db.store.get('blocks', 'speedwagon-parody-5mz1rk')), /is archived/);
+    assert.throws(() => planReplaceBlock(db.store, db.store.get('blocks', VARIANT), null), /choose the block/);
+
+    // The archived page keeps using the parody variant it used.
+    assert.throws(() => planReplaceBlock(db.store, db.store.get('blocks', 'speedwagon-parody-5mz1rk'), db.store.get('blocks', VARIANT), { archive: false }),
+        /nothing active uses/, 'the archived page keeps using the block it used');
+});
+
+test('replace: a page with references gets them refreshed', async t => {
+    const db = await tempDb();
+    t.after(() => db.cleanup());
+    const PARODY = 'speedwagon-parody-5mz1rk';
+    const page = db.store.get('pages', PAGE);
+    const { data } = withReferences(db.store, page.data);
+    await db.store.update('pages', PAGE, { yaml: replaceTopLevelKey(page.yaml, 'references', data.references) }, { rev: page.rev });
+    const plan = planReplaceBlock(db.store, db.store.get('blocks', VARIANT), db.store.get('blocks', PARODY));
+    const references = Object.keys(parseYaml(plan.changes[0].yaml).references);
+    assert.ok(references.includes(`[[${PARODY}.icv]]`));
+    assert.ok(!references.includes(`[[${VARIANT}.icv]]`));
 });

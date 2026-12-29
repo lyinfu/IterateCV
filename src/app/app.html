@@ -1219,6 +1219,7 @@ function renderToolbar() {
     bar.append(action("copyLink"));
   } else if (o.collection === "pages") {
     if (!archived) bar.append(btn("Refresh references", refreshReferences, { title: "Review and rewrite this page's references with current copies of its blocks" }));
+    bar.append(btn("Unlink blocks", unlinkBlocks, { title: "Review writing every block this page uses into the page, so it renders as now but no longer changes when they do" }));
     bar.append(btn("Standalone copy", standaloneCopy, { title: "Save a new page that carries every block it uses" }));
   }
   if (o.collection === "blocks" && !archived) {
@@ -2056,6 +2057,20 @@ async function replaceBlock() {
     });
   } catch (e) {
     banner(e.message, { error: true, actions: e.status === 409 ? [["Try again", replaceBlock]] : [] });
+  }
+}
+
+async function unlinkBlocks() {
+  const o = state.open;
+  if (state.dirty) { banner("Save first: the saved page is unlinked.", { error: true }); return; }
+  try {
+    const { outcome, plan } = await reviewAndApply("unlink-blocks", { page: o.id }, { applyLabel: "Unlink" });
+    if (outcome === "unchanged") banner(plan.notes[0] ?? "Nothing to unlink.");
+    if (outcome !== "applied") return;
+    await openRecord("pages", o.id, { force: true, remember: false });
+    banner(plan.warnings.length ? `Unlinked, with warnings: ${plan.warnings.join("; ")}` : "Unlinked: the page now holds every block it used.");
+  } catch (e) {
+    banner(e.message, { error: true, actions: e.status === 409 ? [["Try again", unlinkBlocks]] : [] });
   }
 }
 

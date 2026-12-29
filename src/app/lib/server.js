@@ -21,6 +21,7 @@ import { PAGE_TYPES } from './pages.js';
 import { duplicateRecord } from './duplicate.js';
 import { archivedLinkNotes } from './archive.js';
 import { markArchived, planArchive, planDelete, planReplaceBlock } from './retire.js';
+import { planUnlinkBlocks } from './unlink.js';
 import { appHtmlWithSettings } from './app-settings.js';
 
 const APP_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -63,6 +64,7 @@ const PLANNERS = {
         archived: body.archived !== false, variants: body.variants !== false,
     }),
     delete: (store, body) => planDelete(store, store.require(recordCollection(body), String(body.id))),
+    'unlink-blocks': (store, body) => planUnlinkBlocks(store, store.require(PAGES, String(body.page))),
     'replace-block': (store, body) => planReplaceBlock(store, store.require(BLOCKS, String(body.block)), store.get(BLOCKS, String(body.with ?? '')), {
         archive: body.archive !== false,
     }),

@@ -295,10 +295,11 @@
   .compare-result { display: grid; gap: 8px; }
   .compare-summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   .compare-diff { border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
-  #doctor table, #trash table { border-collapse: collapse; width: 100%; }
-  #trash th { text-align: left; color: var(--muted); font-weight: 500; padding: 4px 8px; }
-  #trash td { border-bottom: 1px solid var(--line); padding: 6px 8px; vertical-align: top; }
-  #trash td small { color: var(--muted); font-family: var(--mono); }
+  #doctor table, #trash table, #retire table { border-collapse: collapse; width: 100%; }
+  #trash th, #retire th { text-align: left; color: var(--muted); font-weight: 500; padding: 4px 8px; }
+  #trash td, #retire td { border-bottom: 1px solid var(--line); padding: 6px 8px; vertical-align: top; }
+  #trash td small, #retire td small:not(.archived-mark) { color: var(--muted); font-family: var(--mono); }
+  #retire a { color: var(--accent); cursor: pointer; }
   .trash-actions { white-space: nowrap; text-align: right; }
   .trash-actions button + button { margin-left: 4px; }
   .trash-off { color: var(--warn); }
@@ -567,6 +568,12 @@ $("#archived-chip").onclick = () => {
   renderLists();
 };
 
+/** Items as listed: by file name, or newest archived first while the filter asks for is:archived. */
+function inListOrder(items) {
+  if (!state.compiledFilter?.mentions("is", "archived")) return items;
+  return [...items].sort((a, b) => (b.archived ?? "").localeCompare(a.archived ?? ""));
+}
+
 function typeName(id) {
   return state.definitions.types.find(t => t.id === id)?.name || id;
 }
@@ -583,7 +590,7 @@ function renderLists() {
   });
   // Pages grouped by their `type`.
   const pageGroups = new Map();
-  for (const p of state.pages.filter(matchesFilter)) {
+  for (const p of inListOrder(state.pages.filter(matchesFilter))) {
     const key = p.type || "(no type)";
     if (!pageGroups.has(key)) pageGroups.set(key, []);
     pageGroups.get(key).push(p);
@@ -604,7 +611,7 @@ function renderLists() {
   for (const [type, items] of [...byType].sort((a, b) => typeName(a[0]).localeCompare(typeName(b[0])))) {
     const ids = new Set(items.map(i => i.id));
     const baseOf = i => linkedId(i.use);
-    const roots = items.filter(i => !i.use || !ids.has(baseOf(i)));
+    const roots = inListOrder(items.filter(i => !i.use || !ids.has(baseOf(i))));
     const variantsOf = item => items.filter(i => i.use && baseOf(i) === item.id);
     // A block that does not match stays, muted, when a variant of it does, so the variant keeps its place.
     const shown = item => matchesFilter(item) || variantsOf(item).some(shown);
@@ -2343,10 +2350,16 @@ const trashTool = {
   show: showTrash,
 };
 
+const retireTool = {
+  label: "Retire",
+  description: "Blocks that nothing active uses, to archive in one go; and a shortcut to browse the archive.",
+  show: showRetire,
+};
+
 const TOOL_SECTIONS = [
   { title: "Check", tools: [doctorTool] },
   { title: "Inspect", tools: [compareTool] },
-  { title: "Retire", tools: [trashTool] },
+  { title: "Retire", tools: [retireTool, trashTool] },
 ];
 
 /** Closes the open file, once its edits are saved or discarded, so the tool has the work area; false if kept open. */
@@ -2395,6 +2408,65 @@ async function showDoctor() {
     el("td", { textContent: i.message })));
   $("#work").replaceChildren(el("div", { id: "doctor", className: "tool-page" },
     issues.length ? el("table", {}, ...rows) : el("p", { textContent: "No issues found." })));
+}
+
+// ---------- retire
+
+/** Shows archived files only, in the sidebar, newest archived first. */
+function browseArchive() {
+  setFilter("is:archived");
+  $("#filter").focus();
+}
+
+async function showRetire() {
+  const { candidates } = await api("/api/retire");
+  const chosen = new Set();
+  const archiveChosen = el("button", { className: "primary", textContent: "Archive chosen…", disabled: true,
+    onclick: () => archiveCandidates([...chosen]) });
+  const showChosen = () => {
+    archiveChosen.disabled = !chosen.size;
+    archiveChosen.textContent = chosen.size ? `Archive ${chosen.size} chosen…` : "Archive chosen…";
+  };
+  showToolbar("Retire", el("button", { textContent: "Browse the archive", title: "Show only archived files in the sidebar", onclick: browseArchive }), archiveChosen);
+  const choose = (id, on) => { if (on) chosen.add(id); else chosen.delete(id); showChosen(); };
+  const userLinks = users => users.length
+    ? users.flatMap((user, i) => [i ? ", " : "", el("a", { textContent: user.title, title: `${user.collection}/${user.id}`, onclick: () => openRecord(user.collection, user.id) }),
+        user.archived ? el("small", { className: "archived-mark", textContent: " · archived" }) : ""])
+    : ["nothing"];
+  const boxes = [];
+  const row = candidate => {
+    const box = el("input", { type: "checkbox", ariaLabel: `Choose ${candidate.title}`, onchange: () => choose(candidate.id, box.checked) });
+    boxes.push(box);
+    return el("tr", {},
+      el("td", {}, box),
+      el("td", {}, el("a", { textContent: candidate.title, onclick: () => openRecord("blocks", candidate.id) }), el("br"), el("small", { textContent: `blocks/${candidate.id}.icv.md` })),
+      el("td", { textContent: typeName(candidate.type) }),
+      el("td", {}, ...userLinks(candidate.users)));
+  };
+  const all = el("input", { type: "checkbox", ariaLabel: "Choose all", onchange: () => {
+    for (const box of boxes) box.checked = all.checked;
+    candidates.forEach(c => choose(c.id, all.checked));
+  } });
+  const byType = [...candidates].sort((a, b) => typeName(a.type).localeCompare(typeName(b.type)) || a.title.localeCompare(b.title));
+  $("#work").replaceChildren(el("div", { id: "retire", className: "tool-page" },
+    el("p", { textContent: "Active blocks that nothing active uses: no active page uses them, and their variants are archived or listed here too. Archived, they keep rendering wherever archived files use them." }),
+    candidates.length
+      ? el("table", {},
+          el("thead", {}, el("tr", {}, el("th", {}, all), el("th", { textContent: "Block" }), el("th", { textContent: "Type" }), el("th", { textContent: "Used by" }))),
+          el("tbody", {}, ...byType.map(row)))
+      : el("p", { textContent: "Every active block is in use." })));
+}
+
+async function archiveCandidates(ids) {
+  try {
+    const { outcome, applied } = await reviewAndApply("archive-many", { records: ids.map(id => ({ collection: "blocks", id })) }, { applyLabel: "Archive" });
+    if (outcome !== "applied") return;
+    await loadLists();
+    await showRetire();
+    banner(`Archived ${applied.length} block(s).`, { actions: [["Browse the archive", browseArchive]] });
+  } catch (e) {
+    banner(e.message, { error: true, actions: e.status === 409 ? [["Try again", () => archiveCandidates(ids)]] : [] });
+  }
 }
 
 // ---------- trash

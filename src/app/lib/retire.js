@@ -110,6 +110,70 @@ export function planArchive(store, record, { archived = true, variants = true } 
     };
 }
 
+/**
+ * Active blocks that nothing active uses, the Retire tool's list: no active
+ * page uses one, and each of its variants is archived or on the list too.
+ * Each is {id, title, type, users: [{collection, id, title}]}, `users` being
+ * what uses it now (archived files, or variants on the list); none means unused.
+ */
+export function retireCandidates(store) {
+    const resolver = new Resolver(store);
+    const blocks = store.list(BLOCKS).filter(b => !b.error);
+    const verdicts = new Map();
+    const usersOf = id => {
+        const { pages, blocks: variants } = resolver.usedBy(id);
+        return [...pages.map(p => store.get(PAGES, p)), ...variants.map(v => store.get(BLOCKS, v))].filter(Boolean);
+    };
+    const retires = (block, seen = new Set()) => {
+        if (verdicts.has(block.id)) {
+            return verdicts.get(block.id);
+        }
+        if (archivedAt(block.data) || seen.has(block.id)) {
+            return false;
+        }
+        seen.add(block.id);
+        const verdict = usersOf(block.id).every(user => archivedAt(user.data)
+            || (user.collection === BLOCKS && retires(user, seen)));
+        verdicts.set(block.id, verdict);
+        return verdict;
+    };
+    const typeOf = id => {
+        try {
+            return resolver.block(id).type ?? null;
+        } catch {
+            return store.get(BLOCKS, id)?.data?.type ?? null;
+        }
+    };
+    return blocks.filter(block => retires(block)).map(block => ({
+        id: block.id,
+        title: nameOf(block),
+        type: typeOf(block.id),
+        users: usersOf(block.id).map(user => ({ collection: user.collection, id: user.id, title: nameOf(user), archived: !!archivedAt(user.data) })),
+    }));
+}
+
+/** Archives several records at once, each alone: a block's variants go only when they are listed too. */
+export function planArchiveMany(store, records) {
+    if (!Array.isArray(records) || !records.length) {
+        throw new AppError('choose the files to archive');
+    }
+    const at = timestamp();
+    const active = records.map(r => store.require(r.collection, String(r.id))).filter(record => {
+        requireReadable(record, 'archived');
+        return !archivedAt(record.data);
+    });
+    const plural = active.length === 1 ? 'file' : 'files';
+    return {
+        title: `Archive ${active.length} ${plural}`,
+        changes: active.map(record => archivedChange(record, at)),
+        warnings: [],
+        notes: [
+            `Archives ${listOf(active)}: each is kept, opens read-only, and still renders wherever it is used.`,
+            ...(active.length < records.length ? [`${records.length - active.length} of those chosen are archived already.`] : []),
+        ],
+    };
+}
+
 /** The page's source with every entry that uses `fromId` using `toId` instead, references refreshed. */
 function pageWithBlockReplaced(store, page, fromId, toId, warnings) {
     const sections = structuredClone(page.data.sections);

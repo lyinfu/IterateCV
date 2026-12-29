@@ -6,7 +6,7 @@ import { tempDb } from './helpers.js';
 import { startServer } from '../src/app/lib/server.js';
 import { archivedLinkNotes } from '../src/app/lib/archive.js';
 import { archivedAt, parseYaml, withArchived } from '../src/app/lib/record.js';
-import { planArchive, planDelete, planReplaceBlock, retiringVariants } from '../src/app/lib/retire.js';
+import { planArchive, planArchiveMany, planDelete, planReplaceBlock, retireCandidates, retiringVariants } from '../src/app/lib/retire.js';
 import { applyChanges } from '../src/app/lib/changes.js';
 import { replaceTopLevelKey, withReferences } from '../src/app/lib/port.js';
 
@@ -197,4 +197,37 @@ test('replace: a page with references gets them refreshed', async t => {
     const references = Object.keys(parseYaml(plan.changes[0].yaml).references);
     assert.ok(references.includes(`[[${PARODY}.icv]]`));
     assert.ok(!references.includes(`[[${VARIANT}.icv]]`));
+});
+
+test('retire: candidates are active blocks nothing active uses, and archiving them is one change set', async t => {
+    const db = await tempDb();
+    t.after(() => db.cleanup());
+    const ids = () => retireCandidates(db.store).map(c => c.id);
+    assert.deepEqual(ids(), [], 'every example block is in use');
+
+    const parodyPage = db.store.get('pages', 'parody-en-7xn4dq');
+    await applyChanges(db.store, planArchive(db.store, parodyPage).changes);
+    // The parody variant is used only by the archived page now.
+    assert.deepEqual(ids(), ['speedwagon-parody-5mz1rk']);
+    const [parody] = retireCandidates(db.store);
+    assert.deepEqual(parody.users, [{ collection: 'pages', id: 'parody-en-7xn4dq', title: 'Joseph Joestar — Parody (EN)', archived: true }]);
+    assert.equal(parody.type, 'employment');
+
+    const defaultPage = db.store.get('pages', PAGE);
+    await applyChanges(db.store, planArchive(db.store, defaultPage).changes);
+    // With both pages archived, a base whose variants all go is a candidate too.
+    assert.ok(ids().includes(BASE));
+    assert.ok(ids().includes(VARIANT));
+    const lone = await db.store.create('blocks', { yaml: 'type: award\ntitle: Lone\n' }, { idHint: 'Lone' });
+    assert.deepEqual(retireCandidates(db.store).find(c => c.id === lone.id).users, [], 'used by nothing');
+
+    const plan = planArchiveMany(db.store, [{ collection: 'blocks', id: BASE }, { collection: 'blocks', id: lone.id }]);
+    assert.equal(plan.title, 'Archive 2 files');
+    assert.deepEqual(plan.changes.map(c => c.id), [BASE, lone.id], 'variants go only when chosen');
+    await applyChanges(db.store, plan.changes);
+    assert.ok(!ids().includes(BASE));
+    const again = planArchiveMany(db.store, [{ collection: 'blocks', id: BASE }]);
+    assert.deepEqual(again.changes, []);
+    assert.match(again.notes.join(' '), /1 of those chosen are archived already/);
+    assert.throws(() => planArchiveMany(db.store, []), /choose the files/);
 });

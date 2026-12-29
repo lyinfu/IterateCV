@@ -664,8 +664,9 @@ function sidebarMenu(item) {
     ],
     [{ label: "Open in new tab", items: views }],
     compareShown()
-      ? [{ label: "Set as left", run: () => setCompareSide("left", target) },
-         { label: "Set as right", run: () => setCompareSide("right", target) }]
+      ? [{ label: "Compare", items: [
+          { label: "Set as left", run: () => setCompareSide("left", target) },
+          { label: "Set as right", run: () => setCompareSide("right", target) }] }]
       : [{ label: "Compare with…", title: "Open Compare with this file on the left", run: () => compareWith(target) }],
     isBlock ? [fileActionItem("copyLink", target)] : [],
     [fileActionItem("duplicate", target), isBlock && fileActionItem("newVariant", target)].filter(Boolean),

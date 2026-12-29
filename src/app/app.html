@@ -44,12 +44,19 @@
                   border-radius: 5px; padding: 3px 6px; }
 
   aside { border-right: 1px solid var(--line); overflow: auto; padding: 0 10px 24px; }
-  /* The title over the filter, and Doctor centred over back and forward; the left column shrinks,
+  /* The title and the tools over the filter and back and forward; the filter shrinks,
      so nothing in the head reaches under the divider. */
   .aside-head { position: sticky; top: 0; z-index: 2; background: var(--bg); margin: 0 -10px; padding: 12px 10px 8px;
-                border-bottom: 1px solid var(--line); display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 4px; }
-  aside h1 { font-size: 15px; margin: 0 4px; align-self: center; }
-  #doctor-btn { justify-self: center; align-self: center; }
+                border-bottom: 1px solid var(--line); display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 4px;
+                container-type: inline-size; }
+  .aside-title { grid-column: 1 / -1; display: flex; align-items: center; gap: 4px; min-width: 0; }
+  aside h1 { font-size: 15px; margin: 0 auto 0 4px; }
+  /* Tools opens the tools page; the arrow beside it, joined to it, lists every tool. */
+  .tools-split { display: flex; }
+  #tools-btn { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+  #tools-menu-btn { border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: -1px; padding: 1px 5px; }
+  /* A shortcut only: in a narrow sidebar, the Doctor is reached from the tools menu. */
+  @container (max-width: 210px) { #doctor-btn { display: none; } }
   .history { display: flex; gap: 4px; }
   .history-button { font-size: 16px; line-height: 1; padding: 0 9px; }
   .filter-box { position: relative; min-width: 0; }
@@ -243,7 +250,13 @@
   .preview-frame iframe.laying-out { z-index: 0; pointer-events: none; }
   #layout-status { color: var(--muted); }
   .empty { display: grid; place-items: center; color: var(--muted); grid-area: 1 / 1 / -1 / -1; }
-  #doctor { padding: 16px 22px; overflow: auto; grid-area: 1 / 1 / -1 / -1; }
+  .tool-page { padding: 16px 22px; overflow: auto; grid-area: 1 / 1 / -1 / -1; }
+  .tool-section h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 8px; }
+  .tool-section + .tool-section { margin-top: 20px; }
+  .tool-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
+  .tool-card { display: grid; gap: 4px; width: 100%; height: 100%; text-align: left; padding: 10px 12px; border-radius: 7px; }
+  .tool-card strong { font-size: 14px; }
+  .tool-card span { color: var(--muted); }
   #doctor table { border-collapse: collapse; width: 100%; }
   #doctor td { border-bottom: 1px solid var(--line); padding: 4px 8px; vertical-align: top; }
   #doctor td.level-error { color: var(--err); }
@@ -305,8 +318,14 @@
 <body>
 <aside>
   <div class="aside-head">
-    <h1>IterateCV</h1>
-    <button class="small" id="doctor-btn" title="Check the whole database">Doctor</button>
+    <div class="aside-title">
+      <h1>IterateCV</h1>
+      <span class="tools-split">
+        <button class="small" id="tools-btn" title="Show every tool">Tools</button>
+        <button class="small" id="tools-menu-btn" title="Open a tool" aria-label="Open a tool" aria-haspopup="menu">▾</button>
+      </span>
+      <button class="small" id="doctor-btn" title="Check the whole database">Doctor</button>
+    </div>
     <div class="filter-box">
       <input type="search" id="filter" placeholder="Filter by title or file name" aria-label="Filter pages and blocks by title or file name">
       <button id="clear-filter" title="Clear the filter" aria-label="Clear the filter" hidden>×</button>
@@ -687,7 +706,7 @@ function listedItem({ collection, id }) {
 
 /** The place in the history one step back (-1) or forward (1), skipping files deleted since; -1 if there is none. */
 function visitTarget(step) {
-  // With nothing open (Doctor, or after a delete), back returns to the file that was open.
+  // With nothing open (a tool, or after a delete), back returns to the file that was open.
   let at = state.open || step > 0 ? state.visitAt + step : state.visitAt;
   for (; at >= 0 && at < state.visits.length; at += step) {
     if (listedItem(state.visits[at])) return at;
@@ -2000,23 +2019,70 @@ function fileActionItem(key, target) {
   return { label, title, run: () => run(target) };
 }
 
-// ---------- doctor
+// ---------- tools
 
-$("#doctor-btn").onclick = async () => {
-  if (!await settleUnsaved()) return;
+const doctorTool = {
+  label: "Doctor",
+  description: "Check the whole database: files that cannot be read, unknown types and themes, broken links, and fields the schema rejects.",
+  show: showDoctor,
+};
+
+// The tools, by section, in the order the tools page and the tools menu list them.
+// A tool shows itself in the toolbar and the work area, with no file open.
+const TOOL_SECTIONS = [
+  { title: "Check", tools: [doctorTool] },
+];
+
+/** Closes the open file, once its edits are saved or discarded, so the tool has the work area; false if kept open. */
+async function leaveOpenFile() {
+  if (!await settleUnsaved()) return false;
   state.open = null; state.dirty = false;
   renderLists();
   banner("");
-  $("#toolbar").replaceChildren(el("div", { className: "title", textContent: "Doctor" }),
-    el("button", { textContent: "Run again", onclick: () => $("#doctor-btn").click() }));
+  return true;
+}
+
+function showToolbar(title, ...actions) {
+  $("#toolbar").replaceChildren(el("div", { className: "title", textContent: title }), ...actions);
+}
+
+async function openTool(tool) {
+  if (await leaveOpenFile()) await tool.show();
+}
+
+async function openToolsHome() {
+  if (!await leaveOpenFile()) return;
+  showToolbar("Tools");
+  const card = tool => el("li", {}, el("button", { className: "tool-card", onclick: () => openTool(tool) },
+    el("strong", { textContent: tool.label }), el("span", { textContent: tool.description })));
+  $("#work").replaceChildren(el("div", { className: "tool-page" },
+    ...TOOL_SECTIONS.map(({ title, tools }) => el("section", { className: "tool-section" },
+      el("h2", { textContent: title }), el("ul", { className: "tool-list" }, ...tools.map(card))))));
+}
+
+async function showToolsMenu() {
+  const anchor = $("#tools-menu-btn");
+  const { left, bottom } = $(".tools-split").getBoundingClientRect();
+  const { showContextMenu } = await import("/context-menu.js");
+  const sections = TOOL_SECTIONS.map(({ title, tools }) =>
+    [{ label: title, items: tools.map(tool => ({ label: tool.label, title: tool.description, run: () => openTool(tool) })) }]);
+  showContextMenu(sections, { point: { x: left, y: bottom + 2 }, anchor });
+}
+
+$("#tools-btn").onclick = openToolsHome;
+$("#tools-menu-btn").onclick = showToolsMenu;
+$("#doctor-btn").onclick = () => openTool(doctorTool);
+
+async function showDoctor() {
+  showToolbar("Doctor", el("button", { textContent: "Run again", onclick: () => openTool(doctorTool) }));
   const { issues } = await api("/api/doctor");
   const rows = issues.map(i => el("tr", {},
     el("td", { className: `level-${i.level}`, textContent: i.level }),
     el("td", {}, i.id && i.collection !== "definitions" ? el("a", { textContent: `${i.collection}/${i.id}`, onclick: () => openRecord(i.collection, i.id) }) : i.collection),
     el("td", { textContent: i.message })));
-  $("#work").replaceChildren(el("div", { id: "doctor" },
+  $("#work").replaceChildren(el("div", { id: "doctor", className: "tool-page" },
     issues.length ? el("table", {}, ...rows) : el("p", { textContent: "No issues found." })));
-};
+}
 
 // ---------- live updates
 

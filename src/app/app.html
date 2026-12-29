@@ -295,7 +295,13 @@
   .compare-result { display: grid; gap: 8px; }
   .compare-summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   .compare-diff { border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
-  #doctor table { border-collapse: collapse; width: 100%; }
+  #doctor table, #trash table { border-collapse: collapse; width: 100%; }
+  #trash th { text-align: left; color: var(--muted); font-weight: 500; padding: 4px 8px; }
+  #trash td { border-bottom: 1px solid var(--line); padding: 6px 8px; vertical-align: top; }
+  #trash td small { color: var(--muted); font-family: var(--mono); }
+  .trash-actions { white-space: nowrap; text-align: right; }
+  .trash-actions button + button { margin-left: 4px; }
+  .trash-off { color: var(--warn); }
   #doctor td { border-bottom: 1px solid var(--line); padding: 4px 8px; vertical-align: top; }
   #doctor td.level-error { color: var(--err); }
   #doctor td.level-warning { color: var(--warn); }
@@ -2331,9 +2337,16 @@ const compareTool = {
   show: showCompare,
 };
 
+const trashTool = {
+  label: "Trash",
+  description: "Files deleted while the trash is on (general.trash in config.yaml): restore them, or delete them for good.",
+  show: showTrash,
+};
+
 const TOOL_SECTIONS = [
   { title: "Check", tools: [doctorTool] },
   { title: "Inspect", tools: [compareTool] },
+  { title: "Retire", tools: [trashTool] },
 ];
 
 /** Closes the open file, once its edits are saved or discarded, so the tool has the work area; false if kept open. */
@@ -2384,6 +2397,46 @@ async function showDoctor() {
     issues.length ? el("table", {}, ...rows) : el("p", { textContent: "No issues found." })));
 }
 
+// ---------- trash
+
+async function showTrash() {
+  const { enabled, items } = await api("/api/trash");
+  const empty = el("button", { textContent: "Empty trash", disabled: !items.length, onclick: () => purgeTrash("all", `Delete all ${items.length} file(s) in the trash for good?`) });
+  showToolbar("Trash", empty);
+  const row = item => el("tr", {},
+    el("td", {}, el("strong", { textContent: item.title }), el("br"), el("small", { textContent: `${item.collection}/${item.id}.icv.md` })),
+    el("td", { textContent: new Date(item.deleted).toLocaleString(), title: item.deleted }),
+    el("td", { className: "trash-actions" },
+      el("button", { textContent: "Restore", title: "Move it back, under its own id", onclick: () => restoreTrashed(item) }),
+      el("button", { textContent: "Delete for good", onclick: () => purgeTrash([item.key], `Delete “${item.title}” for good?`) })));
+  $("#work").replaceChildren(el("div", { id: "trash", className: "tool-page" },
+    enabled ? "" : el("p", { className: "trash-off", textContent: "The trash is off (general.trash in config.yaml), so files deleted now are deleted for good. Files trashed before are listed below." }),
+    items.length
+      ? el("table", {}, el("thead", {}, el("tr", {}, el("th", { textContent: "File" }), el("th", { textContent: "Deleted" }), el("th"))), el("tbody", {}, ...items.map(row)))
+      : el("p", { textContent: "The trash is empty." })));
+}
+
+async function restoreTrashed(item) {
+  try {
+    const record = await api("/api/trash", { method: "POST", body: { restore: item.key } });
+    await loadLists();
+    await showTrash();
+    banner(`Restored “${item.title}”.`, { actions: [["Open it", () => openRecord(record.collection, record.id)]] });
+  } catch (e) {
+    banner(e.message, { error: true });
+  }
+}
+
+async function purgeTrash(purge, question) {
+  if (!confirm(question)) return;
+  try {
+    await api("/api/trash", { method: "POST", body: { purge } });
+    await showTrash();
+    banner(purge === "all" ? "Emptied the trash." : "Deleted for good.");
+  } catch (e) {
+    banner(e.message, { error: true });
+  }
+}
 
 // ---------- compare
 

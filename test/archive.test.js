@@ -127,7 +127,7 @@ test('delete: a page, an unused block, and a used one, which is pushed first', a
     const lone = await db.store.create('blocks', { yaml: 'type: award\ntitle: Lone\nremarks: a note\n' }, { idHint: 'Lone' });
     const unused = planDelete(db.store, db.store.get('blocks', lone.id));
     assert.deepEqual(unused.changes.map(c => [c.op, c.id]), [['delete', lone.id]]);
-    assert.deepEqual(unused.notes, ['Nothing uses “Lone”.', 'Its remarks are deleted with it: “a note”']);
+    assert.deepEqual(unused.notes, ['Nothing uses “Lone”.', 'Its remarks are deleted with it: “a note”', 'The trash is off (general.trash in config.yaml), so the file is deleted for good.']);
 
     const used = planDelete(db.store, db.store.get('blocks', VARIANT));
     assert.equal(used.title, 'Delete “Speedwagon (Hamon focus)”');

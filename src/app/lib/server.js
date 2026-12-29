@@ -22,6 +22,7 @@ import { duplicateRecord } from './duplicate.js';
 import { archivedLinkNotes } from './archive.js';
 import { markArchived, planArchive, planDelete, planReplaceBlock } from './retire.js';
 import { planUnlinkBlocks } from './unlink.js';
+import { listTrash, purgeTrash, restoreFromTrash } from './trash.js';
 import { appHtmlWithSettings } from './app-settings.js';
 
 const APP_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -82,7 +83,7 @@ const PAGED_HEAD = '<script src="/paged-preview.js"></script><script src="/vendo
 const SVG_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox";
 
 export async function createApp(config) {
-    const store = await new Store(config.general.dataDir).load();
+    const store = await new Store(config.general.dataDir, { trash: config.general.trash }).load();
     const app = { config, store, registry: await loadRegistry(config.general.dataDir), clients: new Set() };
 
     const broadcast = event => {
@@ -300,6 +301,23 @@ export async function handle(app, req, res) {
     if (area === 'changes' && method === 'POST' && !collection) {
         const body = await readJson(req);
         return send(res, 200, { applied: await applyChanges(store, body.changes) });
+    }
+
+    if (area === 'trash' && !collection) {
+        if (method === 'GET') {
+            return send(res, 200, { enabled: store.trash, items: await listTrash(store) });
+        }
+        if (method === 'POST') {
+            const body = await readJson(req);
+            if (body.restore) {
+                return send(res, 200, publicRecord(await restoreFromTrash(store, body.restore)));
+            }
+            if (body.purge === 'all' || Array.isArray(body.purge)) {
+                await purgeTrash(store, body.purge === 'all' ? null : body.purge);
+                return send(res, 200, { ok: true });
+            }
+            throw new AppError('send "restore": a key, or "purge": a list of keys or "all"');
+        }
     }
 
     if (area !== 'data' || !collection) {

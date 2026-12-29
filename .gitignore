@@ -8,9 +8,6 @@ legacy/v1/IterateCV/_include/iterate-cv/custom.js
 # Obsidian
 .obsidian/
 
-# IterateCV's trash, in any database
-.icv-trash/
-
 /local/
 
 # Your own settings; config.example.yaml is the template

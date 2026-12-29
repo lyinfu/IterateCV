@@ -35,6 +35,7 @@ const APP_FILES = {
     '/paged-preview.js': path.join(APP_DIR, 'paged-preview.js'),
     '/preview-overlay.js': path.join(APP_DIR, 'preview-overlay.js'),
     '/preview-frame.js': path.join(APP_DIR, 'preview-frame.js'),
+    '/record-filter.js': path.join(APP_DIR, 'lib', 'record-filter.js'),
     '/review.js': path.join(APP_DIR, 'review.js'),
     '/section-lines.js': path.join(APP_DIR, 'lib', 'section-lines.js'),
     '/top-level-key.js': path.join(APP_DIR, 'lib', 'top-level-key.js'),
@@ -138,6 +139,9 @@ function listEntry(record, resolver) {
             // Shown as an error when the block is opened.
         }
     }
+    const uses = record.collection === PAGES
+        ? Resolver.usedIds(record.data)
+        : [parseLink(record.data?.use)].filter(Boolean);
     return {
         id: record.id,
         rev: record.rev,
@@ -145,6 +149,8 @@ function listEntry(record, resolver) {
         type: data.type ?? null,
         use: record.data?.use ?? null,
         lang: data.lang ?? null,
+        fields: data.fields ?? null,
+        uses,
         error: record.error,
     };
 }

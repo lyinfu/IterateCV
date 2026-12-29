@@ -235,7 +235,26 @@ Unknown types, broken links, cycles, schema violations and template errors becom
   - The entry shown is kept per page until the app is reloaded, and follows the entry when entries are moved, here or in the other views; when it is gone, the nearest entry is shown. `fields` overrides are edited in the Raw view.
 - **Locate**, in the Write view of a block or a page, scrolls the preview to the block of the bullets shown, near the top as far as the preview scrolls, and flashes it, every part of one split across pages. The preview is searched as it is shown: a block is found in its own preview, among its variants, or in a pinned page that uses it; a page's entry only in that page's preview, since entries are told apart by their place in the page. When the pinned file is shown and the block is not in it, the banner says so and offers **Show current file**, which switches the preview to the open file, keeping the pin, and locates the block there. While the preview is loading, or Pages mode is laying out, Locate waits for it.
 - **The UI theme** follows the system by default; `ui.theme` in `config.yaml` sets it to `light` or `dark` instead. The server writes these settings into the app's head as it serves it, so the app opens in the right colours. Setting values are checked when the config is read and go into the CSS as written, so they cannot contain `;`, `{`, `}`, `<`, `>` or `\`. A change takes effect when the app is restarted and reloaded.
-- The sidebar's head (the title with **Tools ▾** and **Doctor**, then the filter with **‹ ›** beside it) stays in place as the lists scroll, and so do the title of the section being scrolled (**Pages** or **Blocks**, with its **+ New**) and the heading of its type, below it, until that section or type ends. The filter shows the pages and blocks whose title or file name contains every word typed, in any case; a block that does not match stays, muted, when a variant of it does. Enter opens the first item; **×** in the filter, or Escape, clears it.
+- The sidebar's head (the title with **Tools ▾** and **Doctor**, then the filter with **‹ ›** beside it) stays in place as the lists scroll, and so do the title of the section being scrolled (**Pages** or **Blocks**, with its **+ New**) and the heading of its type, below it, until that section or type ends. The filter shows the pages and blocks that match what is typed (below); a block that does not match stays, muted, when a variant of it does. Enter opens the first item; **×** in the filter, or Escape, clears it (Escape first closes the filter's help when it is open).
+- **Filtering the sidebar:** the filter's language follows [Obsidian's search](https://obsidian.md/help/plugins/search). Plain words are all most days need, so the rest is kept out of the way: **?** at the end of the filter lists its operators and some examples, and clicking one adds it to the filter. Escape or a click elsewhere closes the list.
+
+  | Filter | Matches |
+  | --- | --- |
+  | `hamon academy` | records whose title or file name contains every word, in any case |
+  | `"hamon academy"` | a phrase, spaces included |
+  | `-word`, `-(…)` | records the term does not match |
+  | `a OR b` | either; terms side by side are joined first, and parentheses group |
+  | `file:`, `title:` | the file name, or the title, contains the value |
+  | `type:` | the type's id or name contains the value (`type:employ`, `type:CV`) |
+  | `lang:zh` | the language is `zh`, or a variety of it (`zh-TW`) |
+  | `is:page`, `is:block` | pages, or blocks |
+  | `is:base`, `is:variant` | blocks that variants use, or blocks that use another |
+  | `is:unused` | blocks no page or variant uses |
+  | `uses:`, `used-by:` | records that use, or are used by, a record whose id or title contains the value |
+  | `[Field]`, `[Field:]` | a field is set, or is not (empty counts as not set); for a block, the fields it resolves to |
+  | `[Field:value]` | a field contains the value; any item of a list; a quoted value may hold spaces |
+
+  Operator and field names are read in any case, and an operator's value may be quoted (`title:"(Hamon focus)"`). A word that only looks like an operator (`foo:bar`) is a word. Nothing typed half-way holds the lists back: an operator with no value yet, a quote or parenthesis left open, a stray `)` or a lone `-` match as if they were not there. An `is:` the filter does not know shows a note under the filter and matches nothing.
 - **‹** and **›** go back and forward through the files opened, as in a browser, skipping files deleted since. The history lasts until the app is reloaded.
 - In the sidebar, ↑ and ↓ open the neighbouring item; ↑ from the first item returns to the filter, and ↓ from the filter opens the first item.
 - On a sidebar item, ← and → open the first item of the previous or next type (CV, Award, Skill…), across Pages and Blocks, and comma and period go back and forward, as **‹** and **›** do. They also work with the full-width `，` `．` and the ideographic `、` `。` that other input methods type.
@@ -293,7 +312,7 @@ An operation that changes files beyond the open one is planned first, as a chang
 | Method and path | |
 | --- | --- |
 | `GET /api/definitions` | block types (with schemas and skeletons), themes (with their page type), each with `builtIn` (whether it is the app's), collections |
-| `GET /api/data/:collection` | list records |
+| `GET /api/data/:collection` | list records: `id`, `rev`, `title`, `type`, `use`, `lang`, `fields` (a block's resolved through `use`), `uses` (the ids of the blocks it uses), `error` |
 | `GET/PUT/DELETE /api/data/:collection/:id` | read; write `{yaml \| data, rev}`; delete `?rev=` |
 | `POST /api/data/:collection` | create `{yaml \| data, idHint}` |
 | `POST /api/preview` | `{page \| block, draft?: {collection, id, yaml}, variants?, focus?}` → `{html, warnings, deps, variants?}`; the draft may be any record the preview reads, and `deps` lists them as `collection/id` (`collection/*` for a whole collection); `focus` marks that block among the variants; in a page's preview each entry's element carries `data-entry="section:entry"`, its place in the page's `sections` counted from 0 in the written order (sorted sections render in another), raw Markdown and error boxes included; pages rendered by `/render` and the CLI have no such marker |
@@ -304,7 +323,7 @@ An operation that changes files beyond the open one is planned first, as a chang
 | `GET /api/doctor` | all issues |
 | `GET /api/events` | server-sent events when records or definitions change; a block's event names the block it uses as `base` |
 | `GET /render/:page` | the page as an HTML document; `?pages` lays it out with Paged.js, and `&print` then opens the print dialog |
-| `GET /builder.js`, `GET /context-menu.js`, `GET /writer.js`, `GET /content-markdown.js`, `GET /top-level-key.js`, `GET /line-diff.js`, `GET /review.js`, `GET /section-lines.js`, `GET /paged-preview.js`, `GET /preview-overlay.js`, `GET /preview-frame.js`, `GET /vendor/js-yaml.mjs`, `GET /vendor/paged.polyfill.js` | scripts the app loads |
+| `GET /builder.js`, `GET /context-menu.js`, `GET /writer.js`, `GET /content-markdown.js`, `GET /top-level-key.js`, `GET /line-diff.js`, `GET /review.js`, `GET /section-lines.js`, `GET /paged-preview.js`, `GET /preview-overlay.js`, `GET /preview-frame.js`, `GET /record-filter.js`, `GET /vendor/js-yaml.mjs`, `GET /vendor/paged.polyfill.js` | scripts the app loads |
 
 ## Not done yet
 

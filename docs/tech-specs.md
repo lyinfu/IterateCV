@@ -278,9 +278,11 @@ Unknown types, broken links, cycles, schema violations and template errors becom
 
 ### Archiving
 
-**Archive** retires a page or a block without deleting it: the record keeps everything, and only `metadata.archived` is added, set to the time. **Unarchive** removes it again. Both are in the toolbar and the sidebar's menu; archiving again keeps the first time.
+**Archive** retires a page or a block without deleting it: the record keeps everything, and only `metadata.archived` is added, set to the time. **Unarchive** removes it again. Both are in the toolbar and the sidebar's menu, and both are planned as change sets (operation `archive`); one that changes a single file is applied at once, with its notes in the banner.
 
-- **Links keep working.** Archiving is a label, not a freeze: an archived block still renders in the pages and variants that use it, an archived block can `use` an active one, and an archived page can use active blocks, whose changes it then shows. Variants are not archived with their base.
+- **Variants:** archiving a block takes along its variants, at any depth, that nothing active uses: a variant goes when no active page uses it and each of its own variants is archived or goes too. Then the change set is shown for review first, and **Archive this block only** archives the block alone instead. Variants still in use stay active and keep inheriting from it.
+
+- **Links keep working.** Archiving is a label, not a freeze: an archived block still renders in the pages and variants that use it, an archived block can `use` an active one, and an archived page can use active blocks, whose changes it then shows.
 - **Read-only:** an archived record opens with an *Archived* tag in the toolbar, and its Build, Write and Raw views change nothing: the Build view has no handles, removal, **+ Section** or **Make block**, the Write view no **Override** or **Use inherited**, and the Raw view is read-only. **Push into uses** and **Refresh references**, which would rewrite it, are left out; **Duplicate** makes an active copy (a copy gets new metadata).
 - **Notes:** an active page that uses an archived block, directly or through a base it inherits from, says so in the notes beside the editor, and so does an active variant whose base is archived. Rendering is not changed, so what prints stays the same. An archived record gets no such notes.
 - **Sidebar:** archived files are left out of the lists by default. **Archived hidden (N) ×** under the filter shows them, marked *archived*, and **Hide archived** leaves them out again; the lists hide them again whenever the app is reloaded. Typing `is:archived` in the filter shows them whatever the chip says, and the chip hides while it does. An archived base with active variants stays, muted, above them, as for any base that does not match. Locating a hidden file (**Locate in the sidebar**) shows archived files.
@@ -292,7 +294,8 @@ An operation that changes files beyond the open one is planned first, as a chang
 - **Planning** (`POST /api/plans/:operation`) never writes. A new file gets its id when planned, so the other changes in the set can link to it. Each change carries the `rev` it was planned against.
 - **Applying** (`POST /api/changes`) writes nothing if any file changed or was created since planning. The app then offers to review again. Otherwise it creates new files first, then changes files, and deletes last, so a failure part-way leaves an extra file, never a broken link, and the error lists what was already applied.
 - A change is `{op: create, collection, id, title, yaml}`, `{op: update, …, rev, before, yaml}` or `{op: delete, …, rev, before}`; `before` and `title` are only for the review.
-- Operations: `refresh-references` (`{page}`), `extract-block` (`{page, section, entry, title?, placement?}`) and `push-block` (`{block}`), see below.
+- Operations: `refresh-references` (`{page}`), `extract-block` (`{page, section, entry, title?, placement?}`), `push-block` (`{block}`), `archive` (`{collection, id, archived?, variants?}`; `archived: false` unarchives, `variants: false` leaves the variants out, and the plan's `retiring` lists them either way) and `delete` (`{collection, id}`), see below.
+- A change to a file that is archived carries `archived: true`, and the review marks it.
 
 ### Making a block from a page entry
 
@@ -305,6 +308,10 @@ An operation that changes files beyond the open one is planned first, as a chang
 - The app suggests a name from the block and the page; the id comes from the name, as for any new block.
 - An empty `content` or `type` in the entry (`content:`) shows the block's through, as when rendering, so the block's is the one copied.
 - It is refused when the block the entry uses does not resolve from the database alone, e.g. because a base in its chain is missing and the page renders it from a reference copy: the copy would not come along.
+
+### Deleting
+
+**Delete** is planned as a change set and shown for review, so the file's contents are seen before they go. A page, or a block nothing uses, is deleted alone, its remarks quoted. A block that pages or variants use is first pushed into them, as **Push into uses** does, so they render as before and no link is left broken; archived pages and variants among them are changed too, marked in the review.
 
 ### Pushing a block into what uses it
 
@@ -327,7 +334,6 @@ An operation that changes files beyond the open one is planned first, as a chang
 | `POST /api/data/:collection` | create `{yaml \| data, idHint}` |
 | `POST /api/preview` | `{page \| block, draft?: {collection, id, yaml}, variants?, focus?}` → `{html, warnings, deps, variants?}`; the draft may be any record the preview reads, and `deps` lists them as `collection/id` (`collection/*` for a whole collection); `warnings` start with notes on archived blocks an active record renders from; `focus` marks that block among the variants; in a page's preview each entry's element carries `data-entry="section:entry"`, its place in the page's `sections` counted from 0 in the written order (sorted sections render in another), raw Markdown and error boxes included; pages rendered by `/render` and the CLI have no such marker |
 | `POST /api/data/:collection/:id/duplicate` | copy a record under a new id; `{title?}` |
-| `POST /api/data/:collection/:id/archive` | `{archived, rev}`: set `metadata.archived` to now (kept if already set), or remove it; nothing else in the file changes |
 | `POST /api/data/pages/:id/port` | `{mode: "copy"}`: save a standalone copy |
 | `POST /api/plans/:operation` | plan a change set without writing: `{title, changes, warnings}` |
 | `POST /api/changes` | apply `{changes}`, as planned → `{applied}`; 409 if a file changed since |

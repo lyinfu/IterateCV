@@ -13,13 +13,14 @@ import { applyChanges } from './changes.js';
 import { planExtractBlock } from './extract.js';
 import { planPushBlock } from './push.js';
 import { checkDatabase } from './doctor.js';
-import { archivedAt, dumpYaml, parseYaml, timestamp, withArchived } from './record.js';
+import { archivedAt, dumpYaml, parseYaml } from './record.js';
 import { AppError, NotFoundError } from './errors.js';
 import { isSafeName } from './ids.js';
 import { parseLink } from './links.js';
 import { PAGE_TYPES } from './pages.js';
 import { duplicateRecord } from './duplicate.js';
 import { archivedLinkNotes } from './archive.js';
+import { markArchived, planArchive, planDelete } from './retire.js';
 import { appHtmlWithSettings } from './app-settings.js';
 
 const APP_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -44,12 +45,24 @@ const APP_FILES = {
     '/vendor/js-yaml.mjs': fileURLToPath(import.meta.resolve('js-yaml')), // its ESM build,
     '/vendor/paged.polyfill.js': path.join(PAGEDJS_DIST, 'paged.polyfill.js'),
 };
+/** The collection a plan names, pages or blocks. */
+function recordCollection(body) {
+    if (body?.collection !== PAGES && body?.collection !== BLOCKS) {
+        throw new AppError('send "collection": pages or blocks');
+    }
+    return body.collection;
+}
+
 const MAX_BODY = 2 * 1024 * 1024;
 // Operations that change several files: each plans a change set for review, applied by POST /api/changes.
 const PLANNERS = {
     'refresh-references': (store, body) => planRefreshReferences(store, store.require(PAGES, String(body.page))),
     'extract-block': (store, body) => planExtractBlock(store, store.require(PAGES, String(body.page)), body),
     'push-block': (store, body) => planPushBlock(store, store.require(BLOCKS, String(body.block))),
+    archive: (store, body) => planArchive(store, store.require(recordCollection(body), String(body.id)), {
+        archived: body.archived !== false, variants: body.variants !== false,
+    }),
+    delete: (store, body) => planDelete(store, store.require(recordCollection(body), String(body.id))),
 };
 // The server is for this machine only: there is no setting to listen elsewhere.
 const LISTEN_HOST = '127.0.0.1';
@@ -276,7 +289,7 @@ export async function handle(app, req, res) {
         if (!planner) {
             throw new NotFoundError(`no operation "${collection}"`);
         }
-        return send(res, 200, planner(store, await readJson(req)));
+        return send(res, 200, markArchived(store, planner(store, await readJson(req))));
     }
 
     if (area === 'changes' && method === 'POST' && !collection) {
@@ -336,18 +349,6 @@ export async function handle(app, req, res) {
             await store.remove(collection, id, { rev: url.searchParams.get('rev') });
             return send(res, 200, { ok: true });
         }
-    }
-
-    // Archiving changes only `metadata.archived`, so links to and from the record keep working.
-    if (id && action === 'archive' && method === 'POST') {
-        const body = await readJson(req);
-        const record = store.require(collection, id);
-        if (record.error) {
-            throw new AppError(`"${id}" cannot be read, so it cannot be archived: ${record.error}`);
-        }
-        const archived = body.archived ? archivedAt(record.data) ?? timestamp() : null;
-        const yaml = withArchived(record.yaml, record.data, archived);
-        return send(res, 200, publicRecord(await store.update(collection, id, { yaml }, { rev: body.rev })));
     }
 
     if (id && action === 'duplicate' && method === 'POST') {

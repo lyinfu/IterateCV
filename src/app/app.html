@@ -343,6 +343,7 @@
   .review-file--delete .review-op { color: var(--err); border-color: var(--err); }
   .review-name { font-weight: 600; }
   .review-path { color: var(--muted); font: 11px var(--mono); margin-right: auto; }
+  .review-archived { font-size: 11px; color: var(--warn); background: var(--warn-bg); border-radius: 8px; padding: 0 6px; }
   .review-counts { color: var(--muted); font: 11px var(--mono); }
   /* Line diffs, in the change review and in Compare. Long lines wrap, so each row is as tall as its longest side. */
   .diff { font: 12px/1.5 var(--mono); }
@@ -1967,24 +1968,25 @@ function savedRecord(target) {
   return isOpenRecord(target) ? state.open.record : api(`/api/data/${target.collection}/${encodeURIComponent(target.id)}`);
 }
 
+/** Deletes a file after a review; a block something uses is pushed into what uses it first, so no link breaks. */
 async function remove(target) {
+  if (isOpenRecord(target) && state.dirty && !confirm("Deleting this file also drops your unsaved changes. Continue?")) return;
   try {
-    const record = await savedRecord(target);
-    const used = record.usedBy;
-    const warn = used && (used.pages.length || used.blocks.length)
-      ? `\n\nIt is used by ${used.pages.length} page(s) and ${used.blocks.length} variant(s), which will break.` : "";
-    if (!confirm(`Delete ${target.collection}/${target.id}?${warn}`)) return;
-    const rev = isOpenRecord(target) ? state.open.rev : record.rev;
-    await api(`/api/data/${target.collection}/${encodeURIComponent(target.id)}?rev=${rev}`, { method: "DELETE" });
+    const { outcome, applied } = await reviewAndApply("delete", { collection: target.collection, id: target.id }, { applyLabel: "Delete" });
+    if (outcome !== "applied") return;
+    const updated = applied.filter(a => a.op === "update").length;
+    const message = updated
+      ? `Deleted ${target.collection}/${target.id}, after moving it into the ${updated} file(s) that used it.`
+      : `Deleted ${target.collection}/${target.id}.`;
     if (isOpenRecord(target)) {
-      await closeRecord("Deleted.");
+      await closeRecord(message);
       banner("");
     } else {
       await loadLists();
-      banner(`Deleted ${target.collection}/${target.id}.`);
+      banner(message);
     }
   } catch (e) {
-    banner(e.message, { error: true });
+    banner(e.message, { error: true, actions: e.status === 409 ? [["Try again", () => remove(target)]] : [] });
   }
 }
 
@@ -2072,11 +2074,11 @@ async function extractBlock({ section, entry, label, usedId }) {
  * Plans an operation on the server, shows its changes for review, and applies
  * them once approved. The outcome is "unchanged" (nothing to do), "cancelled" or "applied".
  */
-async function reviewAndApply(operation, body) {
+async function reviewAndApply(operation, body, reviewOptions = {}) {
   const plan = await api(`/api/plans/${encodeURIComponent(operation)}`, { method: "POST", body });
   if (!plan.changes.length) return { outcome: "unchanged", plan };
   const { reviewChanges } = await import("/review.js");
-  if (await reviewChanges($("#review"), plan) !== "apply") return { outcome: "cancelled", plan };
+  if (await reviewChanges($("#review"), plan, reviewOptions) !== "apply") return { outcome: "cancelled", plan };
   const { applied } = await api("/api/changes", { method: "POST", body: { changes: plan.changes } });
   return { outcome: "applied", plan, applied };
 }
@@ -2210,23 +2212,38 @@ function openIsArchived() {
   return typeof archived === "string" && archived ? archived : null;
 }
 
-/** Archives or unarchives a file; only its `metadata.archived` changes. */
+/**
+ * Archives or unarchives a file. Archiving a block that has variants nothing active uses
+ * shows them for review, archived with it, or not with "this block only"; anything else is applied at once.
+ */
 async function setArchived(target, archived) {
   const isOpen = isOpenRecord(target);
   if (isOpen && !await settleUnsaved()) return;
   try {
-    const rev = isOpen ? state.open.rev : listedRecord(target)?.rev;
-    await api(`/api/data/${target.collection}/${encodeURIComponent(target.id)}/archive`, {
-      method: "POST", body: { archived, rev },
+    const planArchive = variants => api("/api/plans/archive", {
+      method: "POST", body: { collection: target.collection, id: target.id, archived, variants },
     });
+    let plan = await planArchive(true);
+    if (plan.changes.length > 1) {
+      const { reviewChanges } = await import("/review.js");
+      const answer = await reviewChanges($("#review"), plan, { applyLabel: "Archive", alternativeLabel: "Archive this block only" });
+      if (answer === "alternative") plan = await planArchive(false);
+      else if (answer !== "apply") return;
+    }
+    if (!plan.changes.length) {
+      banner(plan.notes[0] ?? "Nothing to change.");
+      return;
+    }
+    await api("/api/changes", { method: "POST", body: { changes: plan.changes } });
     if (isOpen) await openRecord(target.collection, target.id, { force: true, remember: false });
     else await loadLists();
     const name = listedRecord(target)?.title || target.id;
+    const more = plan.notes.slice(1).join(" ");
     banner(archived
-      ? `Archived “${name}”. It opens read-only, and the sidebar hides it while “Archived hidden” is on.`
+      ? `Archived “${name}”${plan.changes.length > 1 ? ` and ${plan.changes.length - 1} variant(s)` : ""}. ${more}`.trim()
       : `Unarchived “${name}”.`);
   } catch (e) {
-    banner(e.message, { error: true });
+    banner(e.message, { error: true, actions: e.status === 409 ? [["Try again", () => setArchived(target, archived)]] : [] });
   }
 }
 

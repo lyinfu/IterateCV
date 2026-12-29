@@ -260,7 +260,7 @@
   .tool-card strong { font-size: 14px; }
   .tool-card span { color: var(--muted); }
   /* Compare: the two files over their diff, left over its left side and right over its right. */
-  #compare { display: grid; gap: 12px; align-content: start; }
+  #compare { display: grid; gap: 12px; align-content: start; outline: none; }
   .compare-slots { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .compare-slot { display: flex; gap: 8px; align-items: center; min-width: 0; min-height: 44px; padding: 6px 10px;
                   border: 1px dashed var(--line); border-radius: 7px; }
@@ -2178,6 +2178,28 @@ function swapCompared() {
   showCompare();
 }
 
+// Compare is rebuilt whenever its files change, so each of its controls carries a key that
+// names it across rebuilds, and the focus returns to the control it was on.
+function withFocusKey(control, key) {
+  control.dataset.focusKey = key;
+  return control;
+}
+
+/** The key of the Compare control that has the focus, "compare" for Compare itself; null when the focus is elsewhere. */
+function compareFocusKey() {
+  const focused = document.activeElement;
+  return focused?.closest?.("#toolbar, #compare") ? focused.dataset.focusKey ?? "compare" : null;
+}
+
+/** Focuses the Compare control with `key`; true once it has the focus. */
+function focusCompareControl(key) {
+  const control = [...document.querySelectorAll("#toolbar [data-focus-key], #compare [data-focus-key]")]
+    .find(candidate => candidate.dataset.focusKey === key);
+  if (!control || control.disabled) return false;
+  control.focus();
+  return true;
+}
+
 function compareSlot(side) {
   const target = compared[side];
   const item = target && listedItem(target);
@@ -2185,11 +2207,11 @@ function compareSlot(side) {
     el("span", { className: "compare-slot-side", textContent: side }));
   if (target) {
     slot.append(
-      el("button", { className: "compare-slot-file", title: "Open this file", onclick: () => openRecord(target.collection, target.id) },
+      withFocusKey(el("button", { className: "compare-slot-file", title: "Open this file", onclick: () => openRecord(target.collection, target.id) },
         el("strong", { textContent: item?.title || target.id }),
-        el("small", { textContent: `${target.collection}/${target.id}.icv.md` })),
-      el("button", { className: "small", textContent: "×", title: `Clear the ${side} side`, ariaLabel: `Clear the ${side} side`,
-        onclick: () => setCompareSide(side, null) }));
+        el("small", { textContent: `${target.collection}/${target.id}.icv.md` })), `${side}-open`),
+      withFocusKey(el("button", { className: "small", textContent: "×", title: `Clear the ${side} side`, ariaLabel: `Clear the ${side} side`,
+        onclick: () => setCompareSide(side, null) }), `${side}-clear`));
   } else {
     slot.append(el("p", { className: "compare-slot-hint", textContent: "Drag a page or block here from the sidebar." }));
   }
@@ -2224,13 +2246,17 @@ async function comparedText(side) {
 }
 
 async function showCompare() {
+  const focusKey = compareFocusKey();
   const empty = !compared.left && !compared.right;
   showToolbar("Compare",
-    el("button", { textContent: "Swap sides", title: "Swap the left and right files", disabled: empty, onclick: swapCompared }),
-    el("button", { textContent: "Clear", title: "Clear both sides", disabled: empty, onclick: clearCompared }));
+    withFocusKey(el("button", { textContent: "Swap sides", title: "Swap the left and right files", disabled: empty, onclick: swapCompared }), "swap"),
+    withFocusKey(el("button", { textContent: "Clear", title: "Clear both sides", disabled: empty, onclick: clearCompared }), "clear"));
   const diffArea = el("div", { className: "compare-result" });
-  $("#work").replaceChildren(el("div", { id: "compare", className: "tool-page" },
-    el("div", { className: "compare-slots" }, compareSlot("left"), compareSlot("right")), diffArea));
+  // Compare itself takes the focus when its control is gone, such as Clear once both sides are clear.
+  const page = el("div", { id: "compare", className: "tool-page", tabIndex: -1 },
+    el("div", { className: "compare-slots" }, compareSlot("left"), compareSlot("right")), diffArea);
+  $("#work").replaceChildren(page);
+  if (focusKey && !focusCompareControl(focusKey)) page.focus();
   if (!compared.left || !compared.right) return;
   const [[left, right], { diffLines }, { chosenLayout, diffCounts, diffView, layoutSwitch }] = await Promise.all([
     Promise.all([comparedText("left"), comparedText("right")]), import("/line-diff.js"), import("/diff-view.js"),
@@ -2245,8 +2271,12 @@ async function showCompare() {
   const lines = diffLines(left, right);
   const diff = el("div", { className: "compare-diff" }, diffView(lines, chosenLayout()));
   const showLayout = layout => diff.replaceChildren(diffView(lines, layout));
+  const switchButtons = layoutSwitch(showLayout);
+  for (const button of switchButtons.children) withFocusKey(button, `layout-${button.dataset.layout}`);
   diffArea.replaceChildren(el("div", { className: "compare-summary" },
-    el("p", { className: "compare-note", textContent: `${diffCounts(lines)} lines, from left to right` }), layoutSwitch(showLayout)), diff);
+    el("p", { className: "compare-note", textContent: `${diffCounts(lines)} lines, from left to right` }), switchButtons), diff);
+  // The layout switch was on its way; it takes the focus back unless the focus moved on meanwhile.
+  if (focusKey && document.activeElement === page) focusCompareControl(focusKey);
 }
 
 // ---------- live updates

@@ -97,6 +97,7 @@ export function layoutSwitch(onChange) {
             for (const b of group.children) b.setAttribute('aria-pressed', String(b === button));
             onChange(layout);
         } });
+        button.dataset.layout = layout;
         button.setAttribute('aria-pressed', String(layout === chosenLayout()));
         group.append(button);
     }

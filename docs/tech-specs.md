@@ -287,7 +287,7 @@ Unknown types, broken links, cycles, schema violations and template errors becom
 - **Links keep working.** Archiving is a label, not a freeze: an archived block still renders in the pages and variants that use it, an archived block can `use` an active one, and an archived page can use active blocks, whose changes it then shows.
 - **Read-only:** an archived record opens with an *Archived* tag in the toolbar, and its Build, Write and Raw views change nothing: the Build view has no handles, removal, **+ Section** or **Make block**, the Write view no **Override** or **Use inherited**, and the Raw view is read-only. **Push into uses** and **Refresh references**, which would rewrite it, are left out, while **Unlink blocks** stays, to freeze it; **Duplicate** makes an active copy (a copy gets new metadata).
 - **Notes:** an active page that uses an archived block, directly or through a base it inherits from, says so in the notes beside the editor, and so does an active variant whose base is archived. Rendering is not changed, so what prints stays the same. An archived record gets no such notes.
-- **Sidebar:** archived files are left out of the lists by default. **Archived hidden (N) ×** under the filter shows them, marked *archived*, and **Hide archived** leaves them out again; the lists hide them again whenever the app is reloaded. Typing `is:archived` in the filter shows them whatever the chip says, and the chip hides while it does. An archived base with active variants stays, muted, above them, as for any base that does not match. Locating a hidden file (**Locate in the sidebar**) shows archived files.
+- **Sidebar:** archived files are left out of the lists by default. **Archived hidden (N) ×** under the filter shows them, marked *archived*, and **Hide archived** leaves them out again; the lists hide them again whenever the app is reloaded. Typing `is:archived` in the filter shows them whatever the chip says, and the chip hides while it does; the lists are then in the order files were archived, newest first. An archived base with active variants stays, muted, above them, as for any base that does not match. Locating a hidden file (**Locate in the sidebar**) shows archived files.
 
 ### Change sets
 
@@ -296,7 +296,7 @@ An operation that changes files beyond the open one is planned first, as a chang
 - **Planning** (`POST /api/plans/:operation`) never writes. A new file gets its id when planned, so the other changes in the set can link to it. Each change carries the `rev` it was planned against.
 - **Applying** (`POST /api/changes`) writes nothing if any file changed or was created since planning. The app then offers to review again. Otherwise it creates new files first, then changes files, and deletes last, so a failure part-way leaves an extra file, never a broken link, and the error lists what was already applied.
 - A change is `{op: create, collection, id, title, yaml}`, `{op: update, …, rev, before, yaml}` or `{op: delete, …, rev, before}`; `before` and `title` are only for the review.
-- Operations: `refresh-references` (`{page}`), `extract-block` (`{page, section, entry, title?, placement?}`), `push-block` (`{block}`), `archive` (`{collection, id, archived?, variants?}`; `archived: false` unarchives, `variants: false` leaves the variants out, and the plan's `retiring` lists them either way), `replace-block` (`{block, with, archive?}`; `archive: false` leaves the block active), `unlink-blocks` (`{page}`) and `delete` (`{collection, id}`), see below.
+- Operations: `refresh-references` (`{page}`), `extract-block` (`{page, section, entry, title?, placement?}`), `push-block` (`{block}`), `archive` (`{collection, id, archived?, variants?}`; `archived: false` unarchives, `variants: false` leaves the variants out, and the plan's `retiring` lists them either way), `replace-block` (`{block, with, archive?}`; `archive: false` leaves the block active), `unlink-blocks` (`{page}`), `archive-many` (`{records: [{collection, id}]}`) and `delete` (`{collection, id}`), see below.
 - A change to a file that is archived carries `archived: true`, and the review marks it.
 
 ### Making a block from a page entry
@@ -310,6 +310,10 @@ An operation that changes files beyond the open one is planned first, as a chang
 - The app suggests a name from the block and the page; the id comes from the name, as for any new block.
 - An empty `content` or `type` in the entry (`content:`) shows the block's through, as when rendering, so the block's is the one copied.
 - It is refused when the block the entry uses does not resolve from the database alone, e.g. because a base in its chain is missing and the page renders it from a reference copy: the copy would not come along.
+
+### Retiring in bulk
+
+**Tools › Retire** lists the active blocks that nothing active uses: no active page uses one, and each of its variants is archived or on the list too. Each row says what uses it now, archived files marked, or *nothing*. Choose some, or all with the box in the heading, and **Archive chosen…** archives them in one change set, after a review (operation `archive-many`); each is archived alone, so a block's variants go only when they are chosen too. **Browse the archive** sets the sidebar's filter to `is:archived`, for going through a big archive.
 
 ### Replacing, then archiving
 
@@ -352,6 +356,7 @@ An operation that changes files beyond the open one is planned first, as a chang
 | `POST /api/plans/:operation` | plan a change set without writing: `{title, changes, warnings}` |
 | `POST /api/changes` | apply `{changes}`, as planned → `{applied}`; 409 if a file changed since |
 | `GET /api/doctor` | all issues |
+| `GET /api/retire` | `{candidates}`: the Retire tool's list, each `{id, title, type, users}` |
 | `GET /api/trash` | `{enabled, items}`: whether the trash is on, and each trashed file as `{key, collection, id, title, deleted}`, newest first |
 | `POST /api/trash` | `{restore: key}` moves one back (409 if its id is taken); `{purge: [keys]}` or `{purge: "all"}` deletes for good |
 | `GET /api/events` | server-sent events when records or definitions change; a block's event names the block it uses as `base` |

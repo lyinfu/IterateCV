@@ -20,7 +20,7 @@ import { parseLink } from './links.js';
 import { PAGE_TYPES } from './pages.js';
 import { duplicateRecord } from './duplicate.js';
 import { archivedLinkNotes } from './archive.js';
-import { markArchived, planArchive, planDelete, planReplaceBlock } from './retire.js';
+import { markArchived, planArchive, planArchiveMany, planDelete, planReplaceBlock, retireCandidates } from './retire.js';
 import { planUnlinkBlocks } from './unlink.js';
 import { listTrash, purgeTrash, restoreFromTrash } from './trash.js';
 import { appHtmlWithSettings } from './app-settings.js';
@@ -64,6 +64,7 @@ const PLANNERS = {
     archive: (store, body) => planArchive(store, store.require(recordCollection(body), String(body.id)), {
         archived: body.archived !== false, variants: body.variants !== false,
     }),
+    'archive-many': (store, body) => planArchiveMany(store, (Array.isArray(body.records) ? body.records : []).map(r => ({ collection: recordCollection(r), id: r.id }))),
     delete: (store, body) => planDelete(store, store.require(recordCollection(body), String(body.id))),
     'unlink-blocks': (store, body) => planUnlinkBlocks(store, store.require(PAGES, String(body.page))),
     'replace-block': (store, body) => planReplaceBlock(store, store.require(BLOCKS, String(body.block)), store.get(BLOCKS, String(body.with ?? '')), {
@@ -301,6 +302,10 @@ export async function handle(app, req, res) {
     if (area === 'changes' && method === 'POST' && !collection) {
         const body = await readJson(req);
         return send(res, 200, { applied: await applyChanges(store, body.changes) });
+    }
+
+    if (area === 'retire' && !collection && method === 'GET') {
+        return send(res, 200, { candidates: retireCandidates(store) });
     }
 
     if (area === 'trash' && !collection) {

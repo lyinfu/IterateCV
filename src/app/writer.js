@@ -290,6 +290,14 @@ export function mountWriter(container, ctx, target = blockContent) {
     }
 
     function show({ markdown = '', canEdit = false, message = '', buttons = [] }) {
+        // An archived record shows its bullets, and offers nothing that would change them.
+        if (ctx.readOnly) {
+            canEdit = false;
+            buttons = buttons.filter(([label]) => label === 'Raw');
+            if (!markdown && !message) {
+                message = 'No bullets yet. This is archived, so it is read-only until it is unarchived.';
+            }
+        }
         editable = canEdit;
         area.readOnly = !canEdit;
         area.hidden = !canEdit && !markdown;

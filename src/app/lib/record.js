@@ -53,6 +53,27 @@ export function withNewMetadata(source, created = timestamp()) {
     return spliceTopLevelKey(withoutMetadata, 'metadata', ['metadata:', `  created: ${JSON.stringify(created)}`]);
 }
 
+/**
+ * YAML source with `metadata.archived` set to `archived`, a UTC time, or
+ * removed for null. The other metadata keys are kept, and everything outside
+ * `metadata` stays as written; times are quoted, as in withNewMetadata.
+ */
+export function withArchived(source, data, archived) {
+    const current = data?.metadata && typeof data.metadata === 'object' && !Array.isArray(data.metadata) ? data.metadata : {};
+    const { archived: _previous, ...kept } = current;
+    const metadata = archived ? { ...kept, archived } : kept;
+    const lines = Object.entries(metadata).flatMap(([key, value]) => (typeof value === 'string'
+        ? [`  ${key}: ${JSON.stringify(value)}`]
+        : dumpYaml({ [key]: value }).replace(/\n$/, '').split('\n').map(line => `  ${line}`)));
+    return spliceTopLevelKey(source, 'metadata', lines.length ? ['metadata:', ...lines] : []);
+}
+
+/** When the record was archived, or null for an active one. */
+export function archivedAt(data) {
+    const archived = data?.metadata?.archived;
+    return typeof archived === 'string' && archived ? archived : null;
+}
+
 /** The record's name as people see it: its title, a FormalName, or its id. */
 export function nameOf(record) {
     const data = record.data ?? {};

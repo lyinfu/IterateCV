@@ -13,12 +13,13 @@ import { applyChanges } from './changes.js';
 import { planExtractBlock } from './extract.js';
 import { planPushBlock } from './push.js';
 import { checkDatabase } from './doctor.js';
-import { dumpYaml, parseYaml } from './record.js';
+import { archivedAt, dumpYaml, parseYaml, timestamp, withArchived } from './record.js';
 import { AppError, NotFoundError } from './errors.js';
 import { isSafeName } from './ids.js';
 import { parseLink } from './links.js';
 import { PAGE_TYPES } from './pages.js';
 import { duplicateRecord } from './duplicate.js';
+import { archivedLinkNotes } from './archive.js';
 import { appHtmlWithSettings } from './app-settings.js';
 
 const APP_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -151,6 +152,7 @@ function listEntry(record, resolver) {
         lang: data.lang ?? null,
         fields: data.fields ?? null,
         uses,
+        archived: archivedAt(record.data),
         error: record.error,
     };
 }
@@ -255,13 +257,16 @@ export async function handle(app, req, res) {
     if (area === 'preview' && method === 'POST') {
         const body = await readJson(req);
         const overlay = overlayFrom(body);
+        const withArchiveNotes = (collection, id, result) => ({
+            ...result, warnings: [...archivedLinkNotes(store, collection, id, overlay), ...result.warnings ?? []],
+        });
         if (body.page) {
-            return send(res, 200, renderPage(ctx, body.page, { overlay, markEntries: true }));
+            return send(res, 200, withArchiveNotes(PAGES, body.page, renderPage(ctx, body.page, { overlay, markEntries: true })));
         }
         if (body.block) {
             const renderBlock = body.variants ? renderVariantsPreview : renderBlockPreview;
             const focus = typeof body.focus === 'string' ? body.focus : undefined;
-            return send(res, 200, renderBlock(ctx, body.block, { overlay, theme: body.theme, lang: body.lang, focus }));
+            return send(res, 200, withArchiveNotes(BLOCKS, body.block, renderBlock(ctx, body.block, { overlay, theme: body.theme, lang: body.lang, focus })));
         }
         throw new AppError('send "page" or "block"');
     }
@@ -331,6 +336,18 @@ export async function handle(app, req, res) {
             await store.remove(collection, id, { rev: url.searchParams.get('rev') });
             return send(res, 200, { ok: true });
         }
+    }
+
+    // Archiving changes only `metadata.archived`, so links to and from the record keep working.
+    if (id && action === 'archive' && method === 'POST') {
+        const body = await readJson(req);
+        const record = store.require(collection, id);
+        if (record.error) {
+            throw new AppError(`"${id}" cannot be read, so it cannot be archived: ${record.error}`);
+        }
+        const archived = body.archived ? archivedAt(record.data) ?? timestamp() : null;
+        const yaml = withArchived(record.yaml, record.data, archived);
+        return send(res, 200, publicRecord(await store.update(collection, id, { yaml }, { rev: body.rev })));
     }
 
     if (id && action === 'duplicate' && method === 'POST') {

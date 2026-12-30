@@ -72,8 +72,10 @@ function tokenize(text) {
         } else if (char === '(' || char === ')') {
             tokens.push({ kind: char === '(' ? 'open' : 'close' });
             at++;
-        } else if (char === '-' && at + 1 < text.length && !/\s/.test(text[at + 1])) {
-            tokens.push({ kind: 'not' });
+        } else if (char === '-') {
+            if (at + 1 < text.length && !/\s/.test(text[at + 1])) {
+                tokens.push({ kind: 'not' });
+            }
             at++;
         } else if (char === '"') {
             const [value, next] = readQuoted(text, at);
@@ -123,7 +125,9 @@ function parse(tokens) {
             }
             return inner;
         }
-        return tokens[at++];
+        const term = tokens[at++];
+        // An operator with no value yet, as while typing it, holds back nothing.
+        return term.kind === 'operator' && term.value === '' ? null : term;
     };
     const all = () => {
         const terms = [];
@@ -170,11 +174,12 @@ function problemsOf(node, problems = []) {
 const isSet = value => value !== null && value !== undefined && value !== ''
     && !(Array.isArray(value) && value.length === 0);
 
-function valueText(value) {
+function holds(value, wanted) {
     if (Array.isArray(value)) {
-        return value.map(valueText).join(' ');
+        return value.some(listItem => holds(listItem, wanted));
     }
-    return value !== null && typeof value === 'object' ? JSON.stringify(value) : String(value ?? '');
+    const text = value !== null && typeof value === 'object' ? JSON.stringify(value) : String(value ?? '');
+    return fold(text).includes(wanted);
 }
 
 function fieldMatches(item, name, value) {
@@ -187,7 +192,7 @@ function fieldMatches(item, name, value) {
     if (value === '') {
         return !isSet(field);
     }
-    return isSet(field) && fold(valueText(field)).includes(fold(value));
+    return isSet(field) && holds(field, fold(value));
 }
 
 const namedBy = (record, value) => fold(record.id).includes(value) || fold(record.title).includes(value);
@@ -248,8 +253,7 @@ function matches(node, item, index) {
     case 'field':
         return fieldMatches(item, node.name, node.value);
     case 'operator':
-        // An operator with no value yet, as while typing it, holds back nothing.
-        return node.value === '' || operatorMatches(item, node, index);
+        return operatorMatches(item, node, index);
     default:
         return true;
     }

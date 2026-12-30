@@ -325,11 +325,13 @@ An operation that changes files beyond the open one is planned first, as a chang
 - Only `use` changes: entries and variants keep their own overrides, and what they do not override now comes from the new block, so they may render differently. Pages with `references` get them refreshed.
 - Archived pages and variants keep using the old block, so what they print stays the same.
 - When the new block is built on the old one (a variant of it, say), the variants it is built on keep using the old block, since they would otherwise use themselves; the old block stays its base.
-- Refused when the new block is the same block, is archived, or is of another type, when either does not resolve from the database alone, or when nothing active uses the block.
+- Refused when the new block is the same block, is archived, or is of another type, when either does not resolve from the database alone, or when nothing active uses the block. Also refused when the only active files that use the block are the new block and what it is built on, since they keep using it and nothing would change; Compare refuses such a block when it is picked.
 
 ### Deleting
 
 **Delete** is planned as a change set and shown for review, so the file's contents are seen before they go. A page, or a block nothing uses, is deleted alone, its remarks quoted. A block that pages or variants use is first pushed into them, as **Push into uses** does, so they render as before and no link is left broken; archived pages and variants among them are changed too, marked in the review.
+
+- **A damaged database:** a used block that cannot be read, or does not resolve (a base in its chain is missing, say), cannot be pushed, so it is deleted alone, with a warning naming the files whose links break. A file that cannot be read but whose text links the block counts as using it, here and in **Tools › Retire**, and is named in the same way.
 
 - **Trash:** with `general.trash` on in `config.yaml` (the default), a deleted file moves to `.icv-trash/` in the database, into a folder named after the time it was deleted (in UTC, with `-` for `:`), so a record deleted twice keeps both copies. Obsidian does not show folders whose name starts with a dot. With it off, files are deleted for good. The review says which.
 - **Tools › Trash** lists the trashed files, newest first: **Restore** moves one back under its own id, as it was, metadata included, and is refused while a record of that id exists; **Delete for good** and **Empty trash** delete them, after a question. Restoring brings the file back, not the links that deleting rewrote: a block pushed into its pages when it was deleted comes back used by nothing.

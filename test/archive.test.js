@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { tempDb } from './helpers.js';
+import { Store } from '../src/app/lib/store.js';
 import { startServer } from '../src/app/lib/server.js';
 import { archivedLinkNotes } from '../src/app/lib/archive.js';
 import { archivedAt, parseYaml, withArchived } from '../src/app/lib/record.js';
@@ -139,6 +140,51 @@ test('delete: a page, an unused block, and a used one, which is pushed first', a
     assert.deepEqual(archivedLinkNotes(db.store, 'pages', PAGE), []);
 });
 
+/** The page or block as a file that no longer parses, its links still in its text. */
+async function breakFile(db, collection, id) {
+    const file = path.join(db.dir, 'data', collection, `${id}.icv.md`);
+    const text = await fsp.readFile(file, 'utf8');
+    await fsp.writeFile(file, text.replace(/^---\n/, '---\nfields: [unclosed\n'));
+    return new Store(db.dir).load();
+}
+
+test('delete: a used block that cannot be read, or does not resolve, goes alone, with a warning naming its users', async t => {
+    const db = await tempDb();
+    t.after(() => db.cleanup());
+    const unreadable = await breakFile(db, 'blocks', VARIANT);
+    const plan = planDelete(unreadable, unreadable.get('blocks', VARIANT));
+    assert.deepEqual(plan.changes.map(c => [c.op, c.id]), [['delete', VARIANT]]);
+    assert.equal(plan.notes[0], `Deletes “${VARIANT}”.`);
+    assert.match(plan.warnings[0], /cannot be read, so what it holds cannot be moved into what uses it: “Joseph Joestar — Default \(EN\)” will link to a missing block/);
+
+    const other = await tempDb();
+    t.after(() => other.cleanup());
+    const baseless = await breakFile(other, 'blocks', BASE);
+    const unresolved = planDelete(baseless, baseless.get('blocks', VARIANT));
+    assert.deepEqual(unresolved.changes.map(c => [c.op, c.id]), [['delete', VARIANT]]);
+    assert.match(unresolved.warnings[0], /does not resolve from the database, so what it holds cannot be moved/);
+});
+
+test('delete and retire: a file that cannot be read but links a block counts as using it', async t => {
+    const db = await tempDb();
+    t.after(() => db.cleanup());
+    assert.ok(!retireCandidates(db.store).some(c => c.id === VARIANT));
+    const store = await breakFile(db, 'pages', PAGE);
+    const plan = planDelete(store, store.get('blocks', VARIANT));
+    assert.deepEqual(plan.changes.map(c => [c.op, c.id]), [['delete', VARIANT]]);
+    assert.equal(plan.notes[0], 'Deletes “Speedwagon (Hamon focus)”.');
+    assert.match(plan.warnings[0], new RegExp(`“${PAGE}” cannot be read but links “Speedwagon \\(Hamon focus\\)”, and will link to a missing block`));
+    assert.ok(!retireCandidates(store).some(c => c.id === VARIANT), 'not offered for retiring either');
+});
+
+test('replace: refused when only the replacement, or what it is built on, uses the block', async t => {
+    const db = await tempDb();
+    t.after(() => db.cleanup());
+    await applyChanges(db.store, planArchive(db.store, db.store.get('blocks', 'speedwagon-parody-5mz1rk')).changes);
+    assert.throws(() => planReplaceBlock(db.store, db.store.get('blocks', BASE), db.store.get('blocks', VARIANT)),
+        /only “Speedwagon \(Hamon focus\)”, or what it is built on, uses “Speedwagon Anti-Vampire Programme” among active files/);
+});
+
 test('replace: what uses a block points at another, overrides kept, and the block stays as it was', async t => {
     const db = await tempDb();
     t.after(() => db.cleanup());
@@ -223,8 +269,11 @@ test('retire: candidates are active blocks nothing active uses, and archiving th
     assert.deepEqual(plan.changes.map(c => c.id), [BASE, lone.id], 'variants go only when chosen');
     await applyChanges(db.store, plan.changes);
     assert.ok(!ids().includes(BASE));
-    const again = planArchiveMany(db.store, [{ collection: 'blocks', id: BASE }]);
+    const again = planArchiveMany(db.store, [{ collection: 'blocks', id: BASE }, { collection: 'blocks', id: BASE }]);
     assert.deepEqual(again.changes, []);
-    assert.match(again.notes.join(' '), /1 of those chosen are archived already/);
+    assert.match(again.notes.join(' '), /1 of those chosen are archived already/, 'a file chosen twice counts once');
+    const twice = planArchiveMany(db.store, [{ collection: 'blocks', id: VARIANT }, { collection: 'blocks', id: VARIANT }]);
+    assert.equal(twice.title, 'Archive 1 file');
+    assert.deepEqual(twice.changes.map(c => c.id), [VARIANT]);
     assert.throws(() => planArchiveMany(db.store, []), /choose the files/);
 });

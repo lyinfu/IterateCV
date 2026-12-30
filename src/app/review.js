@@ -55,7 +55,7 @@ function fileView(change, layout) {
  * "cancel", or, given a discardLabel for a red button before the others, "discard".
  * Given an `option` ({label, checked, replan}), a checkbox beside the buttons asks
  * `replan(checked)` for the plan it makes and shows that one, so the dialog always
- * shows what Apply does; the checkbox stays still while a plan is on its way.
+ * shows what Apply does.
  */
 export function reviewChanges(dialog, plan, { applyLabel = 'Apply', discardLabel, option } = {}) {
     return new Promise(resolve => {
@@ -100,8 +100,14 @@ export function reviewChanges(dialog, plan, { applyLabel = 'Apply', discardLabel
 function optionCheckbox({ label, checked, replan }, applyButton, showPlan) {
     const box = el('input', { type: 'checkbox', checked });
     const problem = el('span', { className: 'review-option-problem', role: 'status' });
+    // The box keeps the focus while a plan is on its way; a click meanwhile is undone, and Apply waits.
+    let planning = false;
     box.onchange = async () => {
-        box.disabled = applyButton.disabled = true;
+        if (planning) {
+            box.checked = !box.checked;
+            return;
+        }
+        planning = applyButton.disabled = true;
         problem.textContent = '';
         try {
             showPlan(await replan(box.checked));
@@ -109,7 +115,7 @@ function optionCheckbox({ label, checked, replan }, applyButton, showPlan) {
             box.checked = !box.checked;
             problem.textContent = e.message;
         } finally {
-            box.disabled = applyButton.disabled = false;
+            planning = applyButton.disabled = false;
         }
     };
     return el('span', { className: 'review-option' }, el('label', {}, box, ` ${label}`), problem);

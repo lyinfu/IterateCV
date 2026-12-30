@@ -113,7 +113,9 @@ test('archive: the variants preview leaves archived blocks out, except the open 
     assert.deepEqual(shown(PARODY), [[BASE, 0, false], [PARODY, 1, false]]);
     assert.doesNotMatch(renderVariantsPreview(db.ctx, PARODY).html, /deployed Hamon techniques/);
     assert.deepEqual(shown(VARIANT), [[BASE, 0, false], [VARIANT, 1, true], [PARODY, 1, false]], 'the open block shows though archived');
-    assert.match(renderVariantsPreview(db.ctx, VARIANT).html, /Speedwagon \(Hamon focus\) \(archived\)/);
+    const opened = renderVariantsPreview(db.ctx, VARIANT).html;
+    assert.equal((opened.match(/class="cv-section [^"]*cv-variant--archived/g) ?? []).length, 1, 'the archived one gets a badge');
+    assert.match(opened, /class="cv-section [^"]*cv-variant--open cv-variant--archived/);
     assert.deepEqual(shown(PARODY, { focus: VARIANT }), shown(VARIANT), 'so does the one being edited');
 
     await archive(BASE);

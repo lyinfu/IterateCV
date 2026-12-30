@@ -19,7 +19,7 @@ let closeShown = null;
  */
 export function showContextMenu(sections, { point, anchor }) {
     closeShown?.({ restoreFocus: false });
-    const menu = el('div', { className: 'context-menu', role: 'menu' });
+    const menu = el('div', { className: 'context-menu', role: 'menu', tabIndex: -1 });
     const run = item => {
         close({ restoreFocus: true });
         item.run();
@@ -69,7 +69,8 @@ export function showContextMenu(sections, { point, anchor }) {
 
     document.body.append(menu);
     placeWithinViewport(menu, point);
-    items()[0]?.focus();
+    // With every item unavailable, the menu itself has the focus, so Escape still closes it.
+    (items()[0] ?? menu).focus();
 }
 
 function renderItem({ label, run, title = '', disabled = false }, onRun) {

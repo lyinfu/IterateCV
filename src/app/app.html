@@ -2085,7 +2085,16 @@ function replacementProblem(blockId, item) {
   if (item.error) return `${wanted}: this one cannot be read.`;
   if (item.archived) return `${wanted}: this one is archived.`;
   if (item.type !== block?.type) return `${wanted}: this one is ${typeName(item.type)}.`;
+  if (onlyUsedBy(blockId, item.id)) return `${wanted} that changes something: only this one, or what it is built on, uses it.`;
   return null;
+}
+
+/** Whether every active file that uses the block is `replacementId` or a block it is built on, which keep using the block. */
+function onlyUsedBy(blockId, replacementId) {
+  const chain = new Set();
+  for (let id = replacementId; id && !chain.has(id); id = listedRecord({ collection: "blocks", id })?.uses[0]) chain.add(id);
+  const users = [...state.pages, ...state.blocks].filter(r => !r.archived && r.uses?.includes(blockId));
+  return users.length > 0 && users.every(r => r.collection === "blocks" && chain.has(r.id));
 }
 
 function replacementCandidates(blockId) {

@@ -268,6 +268,22 @@ export class Resolver {
  * base in its chain is missing. A page may still render it from a reference
  * copy, but moving its fields elsewhere would not carry that copy along.
  */
+/** Records that cannot be read but whose text links `id`, so they probably use it: usedBy cannot see into them. */
+export function unreadableUsers(store, id) {
+    return [...store.list(PAGES), ...store.list(BLOCKS)].filter(record => record.error && record.id !== id
+        && (record.yaml.match(/\[\[[^\]]*\]\]/g) ?? []).some(link => parseLink(link) === id));
+}
+
+/** Whether block `id` resolves from the database, its whole `use` chain included. */
+export function resolves(store, id) {
+    try {
+        new Resolver(store).block(id);
+        return true;
+    } catch {
+        return false;
+    }
+}
+
 export function requireResolvable(store, id, doing) {
     try {
         new Resolver(store).block(id);

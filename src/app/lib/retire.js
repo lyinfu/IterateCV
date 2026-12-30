@@ -12,7 +12,7 @@ import { withEntriesReplaced } from './page-source.js';
 import { replaceTopLevelKey, withReferences } from './port.js';
 import { planPushBlock } from './push.js';
 import { archivedAt, nameOf, timestamp, withArchived } from './record.js';
-import { BLOCKS, PAGES, Resolver, requireResolvable } from './resolve.js';
+import { BLOCKS, PAGES, Resolver, requireResolvable, resolves, unreadableUsers } from './resolve.js';
 import { isMapping } from './block-data.js';
 
 const named = record => `“${nameOf(record)}”`;
@@ -122,7 +122,7 @@ export function retireCandidates(store) {
     const verdicts = new Map();
     const usersOf = id => {
         const { pages, blocks: variants } = resolver.usedBy(id);
-        return [...pages.map(p => store.get(PAGES, p)), ...variants.map(v => store.get(BLOCKS, v))].filter(Boolean);
+        return [...pages.map(p => store.get(PAGES, p)), ...variants.map(v => store.get(BLOCKS, v)), ...unreadableUsers(store, id)].filter(Boolean);
     };
     const retires = (block, seen = new Set()) => {
         if (verdicts.has(block.id)) {
@@ -158,7 +158,8 @@ export function planArchiveMany(store, records) {
         throw new AppError('choose the files to archive');
     }
     const at = timestamp();
-    const active = records.map(r => store.require(r.collection, String(r.id))).filter(record => {
+    const chosen = [...new Map(records.map(r => [`${r.collection}/${r.id}`, r])).values()];
+    const active = chosen.map(r => store.require(r.collection, String(r.id))).filter(record => {
         requireReadable(record, 'archived');
         return !archivedAt(record.data);
     });
@@ -169,7 +170,7 @@ export function planArchiveMany(store, records) {
         warnings: [],
         notes: [
             `Archives ${listOf(active)}: each is kept, opens read-only, and still renders wherever it is used.`,
-            ...(active.length < records.length ? [`${records.length - active.length} of those chosen are archived already.`] : []),
+            ...(active.length < chosen.length ? [`${chosen.length - active.length} of those chosen are archived already.`] : []),
         ],
     };
 }
@@ -246,7 +247,10 @@ export function planReplaceBlock(store, block, replacement) {
     const builtOn = variantRecords.filter(v => isActive(v) && underReplacement.has(v.id) && v.id !== replacement.id);
     const inheritsFromBlock = chainIds(store, replacement.id).includes(block.id);
     if (!pagesToChange.length && !variantsToChange.length) {
-        throw new AppError(`nothing active uses ${named(block)}, so there is nothing to point at ${named(replacement)}`);
+        const usedOnlyByReplacement = variantRecords.some(v => isActive(v) && underReplacement.has(v.id));
+        throw new AppError(usedOnlyByReplacement
+            ? `only ${named(replacement)}, or what it is built on, uses ${named(block)} among active files, so nothing would change`
+            : `nothing active uses ${named(block)}, so there is nothing to point at ${named(replacement)}`);
     }
 
     const warnings = [];
@@ -286,23 +290,38 @@ export function planDelete(store, record) {
     const name = named(record);
     const remarks = record.data?.remarks;
     const remarksNote = remarks === undefined ? [] : [`Its remarks are deleted with it: “${remarks}”`];
-    if (record.collection === BLOCKS && !record.error) {
-        const { pages, blocks } = new Resolver(store).usedBy(record.id);
-        if (pages.length || blocks.length) {
-            const pushed = planPushBlock(store, record);
-            return {
-                ...pushed,
-                title: `Delete ${name}`,
-                notes: [`${name} is used, so deleting it moves what it holds into what uses it first, which then renders as before.`, ...pushed.notes, trashNote(store)],
-            };
-        }
-    }
-    return {
+    const plainDelete = (notes, warnings = []) => ({
         title: `Delete ${name}`,
         changes: [deleteChange(record)],
-        warnings: [],
-        notes: [record.collection === PAGES ? `Deletes the page ${name}; the blocks it uses are kept.` : `Nothing uses ${name}.`, ...remarksNote, trashNote(store)],
-    };
+        warnings,
+        notes: [...notes, ...remarksNote, trashNote(store)],
+    });
+    if (record.collection === PAGES) {
+        return plainDelete([`Deletes the page ${name}; the blocks it uses are kept.`]);
+    }
+    const { pages, blocks } = new Resolver(store).usedBy(record.id);
+    const users = [...pages.map(id => store.get(PAGES, id)), ...blocks.map(id => store.get(BLOCKS, id))];
+    const unreadable = unreadableUsers(store, record.id);
+    const unreadableWarnings = unreadable.length
+        ? [`${listOf(unreadable)} cannot be read but ${unreadable.length === 1 ? 'links' : 'link'} ${name}, and will link to a missing block.`]
+        : [];
+    if (users.length && !record.error && resolves(store, record.id)) {
+        const pushed = planPushBlock(store, record);
+        return {
+            ...pushed,
+            title: `Delete ${name}`,
+            warnings: [...pushed.warnings, ...unreadableWarnings],
+            notes: [`${name} is used, so deleting it moves what it holds into what uses it first, which then renders as before.`, ...pushed.notes, trashNote(store)],
+        };
+    }
+    if (users.length) {
+        const why = record.error ? 'cannot be read' : 'does not resolve from the database';
+        return plainDelete([`Deletes ${name}.`], [
+            `${name} ${why}, so what it holds cannot be moved into what uses it: ${listOf(users)} will link to a missing block.`,
+            ...unreadableWarnings,
+        ]);
+    }
+    return plainDelete([unreadable.length ? `Deletes ${name}.` : `Nothing uses ${name}.`], unreadableWarnings);
 }
 
 /** Marks each change to an archived file, so the review can say so. */

@@ -111,8 +111,9 @@
   .split-button > .primary.split-arrow { border-left-color: var(--accent-ink); }
 
   main { display: flex; flex-direction: column; min-width: 0; min-height: 0; height: 100vh; }
-  header { display: flex; gap: 8px; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--line);
-           flex-wrap: wrap; }
+  /* The file on the left, the buttons on the right, on every line they wrap onto. */
+  header { display: flex; gap: 8px; align-items: center; justify-content: flex-end; padding: 10px 14px;
+           border-bottom: 1px solid var(--line); flex-wrap: wrap; }
   header .title { font-weight: 600; margin-right: auto; display: flex; flex-direction: column; min-width: 0; }
   header .title small { font-weight: 400; color: var(--muted); font-family: var(--mono); font-size: 11px; }
   .archived-tag { font-size: 12px; color: var(--warn); background: var(--warn-bg); border: 1px solid currentColor;

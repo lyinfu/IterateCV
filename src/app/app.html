@@ -68,13 +68,13 @@
   #clear-filter[hidden] { display: none; }
   .no-match { color: var(--muted); margin: 4px 6px; }
   #filter-problems { grid-column: 1 / -1; margin: 0; color: var(--err); font-size: 12px; }
-  #filter-help { position: absolute; top: calc(100% + 4px); left: 0; z-index: 3; width: max(100%, 260px); max-height: 60vh;
+  #filter-help { position: absolute; top: calc(100% + 4px); left: 0; z-index: 3; width: 100cqw; max-height: 60vh;
                  overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 6px;
                  padding: 6px 8px; font-size: 12px; box-shadow: 0 4px 14px rgb(0 0 0 / .15); }
   #filter-help[hidden] { display: none; }
   #filter-help p { margin: 4px 2px; color: var(--muted); }
   #filter-help ul { list-style: none; margin: 0 0 4px; padding: 0; }
-  #filter-help button { display: flex; gap: 8px; width: 100%; text-align: left; border: 0; background: none; padding: 3px 4px; }
+  #filter-help button { display: flex; gap: 8px; width: 100%; min-height: 24px; text-align: left; border: 0; background: none; padding: 3px 4px; }
   #filter-help button:hover { background: var(--bg); }
   #filter-help code { white-space: nowrap; }
   #filter-help button span { color: var(--muted); }
@@ -633,15 +633,16 @@ const filterHelpOpen = () => !$("#filter-help").hidden;
 $("#filter").addEventListener("input", e => setFilter(e.target.value));
 $("#filter").addEventListener("keydown", e => {
   if (e.key === "Enter") sidebarItems()[0]?.click();
-  if (e.key !== "Escape") return;
-  if (filterHelpOpen()) showFilterHelp(false);
-  else if (state.filter) setFilter("");
 });
 $("#filter-help-btn").onclick = () => showFilterHelp(!filterHelpOpen());
-$("#filter-help").addEventListener("keydown", e => {
+$(".filter-box").addEventListener("keydown", e => {
   if (e.key !== "Escape") return;
-  showFilterHelp(false);
-  $("#filter-help-btn").focus();
+  if (filterHelpOpen()) {
+    if (e.target.closest("#filter-help")) $("#filter-help-btn").focus();
+    showFilterHelp(false);
+  } else if (e.target === $("#filter") && state.filter) {
+    setFilter("");
+  }
 });
 document.addEventListener("mousedown", e => {
   if (filterHelpOpen() && !e.target.closest(".filter-box")) showFilterHelp(false);

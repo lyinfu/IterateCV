@@ -165,12 +165,17 @@ export function renderBlockPreview({ store, registry, config = {} }, blockId, { 
     return renderPageData({ registry, config, resolver }, `${blockId} (preview)`, previewPageData(resolver, config, blockId, sections, { theme, lang }));
 }
 
-// Marks the open block among its variants; any theme gets it, since the page is never saved.
+// Marks the open block among its variants, and the archived ones; any theme gets it, since the page is never saved.
 function variantsCss(otherVariantsOpacity) {
     return `<style>
 .cv-variant { opacity: ${otherVariantsOpacity}; }
 .cv-variant--open { opacity: 1; box-shadow: -6px 0 0 #2f5d8a; }
-@media print { .cv-variant { opacity: 1; box-shadow: none; } }
+.cv-variant--archived .cv-section__title::after {
+  content: "archived"; margin-left: 0.6em; padding: 0 0.5em; border-radius: 0.7em; vertical-align: 0.15em;
+  font: 500 0.62em/1.5 system-ui, sans-serif; font-style: normal; letter-spacing: 0.02em;
+  color: #6b6b66; background: #efefec;
+}
+@media print { .cv-variant { opacity: 1; box-shadow: none; } .cv-variant--archived .cv-section__title::after { content: none; } }
 </style>`;
 }
 
@@ -200,8 +205,8 @@ export function renderVariantsPreview({ store, registry, config = {} }, blockId,
     }));
     const marked = variants.some(v => v.id === focus) ? focus : blockId;
     const sections = variants.map(v => ({
-        title: `${'↳ '.repeat(v.depth)}${v.title}${v.archived ? ' (archived)' : ''}`,
-        options: { sort: false, class: v.id === marked ? 'cv-variant cv-variant--open' : 'cv-variant' },
+        title: `${'↳ '.repeat(v.depth)}${v.title}`,
+        options: { sort: false, class: ['cv-variant', v.id === marked && 'cv-variant--open', v.archived && 'cv-variant--archived'].filter(Boolean).join(' ') },
         blocks: [{ use: toLink(v.id) }],
     }));
     const rendered = renderPageData({ registry, config, resolver }, `${blockId} (variants)`, previewPageData(resolver, config, blockId, sections, { theme, lang }));

@@ -8,12 +8,12 @@ import { Store, publicRecord } from './store.js';
 import { loadRegistry } from './registry.js';
 import { renderBlockPreview, renderPage, renderVariantsPreview } from './render.js';
 import { BLOCKS, PAGES, Resolver, typeOfNew } from './resolve.js';
-import { planRefreshReferences, withReferences } from './port.js';
+import { planRefreshReferences, planRemoveReferences } from './port.js';
 import { applyChanges } from './changes.js';
 import { planExtractBlock } from './extract.js';
 import { planPushBlock } from './push.js';
 import { checkDatabase } from './doctor.js';
-import { archivedAt, dumpYaml, parseYaml } from './record.js';
+import { archivedAt, parseYaml } from './record.js';
 import { AppError, NotFoundError } from './errors.js';
 import { isSafeName } from './ids.js';
 import { parseLink } from './links.js';
@@ -59,6 +59,7 @@ const MAX_BODY = 2 * 1024 * 1024;
 // Operations that change several files: each plans a change set for review, applied by POST /api/changes.
 const PLANNERS = {
     'refresh-references': (store, body) => planRefreshReferences(store, store.require(PAGES, String(body.page))),
+    'remove-references': (store, body) => planRemoveReferences(store, store.require(PAGES, String(body.page))),
     'extract-block': (store, body) => planExtractBlock(store, store.require(PAGES, String(body.page)), body),
     'push-block': (store, body) => planPushBlock(store, store.require(BLOCKS, String(body.block))),
     archive: (store, body) => planArchive(store, store.require(recordCollection(body), String(body.id)), {
@@ -385,22 +386,6 @@ export async function handle(app, req, res) {
         }
         const copy = await duplicateRecord(store, record, { title: body.title });
         return send(res, 201, publicRecord(copy));
-    }
-
-    // Pages: save a standalone copy as a new page. Refreshing references in place is a plan: refresh-references.
-    if (collection === PAGES && id && action === 'port' && method === 'POST') {
-        const body = await readJson(req);
-        const record = store.require(PAGES, id);
-        if (record.error) {
-            throw new AppError(`page "${id}" cannot be read: ${record.error}`);
-        }
-        if (body.mode === 'copy') {
-            const { data, warnings } = withReferences(store, record.data);
-            data.title = `${data.title ?? id} (standalone)`;
-            const saved = await store.create(PAGES, { yaml: dumpYaml(data) }, { idHint: data.title, fallback: typeOfNew(store, PAGES, data) });
-            return send(res, 201, { record: publicRecord(saved), warnings });
-        }
-        throw new AppError('"mode" must be "copy"');
     }
 
     throw new NotFoundError('not found');

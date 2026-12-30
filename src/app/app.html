@@ -1218,10 +1218,15 @@ async function reviewAndSettle() {
 function linkActions(o, archived) {
   const item = (label, run, title, unavailable) => ({ label, run, title: unavailable || title, disabled: !!unavailable });
   if (o.collection === "pages") {
+    const portable = hasReferences(o);
     return [
-      ...(archived ? [] : [item("Refresh references", refreshReferences, "Review and rewrite this page's references with current copies of its blocks")]),
-      item("Unlink blocks", unlinkBlocks, "Review writing every block this page uses into the page, so it renders as now but no longer changes when they do"),
-      item("Standalone copy", standaloneCopy, "Save a new page that carries every block it uses"),
+      ...(archived ? [] : [
+        item(portable ? "Refresh references" : "Add references", refreshReferences,
+          "Keep the links, and carry up-to-date copies of the blocks, so the page also renders where they are missing"),
+        item("Remove references", removeReferences, "Take the copies of the blocks out; the page keeps its links",
+          !portable && "This page has no references"),
+      ]),
+      item("Unlink blocks", unlinkBlocks, "Write every block into the page: it renders as now and no longer changes when they do"),
     ];
   }
   if (archived) return [];
@@ -2134,6 +2139,19 @@ async function reviewReplacement() {
   }
 }
 
+async function removeReferences() {
+  const o = state.open;
+  if (state.dirty) { banner("Save first.", { error: true }); return; }
+  try {
+    const { outcome } = await reviewAndApply("remove-references", { page: o.id }, { applyLabel: "Remove" });
+    if (outcome !== "applied") return;
+    await openRecord("pages", o.id, { force: true });
+    banner("References removed: the page still links its blocks.");
+  } catch (e) {
+    banner(e.message, { error: true, actions: e.status === 409 ? [["Review again", removeReferences]] : [] });
+  }
+}
+
 async function unlinkBlocks() {
   const o = state.open;
   if (state.dirty) { banner("Save first: the saved page is unlinked.", { error: true }); return; }
@@ -2148,27 +2166,21 @@ async function unlinkBlocks() {
   }
 }
 
-async function standaloneCopy() {
-  const o = state.open;
-  if (state.dirty) { banner("Save first.", { error: true }); return; }
-  try {
-    const { record, warnings } = await api(`/api/data/pages/${encodeURIComponent(o.id)}/port`, { method: "POST", body: { mode: "copy" } });
-    await loadLists();
-    await openRecord("pages", record.id, { force: true });
-    banner(warnings.length ? `Done, with warnings: ${warnings.join("; ")}` : "Standalone copy saved.");
-  } catch (e) {
-    banner(e.message, { error: true });
-  }
+/** Whether the open page carries copies of its blocks, as `references`. */
+function hasReferences(o) {
+  return o.record.data?.references !== undefined;
 }
 
 async function refreshReferences() {
   const o = state.open;
   if (state.dirty) { banner("Save first.", { error: true }); return; }
+  const adding = !hasReferences(o);
   try {
-    const { outcome, plan } = await reviewAndApply("refresh-references", { page: o.id });
+    const { outcome, plan } = await reviewAndApply("refresh-references", { page: o.id }, { applyLabel: adding ? "Add" : "Refresh" });
     const warned = plan.warnings.length ? ` Warnings: ${plan.warnings.join("; ")}` : "";
     if (outcome === "applied") await openRecord("pages", o.id, { force: true });
-    if (outcome !== "cancelled") banner(`${outcome === "applied" ? "References refreshed." : "The references are up to date."}${warned}`);
+    const done = adding ? "References added: the page renders even where its blocks are missing." : "References refreshed.";
+    if (outcome !== "cancelled") banner(`${outcome === "applied" ? done : "The references are up to date."}${warned}`);
   } catch (e) {
     banner(e.message, { error: true, actions: e.status === 409 ? [["Review again", refreshReferences]] : [] });
   }

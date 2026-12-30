@@ -73,6 +73,7 @@
   .filter-chip[aria-pressed="true"] { color: var(--ink); }
   aside li button.archived { font-style: italic; }
   .archived-mark { color: var(--muted); font-size: 11px; font-style: normal; }
+  aside li button.active .archived-mark { color: var(--accent-ink); }
   #filter-problems { grid-column: 1 / -1; margin: 0; color: var(--err); font-size: 12px; }
   #filter-help { position: absolute; top: calc(100% + 4px); left: 0; z-index: 3; width: 100cqw; max-height: 60vh;
                  overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 6px;
@@ -583,7 +584,7 @@ $("#archived-chip").onclick = () => {
   if ($("#archived-chip").hidden) $("#filter").focus();
 };
 
-/** Items as listed: by file name, or newest archived first while the filter asks for is:archived. */
+/** Items as listed, blocks and their variants alike: by file name, or newest archived first while the filter asks for is:archived. */
 function inListOrder(items) {
   if (!state.compiledFilter?.mentions("is", "archived")) return items;
   return [...items].sort((a, b) => (b.archived ?? "").localeCompare(a.archived ?? ""));
@@ -627,7 +628,7 @@ function renderLists() {
     const ids = new Set(items.map(i => i.id));
     const baseOf = i => linkedId(i.use);
     const roots = inListOrder(items.filter(i => !i.use || !ids.has(baseOf(i))));
-    const variantsOf = item => items.filter(i => i.use && baseOf(i) === item.id);
+    const variantsOf = item => inListOrder(items.filter(i => i.use && baseOf(i) === item.id));
     // A block that does not match stays, muted, when a variant of it does, so the variant keeps its place.
     const shown = item => matchesFilter(item) || variantsOf(item).some(shown);
     const list = el("ul");

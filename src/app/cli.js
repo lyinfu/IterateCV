@@ -29,7 +29,7 @@ const USAGE = `usage: node src/app/cli.js <command> [options]
   serve                      start the app (default)
   doctor                     check the database for problems
   render <page> [-o file]    write a page as HTML (stdout without -o)
-  port <page> [-o file]      write a standalone copy of a page, with every block it uses
+  port <page> [-o file]      write a portable copy of a page, carrying every block it uses
   migrate <vault> --to <dir> migrate a v1 (Obsidian) vault into a v2 database; the vault is only read
       --blocks <folder>      v1 block notes, in the vault (default: "600 Elements")
       --pages <folder>       v1 CVs and layouts, in the vault (default: "700 Applications")

@@ -91,9 +91,9 @@ test('API: list, read, preview, create, update with conflicts, port, render', as
     assert.deepEqual(push.changes.map(c => [c.op, c.id]), [['update', 'parody-en-7xn4dq'], ['delete', 'speedwagon-parody-5mz1rk']]);
     assert.equal((await call('/api/plans/push-block', { method: 'POST', body: { block: 'nothing' } })).status, 404);
 
-    const copy = await call('/api/data/pages/default-en-3fr8ws/port', { method: 'POST', body: { mode: 'copy' } });
-    assert.equal(copy.status, 201);
-    assert.match(copy.body.record.yaml, /references:/);
+    const withCopies = (await call('/api/plans/refresh-references', { method: 'POST', body: { page: 'default-en-3fr8ws' } })).body;
+    assert.match(withCopies.changes[0].yaml, /references:/);
+    assert.equal((await call('/api/plans/remove-references', { method: 'POST', body: { page: 'default-en-3fr8ws' } })).status, 400, 'none to remove');
 
     const cv = await call('/api/data/pages', { method: 'POST', body: { data: { type: 'cv', title: 'New CV', sections: [] } } });
     assert.equal(cv.status, 201);

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { loadAppModules, tempDb } from './helpers.js';
 import { changedWords, diffLines, foldUnchanged, sideBySide } from '../src/app/lib/line-diff.js';
 import { applyChanges, createChange, deleteChange, updateChange } from '../src/app/lib/changes.js';
-import { planRefreshReferences } from '../src/app/lib/port.js';
+import { planRefreshReferences, planRemoveReferences } from '../src/app/lib/port.js';
 
 const { review } = await loadAppModules();
 const kinds = lines => lines.map(l => (l.kind === 'skipped' ? `…${l.count}` : `${SIGN[l.kind]}${l.text}`));
@@ -97,6 +97,17 @@ test('refresh references: a plan with the page\'s new references, empty once the
 
     await applyChanges(db.store, plan.changes);
     assert.deepEqual(planRefreshReferences(db.store, db.store.get('pages', 'parody-en-7xn4dq')).changes, []);
+});
+
+test('remove references: the page as it was before it had them, still linking its blocks', async t => {
+    const db = await tempDb();
+    t.after(db.cleanup);
+    const page = db.store.get('pages', 'parody-en-7xn4dq');
+    assert.throws(() => planRemoveReferences(db.store, page), /has no references to remove/);
+    await applyChanges(db.store, planRefreshReferences(db.store, page).changes);
+    const plan = planRemoveReferences(db.store, db.store.get('pages', 'parody-en-7xn4dq'));
+    assert.deepEqual(plan.changes.map(c => c.op), ['update']);
+    assert.equal(plan.changes[0].yaml.replace(/\s+$/, ''), page.yaml.replace(/\s+$/, ''));
 });
 
 test('review: a summary of the change set, and each change as a diff', () => {

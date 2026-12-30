@@ -90,7 +90,7 @@ New settings may be added to `config.example.yaml` over time. Settings missing f
 npm test
 npm run doctor                   # Check the whole database
 node src/app/cli.js render <page-id> -o cv.html
-node src/app/cli.js port <page-id> -o standalone.icv.md
+node src/app/cli.js port <page-id> -o portable.icv.md
 node src/app/cli.js upgrade --dry-run   # After updating the app: show what upgrading your database would change
 node src/app/cli.js upgrade --dry-run --as-patch upgrade.patch   # The same, as a patch file to open in a diff viewer
 node src/app/cli.js upgrade --apply --backup <folder>   # Confirm a checklist, copy the database into <folder>, then upgrade it
@@ -170,7 +170,7 @@ Reuse a block's content with the `use` keyword. Entries in `fields` can be parti
 - [Custom block types](docs/block-types.md)
 - [Custom themes](docs/themes.md)
 - [Sorting options](docs/tech-specs.md#sorting)
-- [Standalone pages](docs/tech-specs.md#standalone-pages-references) for exporting data
+- [Portable pages](docs/tech-specs.md#portable-pages-references), which carry copies of their blocks, for taking a page elsewhere and back
 - [**Doctor**](docs/tech-specs.md#fault-tolerance-mechanism) for error detection
 - [**Compare**](docs/tech-specs.md#the-app) to see how two pages or blocks differ
 

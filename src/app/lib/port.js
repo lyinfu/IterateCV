@@ -1,6 +1,7 @@
-// Makes a page standalone: `references` gets a complete copy of every block
+// Makes a page portable: `references` gets a complete copy of every block
 // the page uses, resolved through its `use` chain, so the page renders with
-// no other record present. `sections` and every other key stay as written.
+// no other record present, while it still links its blocks. `sections` and
+// every other key stay as written.
 // The page's `settings` control what is copied (see withReferences).
 import { Resolver, findReference, isHiddenType, snapshot } from './resolve.js';
 import { toLink } from './links.js';
@@ -68,8 +69,24 @@ export function planRefreshReferences(store, record) {
     }
     const { yaml, warnings } = refreshReferencesSource(store, record);
     return {
-        title: `Refresh the references of ${nameOf(record)}`,
+        title: record.data.references === undefined ? `Add references to ${nameOf(record)}` : `Refresh the references of ${nameOf(record)}`,
         changes: sameSource(yaml, record.yaml) ? [] : [updateChange(record, yaml)],
         warnings,
+    };
+}
+
+/** A change set that takes the page's `references` out, once a portable copy has served; it still links its blocks. */
+export function planRemoveReferences(store, record) {
+    if (record.error) {
+        throw new AppError(`page "${record.id}" cannot be read: ${record.error}`);
+    }
+    if (record.data.references === undefined) {
+        throw new AppError(`${nameOf(record)} has no references to remove`);
+    }
+    return {
+        title: `Remove the references of ${nameOf(record)}`,
+        changes: [updateChange(record, spliceTopLevelKey(record.yaml, 'references', []))],
+        warnings: [],
+        notes: ['The page keeps linking its blocks; it no longer renders where they are missing.'],
     };
 }

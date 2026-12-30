@@ -1197,7 +1197,7 @@ function restoreCaret({ inText, start, end, scrollTop }) {
 
 /** Opens `sections` (see /context-menu.js) under the split button whose arrow is `arrow`. */
 async function showSplitMenu(arrow, sections) {
-  const { left, bottom } = arrow.parentElement.getBoundingClientRect();
+  const { left, bottom } = (arrow.closest(".split-button") ?? arrow).getBoundingClientRect();
   const { showContextMenu } = await import("/context-menu.js");
   showContextMenu(sections, { point: { x: left, y: bottom + 2 }, anchor: arrow });
 }
@@ -1212,6 +1212,30 @@ async function reviewAndSettle() {
   const answer = await reviewUnsaved();
   if (answer === "apply") await save();
   else if (answer === "discard") await openRecord(state.open.collection, state.open.id, { force: true });
+}
+
+/** The Links menu's items for the open file; an item that cannot run now says why. */
+function linkActions(o, archived) {
+  const item = (label, run, title, unavailable) => ({ label, run, title: unavailable || title, disabled: !!unavailable });
+  if (o.collection === "pages") {
+    return [
+      ...(archived ? [] : [item("Refresh references", refreshReferences, "Review and rewrite this page's references with current copies of its blocks")]),
+      item("Unlink blocks", unlinkBlocks, "Review writing every block this page uses into the page, so it renders as now but no longer changes when they do"),
+      item("Standalone copy", standaloneCopy, "Save a new page that carries every block it uses"),
+    ];
+  }
+  if (archived) return [];
+  const users = [
+    ...(o.record.usedBy?.pages ?? []).map(id => ({ collection: "pages", id })),
+    ...(o.record.usedBy?.blocks ?? []).map(id => ({ collection: "blocks", id })),
+  ];
+  const usedByActive = users.some(user => !listedRecord(user)?.archived);
+  return [
+    item("Push into uses", pushBlock, "Review moving this block's fields into the pages and variants that use it, then deleting it",
+      !users.length && "Nothing uses this block"),
+    item("Replace with…", replaceBlock, "Compare this block with another, then review pointing what uses it at that one",
+      !usedByActive && "Nothing active uses this block"),
+  ];
 }
 
 function renderToolbar() {
@@ -1235,29 +1259,14 @@ function renderToolbar() {
   bar.append(btn("Revert", () => openRecord(o.collection, o.id, { force: true })));
   const action = key => fileActionButton(key, o);
   bar.append(action("duplicate"));
-  if (o.collection === "blocks") {
-    bar.append(action("newVariant"));
-    const used = o.record.usedBy && (o.record.usedBy.pages.length || o.record.usedBy.blocks.length);
-    if (!archived) {
-      bar.append(btn("Push into uses", pushBlock, {
-        disabled: !used,
-        title: used ? "Review moving this block's fields into the pages and variants that use it, then deleting it" : "Nothing uses this block",
-      }));
-      const usedByActive = [
-        ...(o.record.usedBy?.pages ?? []).map(id => ({ collection: "pages", id })),
-        ...(o.record.usedBy?.blocks ?? []).map(id => ({ collection: "blocks", id })),
-      ].some(user => !listedRecord(user)?.archived);
-      bar.append(btn("Replace with…", replaceBlock, {
-        disabled: !usedByActive,
-        title: usedByActive ? "Compare this block with another, then review pointing what uses it at that one" : "Nothing active uses this block",
-      }));
-    }
-    bar.append(action("copyLink"));
-  } else if (o.collection === "pages") {
-    if (!archived) bar.append(btn("Refresh references", refreshReferences, { title: "Review and rewrite this page's references with current copies of its blocks" }));
-    bar.append(btn("Unlink blocks", unlinkBlocks, { title: "Review writing every block this page uses into the page, so it renders as now but no longer changes when they do" }));
-    bar.append(btn("Standalone copy", standaloneCopy, { title: "Save a new page that carries every block it uses" }));
+  if (o.collection === "blocks") bar.append(action("newVariant"));
+  const links = linkActions(o, archived);
+  if (links.length) {
+    const linksButton = btn("Links ▾", () => showSplitMenu(linksButton, [links]), {
+      title: "Change how this file links to blocks and pages", ariaHasPopup: "menu" });
+    bar.append(linksButton);
   }
+  if (o.collection === "blocks") bar.append(action("copyLink"));
   bar.append(action(archived ? "unarchive" : "archive"));
   bar.append(action("remove"));
 }

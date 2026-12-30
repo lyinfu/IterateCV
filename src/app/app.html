@@ -395,12 +395,12 @@
               aria-controls="filter-help">?</button>
       <div id="filter-help" role="region" aria-label="How to filter" hidden></div>
     </div>
-    <p id="filter-problems" role="status" hidden></p>
-    <div class="filter-chips"><button class="small filter-chip" id="archived-chip" hidden></button></div>
     <span class="history">
       <button class="history-button" id="back" aria-label="Back" disabled>‹</button>
       <button class="history-button" id="forward" aria-label="Forward" disabled>›</button>
     </span>
+    <p id="filter-problems" role="status" hidden></p>
+    <div class="filter-chips"><button class="small filter-chip" id="archived-chip" hidden></button></div>
   </div>
   <section>
     <h2>Pages <button class="small" id="new-page">+ New</button></h2>
@@ -441,7 +441,8 @@ const state = {
   // The sidebar's filter as typed, and compiled by /record-filter.js with what it knows of every record.
   filter: "", recordFilter: null, compiledFilter: null, filterIndex: null,
   // Archived files are left out of the sidebar until the chip under the filter shows them; on again at every reload.
-  hideArchived: true,
+  // The chip itself shows only once something is archived here, or while archived files are shown.
+  hideArchived: true, archivedSinceLoad: false,
   // The files opened, oldest first, and the place of the open one, as in a browser's history.
   visits: [], visitAt: -1,
   previewTimer: null, previewSeq: 0, lastPreviewHtml: "",
@@ -568,7 +569,7 @@ function renderArchivedChip() {
   const chip = $("#archived-chip");
   const count = [...state.pages, ...state.blocks].filter(r => r.archived).length;
   const asked = !!state.compiledFilter?.mentions("is", "archived");
-  chip.hidden = !count || asked;
+  chip.hidden = !count || asked || (state.hideArchived && !state.archivedSinceLoad);
   chip.setAttribute("aria-pressed", String(state.hideArchived));
   chip.textContent = state.hideArchived ? `Archived hidden (${count}) ×` : "Hide archived";
   chip.title = state.hideArchived ? "Show archived files in the lists too" : "Leave archived files out of the lists again";
@@ -577,6 +578,7 @@ function renderArchivedChip() {
 $("#archived-chip").onclick = () => {
   state.hideArchived = !state.hideArchived;
   renderLists();
+  if ($("#archived-chip").hidden) $("#filter").focus();
 };
 
 /** Items as listed: by file name, or newest archived first while the filter asks for is:archived. */
@@ -2359,6 +2361,7 @@ async function setArchived(target, archived) {
       return;
     }
     await api("/api/changes", { method: "POST", body: { changes: plan.changes } });
+    if (archived) state.archivedSinceLoad = true;
     if (isOpen) await openRecord(target.collection, target.id, { force: true, remember: false });
     else await loadLists();
     const name = listedRecord(target)?.title || target.id;
@@ -2515,6 +2518,7 @@ async function archiveCandidates(ids) {
   try {
     const { outcome, applied } = await reviewAndApply("archive-many", { records: ids.map(id => ({ collection: "blocks", id })) }, { applyLabel: "Archive" });
     if (outcome !== "applied") return;
+    state.archivedSinceLoad = true;
     await loadLists();
     await showRetire();
     banner(`Archived ${applied.length} block(s).`, { actions: [["Browse the archive", browseArchive]] });

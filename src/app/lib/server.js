@@ -67,9 +67,7 @@ const PLANNERS = {
     'archive-many': (store, body) => planArchiveMany(store, (Array.isArray(body.records) ? body.records : []).map(r => ({ collection: recordCollection(r), id: r.id }))),
     delete: (store, body) => planDelete(store, store.require(recordCollection(body), String(body.id))),
     'unlink-blocks': (store, body) => planUnlinkBlocks(store, store.require(PAGES, String(body.page))),
-    'replace-block': (store, body) => planReplaceBlock(store, store.require(BLOCKS, String(body.block)), store.get(BLOCKS, String(body.with ?? '')), {
-        archive: body.archive !== false,
-    }),
+    'replace-block': (store, body) => planReplaceBlock(store, store.require(BLOCKS, String(body.block)), store.get(BLOCKS, String(body.with ?? ''))),
 };
 // The server is for this machine only: there is no setting to listen elsewhere.
 const LISTEN_HOST = '127.0.0.1';

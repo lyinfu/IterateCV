@@ -139,28 +139,25 @@ test('delete: a page, an unused block, and a used one, which is pushed first', a
     assert.deepEqual(archivedLinkNotes(db.store, 'pages', PAGE), []);
 });
 
-test('replace: what uses a block points at another, overrides kept, then it is archived', async t => {
+test('replace: what uses a block points at another, overrides kept, and the block stays as it was', async t => {
     const db = await tempDb();
     t.after(() => db.cleanup());
     const PARODY = 'speedwagon-parody-5mz1rk';
     const before = db.store.get('pages', PAGE);
     const plan = planReplaceBlock(db.store, db.store.get('blocks', VARIANT), db.store.get('blocks', PARODY));
-    assert.equal(plan.title, 'Replace “Speedwagon (Hamon focus)” with “Speedwagon (parody)”, then archive it');
-    assert.deepEqual(plan.changes.map(c => [c.op, c.id]), [['update', PAGE], ['update', VARIANT]]);
+    assert.equal(plan.title, 'Replace “Speedwagon (Hamon focus)” with “Speedwagon (parody)”');
+    assert.deepEqual(plan.changes.map(c => [c.op, c.id]), [['update', PAGE]]);
     const pageAfter = parseYaml(plan.changes[0].yaml);
     const entries = pageAfter.sections.flatMap(s => s.blocks);
     assert.ok(entries.some(e => e.use === `[[${PARODY}.icv]]`));
     assert.ok(!entries.some(e => e.use === `[[${VARIANT}.icv]]`));
     const changedLines = plan.changes[0].yaml.split('\n').filter(line => !before.yaml.split('\n').includes(line));
     assert.ok(changedLines.every(line => line.includes(PARODY)), 'only the use lines change');
-    assert.ok(archivedAt(parseYaml(plan.changes[1].yaml)));
     assert.match(plan.notes[0], /Points 1 page entry that used .* at .*overrides are kept/);
 
-    const only = planReplaceBlock(db.store, db.store.get('blocks', VARIANT), db.store.get('blocks', PARODY), { archive: false });
-    assert.deepEqual(only.changes.map(c => c.id), [PAGE]);
-    await applyChanges(db.store, only.changes);
-    assert.throws(() => planReplaceBlock(db.store, db.store.get('blocks', VARIANT), db.store.get('blocks', PARODY), { archive: false }),
-        /nothing active uses/);
+    await applyChanges(db.store, plan.changes);
+    assert.equal(archivedAt(db.store.get('blocks', VARIANT).data), null);
+    assert.throws(() => planReplaceBlock(db.store, db.store.get('blocks', VARIANT), db.store.get('blocks', PARODY)), /nothing active uses/);
 });
 
 test('replace: variants move to the new block, except those it is built on, and archived files stay', async t => {
@@ -170,7 +167,7 @@ test('replace: variants move to the new block, except those it is built on, and 
     await db.store.update('pages', parodyPage.id, { yaml: withArchived(parodyPage.yaml, parodyPage.data, '2026-12-29T10:00:00.000Z') }, { rev: parodyPage.rev });
     // Replacing the base with one of its own variants: the other variant moves onto it.
     const plan = planReplaceBlock(db.store, db.store.get('blocks', BASE), db.store.get('blocks', VARIANT));
-    assert.deepEqual(plan.changes.map(c => [c.op, c.id]), [['update', 'speedwagon-parody-5mz1rk'], ['update', BASE]]);
+    assert.deepEqual(plan.changes.map(c => [c.op, c.id]), [['update', 'speedwagon-parody-5mz1rk']]);
     assert.equal(parseYaml(plan.changes[0].yaml).use, `[[${VARIANT}.icv]]`);
     assert.match(plan.notes.join(' '), /inherits from “Speedwagon Anti-Vampire Programme”, which stays its base/);
 
@@ -182,7 +179,7 @@ test('replace: variants move to the new block, except those it is built on, and 
     assert.throws(() => planReplaceBlock(db.store, db.store.get('blocks', VARIANT), null), /choose the block/);
 
     // The archived page keeps using the parody variant it used.
-    assert.throws(() => planReplaceBlock(db.store, db.store.get('blocks', 'speedwagon-parody-5mz1rk'), db.store.get('blocks', VARIANT), { archive: false }),
+    assert.throws(() => planReplaceBlock(db.store, db.store.get('blocks', 'speedwagon-parody-5mz1rk'), db.store.get('blocks', VARIANT)),
         /nothing active uses/, 'the archived page keeps using the block it used');
 });
 

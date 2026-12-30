@@ -336,6 +336,10 @@
   .review-head { display: flex; gap: 10px; align-items: baseline; }
   .review-summary { color: var(--muted); }
   .review-head .diff-layout-switch { margin-left: auto; }
+  .review-plan-notes { display: contents; }
+  /* An option that changes the plan, at the start of the buttons' row. */
+  .review-option { margin-right: auto; display: flex; gap: 8px; align-items: center; }
+  .review-option-problem { color: var(--err); }
   /* Side by side or inline, as two joined buttons; the chosen one is pressed. */
   .diff-layout-switch { display: flex; }
   .diff-layout-switch button { padding: 2px 10px; }
@@ -1236,6 +1240,14 @@ function renderToolbar() {
         disabled: !used,
         title: used ? "Review moving this block's fields into the pages and variants that use it, then deleting it" : "Nothing uses this block",
       }));
+      const usedByActive = [
+        ...(o.record.usedBy?.pages ?? []).map(id => ({ collection: "pages", id })),
+        ...(o.record.usedBy?.blocks ?? []).map(id => ({ collection: "blocks", id })),
+      ].some(user => !listedRecord(user)?.archived);
+      bar.append(btn("Replace with…", replaceBlock, {
+        disabled: !usedByActive,
+        title: usedByActive ? "Compare this block with another, then review pointing what uses it at that one" : "Nothing active uses this block",
+      }));
     }
     bar.append(action("copyLink"));
   } else if (o.collection === "pages") {
@@ -1243,14 +1255,7 @@ function renderToolbar() {
     bar.append(btn("Unlink blocks", unlinkBlocks, { title: "Review writing every block this page uses into the page, so it renders as now but no longer changes when they do" }));
     bar.append(btn("Standalone copy", standaloneCopy, { title: "Save a new page that carries every block it uses" }));
   }
-  if (o.collection === "blocks" && !archived) {
-    const archiveMenu = btn("▾", () => showSplitMenu(archiveMenu, [[
-      { label: "Replace with…, then archive", title: "Point what uses this block at another block, then archive this one", run: replaceBlock },
-    ]]), { className: "split-arrow", title: "More ways to archive", ariaLabel: "More ways to archive", ariaHasPopup: "menu" });
-    bar.append(el("span", { className: "split-button" }, action("archive"), archiveMenu));
-  } else {
-    bar.append(action(archived ? "unarchive" : "archive"));
-  }
+  bar.append(action(archived ? "unarchive" : "archive"));
   bar.append(action("remove"));
 }
 
@@ -2096,23 +2101,21 @@ function replacementChooser() {
   return el("label", { className: "compare-chooser" }, "Replace with", chooser);
 }
 
-/** Reviews pointing what uses the block at the one on the right, then archiving it unless "Replace only". */
+/** Reviews pointing what uses the block at the one on the right; archiving or deleting it is left for afterwards. */
 async function reviewReplacement() {
   const { id } = replacing;
   const replacement = compared.right.id;
   try {
-    const planReplace = archive => api("/api/plans/replace-block", { method: "POST", body: { block: id, with: replacement, archive } });
-    let plan = await planReplace(true);
-    const { reviewChanges } = await import("/review.js");
-    const choice = await reviewChanges($("#review"), plan, { applyLabel: "Replace and archive", alternativeLabel: "Replace only" });
-    if (choice === "alternative") plan = await planReplace(false);
-    else if (choice !== "apply") return;
-    if (!plan.changes.length) return;
-    const { applied } = await api("/api/changes", { method: "POST", body: { changes: plan.changes } });
+    const { outcome, plan } = await reviewAndApply("replace-block", { block: id, with: replacement }, { applyLabel: "Replace" });
+    if (outcome !== "applied") return;
     await openRecord("blocks", id, { force: true, remember: false });
-    const moved = applied.filter(a => a.op === "update" && a.id !== id).length;
-    banner(`Pointed ${moved} file(s) at the new block${choice === "alternative" ? "" : ", and archived this one"}.`, {
-      actions: [["Open the new block", () => openRecord("blocks", replacement)]],
+    const block = { collection: "blocks", id };
+    banner([`Pointed ${plan.changes.length} file(s) at the new block.`, ...plan.notes.slice(1)].join(" "), {
+      actions: [
+        ["Archive", () => setArchived(block, true)],
+        ["Delete…", () => remove(block)],
+        ["Open the new block", () => openRecord("blocks", replacement)],
+      ],
     });
   } catch (e) {
     banner(e.message, { error: true, actions: e.status === 409 ? [["Try again", reviewReplacement]] : [] });
@@ -2331,7 +2334,7 @@ function openIsArchived() {
 
 /**
  * Archives or unarchives a file. Archiving a block that has variants nothing active uses
- * shows them for review, archived with it, or not with "this block only"; anything else is applied at once.
+ * shows them for review, archived with it unless "Also archive" is unticked; anything else is applied at once.
  */
 async function setArchived(target, archived) {
   const isOpen = isOpenRecord(target);
@@ -2343,9 +2346,13 @@ async function setArchived(target, archived) {
     let plan = await planArchive(true);
     if (plan.changes.length > 1) {
       const { reviewChanges } = await import("/review.js");
-      const answer = await reviewChanges($("#review"), plan, { applyLabel: "Archive", alternativeLabel: "Archive this block only" });
-      if (answer === "alternative") plan = await planArchive(false);
-      else if (answer !== "apply") return;
+      const variants = plan.changes.length - 1;
+      const answer = await reviewChanges($("#review"), plan, { applyLabel: "Archive", option: {
+        label: `Also archive its ${variants} variant${variants === 1 ? "" : "s"}`,
+        checked: true,
+        replan: async withVariants => (plan = await planArchive(withVariants)),
+      } });
+      if (answer !== "apply") return;
     }
     if (!plan.changes.length) {
       banner(plan.notes[0] ?? "Nothing to change.");

@@ -16,10 +16,12 @@ let closeShown = null;
 /**
  * Shows a menu of `sections` at `point` ({x, y} in the viewport), opened from `anchor`.
  * Each section is a list of items ({label, run, title?, disabled?}) and groups ({label, items}).
+ * A disabled item can still be reached and is announced as unavailable, its title as the reason;
+ * choosing it does nothing.
  */
 export function showContextMenu(sections, { point, anchor }) {
     closeShown?.({ restoreFocus: false });
-    const menu = el('div', { className: 'context-menu', role: 'menu', tabIndex: -1 });
+    const menu = el('div', { className: 'context-menu', role: 'menu' });
     const run = item => {
         close({ restoreFocus: true });
         item.run();
@@ -28,11 +30,11 @@ export function showContextMenu(sections, { point, anchor }) {
         if (index) menu.append(el('div', { className: 'context-menu__separator', role: 'separator' }));
         for (const entry of section) menu.append(entry.items ? renderGroup(entry, run) : renderItem(entry, run));
     });
-    const items = () => [...menu.querySelectorAll('[role="menuitem"]:not(:disabled)')];
+    const items = () => [...menu.querySelectorAll('[role="menuitem"]')];
 
     // The item under the pointer takes the focus, so one item is marked, however it was reached.
     menu.addEventListener('pointermove', e => {
-        const item = e.target.closest('[role="menuitem"]:not(:disabled)');
+        const item = e.target.closest('[role="menuitem"]');
         if (item && item !== document.activeElement) item.focus();
     });
     menu.addEventListener('keydown', e => {
@@ -69,12 +71,21 @@ export function showContextMenu(sections, { point, anchor }) {
 
     document.body.append(menu);
     placeWithinViewport(menu, point);
-    // With every item unavailable, the menu itself has the focus, so Escape still closes it.
-    (items()[0] ?? menu).focus();
+    items()[0]?.focus();
 }
 
 function renderItem({ label, run, title = '', disabled = false }, onRun) {
-    return el('button', { type: 'button', role: 'menuitem', tabIndex: -1, textContent: label, title, disabled, onclick: () => onRun({ run }) });
+    const item = el('button', { type: 'button', role: 'menuitem', tabIndex: -1, textContent: label, title,
+        onclick: () => { if (!disabled) onRun({ run }); } });
+    if (disabled) {
+        item.setAttribute('aria-disabled', 'true');
+        if (title) {
+            const reason = el('span', { className: 'context-menu__reason', id: `context-menu-reason-${crypto.randomUUID()}`, textContent: title, hidden: true });
+            item.append(reason);
+            item.setAttribute('aria-describedby', reason.id);
+        }
+    }
+    return item;
 }
 
 function renderGroup({ label, items }, onRun) {

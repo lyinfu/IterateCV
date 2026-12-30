@@ -244,7 +244,6 @@
   .notes ul { margin: 0; padding-left: 18px; }
   .notes li.warning { color: var(--warn); }
   .notes li.error { color: var(--err); }
-  .notes a { color: var(--accent); cursor: pointer; }
   .preview { display: grid; min-width: 0; min-height: 0; border-left: 1px solid var(--line);
              grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto;
              grid-template-areas: "bar" "frame" "frame-zoombar"; }
@@ -303,14 +302,12 @@
   #trash th, #retire th { text-align: left; color: var(--muted); font-weight: 500; padding: 4px 8px; }
   #trash td, #retire td { border-bottom: 1px solid var(--line); padding: 6px 8px; vertical-align: top; }
   #trash td small, #retire td small:not(.archived-mark) { color: var(--muted); font-family: var(--mono); }
-  #retire a { color: var(--accent); cursor: pointer; }
   .trash-actions { white-space: nowrap; text-align: right; }
   .trash-actions button + button { margin-left: 4px; }
   .trash-off { color: var(--warn); }
   #doctor td { border-bottom: 1px solid var(--line); padding: 4px 8px; vertical-align: top; }
   #doctor td.level-error { color: var(--err); }
   #doctor td.level-warning { color: var(--warn); }
-  #doctor a { color: var(--accent); cursor: pointer; }
   dialog { border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); min-width: 340px; }
   dialog form { display: grid; gap: 10px; }
   .dialog-title { font-size: inherit; margin: 0; }
@@ -318,6 +315,9 @@
   dialog menu { display: flex; justify-content: flex-end; gap: 8px; margin: 6px 0 0; padding: 0; }
   dialog p { margin: 0; }
   button.danger { color: var(--err); }
+  /* Opens a file: looks like a link, and is a button, so Tab reaches it and Enter or Space opens it. */
+  button.file-link { border: 0; background: none; padding: 0; border-radius: 0; color: var(--accent); text-align: left; }
+  button.file-link:hover { text-decoration: underline; }
   button.link { border: 0; background: none; padding: 0; color: var(--accent); text-decoration: underline; font-style: italic; font-weight: bold; }
   /* Sidebar context menu: never taller than the window, so every item can be reached; focusing an item scrolls it into view. */
   .context-menu { position: fixed; z-index: 10; min-width: 200px; max-height: calc(100vh - 8px); overflow-y: auto; padding: 4px;
@@ -325,6 +325,7 @@
                   border: 1px solid var(--line); border-radius: 7px; box-shadow: 0 4px 16px rgba(0, 0, 0, .16); }
   .context-menu [role="menuitem"] { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 4px 10px; border-radius: 4px; }
   /* The outline is transparent, so it shows only where forced colours replace the background. */
+  .context-menu [role="menuitem"][aria-disabled="true"] { opacity: .5; cursor: default; }
   .context-menu [role="menuitem"]:focus { background: var(--accent); color: var(--accent-ink); outline: 2px solid transparent; outline-offset: -2px; }
   .context-menu [role="group"] [role="menuitem"] { padding-left: 22px; }
   .context-menu__heading { padding: 4px 10px 2px; color: var(--muted); font-size: 11px; }
@@ -1214,6 +1215,10 @@ async function reviewAndSettle() {
   else if (answer === "discard") await openRecord(state.open.collection, state.open.id, { force: true });
 }
 
+function fileLink(text, { collection, id }, props = {}) {
+  return el("button", { type: "button", className: "file-link", textContent: text, onclick: () => openRecord(collection, id), ...props });
+}
+
 /** The Links menu's items for the open file; an item that cannot run now says why. */
 function linkActions(o, archived) {
   const item = (label, run, title, unavailable) => ({ label, run, title: unavailable || title, disabled: !!unavailable });
@@ -1961,7 +1966,7 @@ function renderNotes(errors, warnings) {
     const { pages, blocks } = o.record.usedBy;
     const links = (collection, ids) => ids.flatMap((id, i) => [
       i ? ", " : "",
-      el("a", { textContent: id, onclick: () => openRecord(collection, id) }),
+      fileLink(id, { collection, id }),
     ]);
     notes.append(el("h4", { textContent: "Used by" }), el("div", {},
       pages.length || blocks.length ? "" : "nothing yet",
@@ -1973,7 +1978,7 @@ function renderNotes(errors, warnings) {
   if (state.previewVariants) {
     notes.append(el("h4", { textContent: "In this preview" }), el("ul", {}, ...state.previewVariants.map(v => el("li",
       { style: `padding-left: ${v.depth * 14}px` },
-      o.collection === "blocks" && v.id === o.id ? el("strong", { textContent: v.title }) : el("a", { textContent: v.title, onclick: () => openRecord("blocks", v.id) }),
+      o.collection === "blocks" && v.id === o.id ? el("strong", { textContent: v.title }) : fileLink(v.title, { collection: "blocks", id: v.id }),
       el("small", { textContent: v.pages.length ? ` — in ${v.pages.map(p => p.title).join(", ")}` : " — in no page" }),
     ))));
   }
@@ -2492,7 +2497,7 @@ async function showDoctor() {
   const { issues } = await api("/api/doctor");
   const rows = issues.map(i => el("tr", {},
     el("td", { className: `level-${i.level}`, textContent: i.level }),
-    el("td", {}, i.id && i.collection !== "definitions" ? el("a", { textContent: `${i.collection}/${i.id}`, onclick: () => openRecord(i.collection, i.id) }) : i.collection),
+    el("td", {}, i.id && i.collection !== "definitions" ? fileLink(`${i.collection}/${i.id}`, i) : i.collection),
     el("td", { textContent: i.message })));
   $("#work").replaceChildren(el("div", { id: "doctor", className: "tool-page" },
     issues.length ? el("table", {}, ...rows) : el("p", { textContent: "No issues found." })));
@@ -2511,30 +2516,33 @@ async function showRetire() {
   const chosen = new Set();
   const archiveChosen = el("button", { className: "primary", textContent: "Archive chosen…", disabled: true,
     onclick: () => archiveCandidates([...chosen]) });
+  const boxes = [];
+  const all = el("input", { type: "checkbox", ariaLabel: "Choose all", onchange: () => {
+    for (const box of boxes) box.checked = all.checked;
+    candidates.forEach(c => choose(c.id, all.checked));
+  } });
+  // "Choose all" is ticked when every block is chosen, and partly ticked when some are.
   const showChosen = () => {
     archiveChosen.disabled = !chosen.size;
     archiveChosen.textContent = chosen.size ? `Archive ${chosen.size} chosen…` : "Archive chosen…";
+    all.checked = chosen.size > 0 && chosen.size === candidates.length;
+    all.indeterminate = chosen.size > 0 && chosen.size < candidates.length;
   };
   showToolbar("Retire", el("button", { textContent: "Browse the archive", title: "Show only archived files in the sidebar", onclick: browseArchive }), archiveChosen);
   const choose = (id, on) => { if (on) chosen.add(id); else chosen.delete(id); showChosen(); };
   const userLinks = users => users.length
-    ? users.flatMap((user, i) => [i ? ", " : "", el("a", { textContent: user.title, title: `${user.collection}/${user.id}`, onclick: () => openRecord(user.collection, user.id) }),
+    ? users.flatMap((user, i) => [i ? ", " : "", fileLink(user.title, user, { title: `${user.collection}/${user.id}` }),
         user.archived ? el("small", { className: "archived-mark", textContent: " · archived" }) : ""])
     : ["nothing"];
-  const boxes = [];
   const row = candidate => {
     const box = el("input", { type: "checkbox", ariaLabel: `Choose ${candidate.title}`, onchange: () => choose(candidate.id, box.checked) });
     boxes.push(box);
     return el("tr", {},
       el("td", {}, box),
-      el("td", {}, el("a", { textContent: candidate.title, onclick: () => openRecord("blocks", candidate.id) }), el("br"), el("small", { textContent: `blocks/${candidate.id}.icv.md` })),
+      el("td", {}, fileLink(candidate.title, { collection: "blocks", id: candidate.id }), el("br"), el("small", { textContent: `blocks/${candidate.id}.icv.md` })),
       el("td", { textContent: typeName(candidate.type) }),
       el("td", {}, ...userLinks(candidate.users)));
   };
-  const all = el("input", { type: "checkbox", ariaLabel: "Choose all", onchange: () => {
-    for (const box of boxes) box.checked = all.checked;
-    candidates.forEach(c => choose(c.id, all.checked));
-  } });
   const byType = [...candidates].sort((a, b) => typeName(a.type).localeCompare(typeName(b.type)) || a.title.localeCompare(b.title));
   $("#work").replaceChildren(el("div", { id: "retire", className: "tool-page" },
     el("p", { textContent: "Active blocks that nothing active uses: no active page uses them, and their variants are archived or listed here too. Archived, they keep rendering wherever archived files use them." }),

@@ -102,6 +102,7 @@
   aside li button.variant { padding-left: 18px; }
   aside li button .bad { color: var(--err); }
   aside li button.context:not(.active) { color: var(--muted); }
+  aside li button.ineligible { opacity: .45; }
   .small { font-size: 11px; padding: 1px 7px; }
   /* A button and, joined to it, an arrow that opens a menu of related actions, as Tools and Save have. */
   .split-button { display: flex; }
@@ -283,6 +284,8 @@
   /* Compare: the two files over their diff, left over its left side and right over its right. */
   #compare { display: grid; gap: 12px; align-content: start; outline: none; }
   .compare-slots { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .compare-chooser { grid-column: 2; display: flex; gap: 8px; align-items: center; min-width: 0; color: var(--muted); }
+  .compare-chooser select { flex: 1; min-width: 0; }
   .compare-slot { display: flex; gap: 8px; align-items: center; min-width: 0; min-height: 44px; padding: 6px 10px;
                   border: 1px dashed var(--line); border-radius: 7px; }
   .compare-slot.filled { border-style: solid; }
@@ -536,6 +539,10 @@ function itemButton(collection, item, label, extraClass = "") {
   });
   if (item.error) b.append(el("span", { className: "bad", textContent: "⚠ " }));
   b.append(label);
+  if (replacing && replacementProblem(replacing.id, { ...item, collection })) {
+    b.classList.add("ineligible");
+    b.title = `${item.id}: ${replacementProblem(replacing.id, { ...item, collection })}`;
+  }
   if (item.archived) {
     b.classList.add("archived");
     b.append(el("span", { className: "archived-mark", textContent: " · archived" }));
@@ -808,7 +815,7 @@ function sidebarMenu(item) {
     [{ label: "Open in new tab", items: views }],
     compareShown()
       ? [{ label: "Compare", items: [
-          { label: "Set as left", run: () => setCompareSide("left", target) },
+          ...(replacing ? [] : [{ label: "Set as left", run: () => setCompareSide("left", target) }]),
           { label: "Set as right", run: () => setCompareSide("right", target) }] }]
       : [{ label: "Compare with…", title: "Open Compare with this file on the left", run: () => compareWith(target) }],
     isBlock ? [fileActionItem("copyLink", target)] : [],
@@ -1156,6 +1163,7 @@ async function openRecord(collection, id, { force = false, remember = true } = {
   const caret = state.open?.collection === collection && state.open.id === id ? editorCaret() : null;
   state.open = { collection, id, rev: record.rev, yaml: record.yaml, record };
   state.dirty = false;
+  stopReplacing();
   banner(record.error ? `This file cannot be read: ${record.error}` : "", { error: !!record.error });
   renderToolbar();
   const viewShown = renderWork();
@@ -2037,25 +2045,63 @@ async function pushBlock() {
   }
 }
 
-/** The active blocks of the open block's type that could replace it, as a select. */
-function replacementPicker(blockId) {
-  const type = listedRecord({ collection: "blocks", id: blockId })?.type;
-  const candidates = state.blocks
-    .filter(b => b.id !== blockId && !b.archived && !b.error && b.type === type)
-    .sort((a, b) => (a.title || a.id).localeCompare(b.title || b.id));
-  return el("select", {}, ...candidates.map(b => el("option", { value: b.id, textContent: `${b.title || b.id} — ${b.id}` })));
+// ---------- replacing a block
+
+// While a block is being replaced, Compare holds it on the left and takes only what could replace it on the right.
+let replacing = null;
+
+function stopReplacing() {
+  replacing = null;
 }
 
-/** Replaces the open block in what uses it with a block picked, after a review; archiving it too, unless "Replace only". */
+/** Why the listed file cannot replace the block; null when it can. */
+function replacementProblem(blockId, item) {
+  const block = listedRecord({ collection: "blocks", id: blockId });
+  const wanted = `Pick an active ${typeName(block?.type)} block`;
+  if (item?.collection !== "blocks") return `${wanted}: a page cannot replace a block.`;
+  if (item.id === blockId) return `${wanted} other than the one being replaced.`;
+  if (item.error) return `${wanted}: this one cannot be read.`;
+  if (item.archived) return `${wanted}: this one is archived.`;
+  if (item.type !== block?.type) return `${wanted}: this one is ${typeName(item.type)}.`;
+  return null;
+}
+
+function replacementCandidates(blockId) {
+  return state.blocks
+    .filter(b => !replacementProblem(blockId, b))
+    .sort((a, b) => (a.title || a.id).localeCompare(b.title || b.id));
+}
+
+/** Starts replacing the open block: Compare, with the block on the left and its replacement to choose on the right. */
 async function replaceBlock() {
   const o = state.open;
   if (state.dirty) { banner("Save first: the saved block is replaced.", { error: true }); return; }
-  const input = replacementPicker(o.id);
-  if (!input.options.length) { banner("There is no other active block of this type to replace it with.", { error: true }); return; }
-  const answer = await ask(`Replace “${recordTitle(o.record.data, o.id)}” with`, [{ name: "with", label: "Block", input }], { confirmLabel: "Review…" });
-  if (!answer) return;
+  const id = o.id;
+  if (!replacementCandidates(id).length) { banner("There is no other active block of this type to replace it with.", { error: true }); return; }
+  if (!await leaveOpenFile()) return;
+  replacing = { id };
+  Object.assign(compared, { left: { collection: "blocks", id }, right: null });
+  renderLists();
+  await showCompare();
+}
+
+/** The list of possible replacements, above the right side of Compare, for choosing one without dragging. */
+function replacementChooser() {
+  const chosen = compared.right?.id ?? "";
+  const chooser = el("select", { onchange: () => setCompareSide("right", { collection: "blocks", id: chooser.value }) },
+    ...(chosen ? [] : [el("option", { value: "", textContent: "Choose a block…", disabled: true })]),
+    ...replacementCandidates(replacing.id).map(b => el("option", { value: b.id, textContent: `${b.title || b.id} — ${b.id}` })));
+  chooser.value = chosen;
+  withFocusKey(chooser, "replacement");
+  return el("label", { className: "compare-chooser" }, "Replace with", chooser);
+}
+
+/** Reviews pointing what uses the block at the one on the right, then archiving it unless "Replace only". */
+async function reviewReplacement() {
+  const { id } = replacing;
+  const replacement = compared.right.id;
   try {
-    const planReplace = archive => api("/api/plans/replace-block", { method: "POST", body: { block: o.id, with: answer.with, archive } });
+    const planReplace = archive => api("/api/plans/replace-block", { method: "POST", body: { block: id, with: replacement, archive } });
     let plan = await planReplace(true);
     const { reviewChanges } = await import("/review.js");
     const choice = await reviewChanges($("#review"), plan, { applyLabel: "Replace and archive", alternativeLabel: "Replace only" });
@@ -2063,13 +2109,13 @@ async function replaceBlock() {
     else if (choice !== "apply") return;
     if (!plan.changes.length) return;
     const { applied } = await api("/api/changes", { method: "POST", body: { changes: plan.changes } });
-    await openRecord("blocks", o.id, { force: true, remember: false });
-    const moved = applied.filter(a => a.op === "update" && a.id !== o.id).length;
+    await openRecord("blocks", id, { force: true, remember: false });
+    const moved = applied.filter(a => a.op === "update" && a.id !== id).length;
     banner(`Pointed ${moved} file(s) at the new block${choice === "alternative" ? "" : ", and archived this one"}.`, {
-      actions: [["Open the new block", () => openRecord("blocks", answer.with)]],
+      actions: [["Open the new block", () => openRecord("blocks", replacement)]],
     });
   } catch (e) {
-    banner(e.message, { error: true, actions: e.status === 409 ? [["Try again", replaceBlock]] : [] });
+    banner(e.message, { error: true, actions: e.status === 409 ? [["Try again", reviewReplacement]] : [] });
   }
 }
 
@@ -2365,6 +2411,7 @@ const TOOL_SECTIONS = [
 /** Closes the open file, once its edits are saved or discarded, so the tool has the work area; false if kept open. */
 async function leaveOpenFile() {
   if (!await settleUnsaved()) return false;
+  stopReplacing();
   state.open = null; state.dirty = false;
   renderLists();
   banner("");
@@ -2525,6 +2572,10 @@ function compareWith(target) {
 }
 
 function setCompareSide(side, target) {
+  if (replacing && side === "left") { banner("While replacing, the left side holds the block being replaced.", { error: true }); return; }
+  const problem = replacing && target && replacementProblem(replacing.id, listedItem(target) ?? target);
+  if (problem) { banner(problem, { error: true }); return; }
+  if (replacing) banner("");
   compared[side] = target;
   showCompare();
 }
@@ -2571,10 +2622,12 @@ function compareSlot(side) {
       withFocusKey(el("button", { className: "compare-slot-file", title: "Open this file", onclick: () => openRecord(target.collection, target.id) },
         el("strong", { textContent: item?.title || target.id }),
         el("small", { textContent: `${target.collection}/${target.id}.icv.md` })), `${side}-open`),
-      withFocusKey(el("button", { className: "small", textContent: "×", title: `Clear the ${side} side`, ariaLabel: `Clear the ${side} side`,
-        onclick: () => setCompareSide(side, null) }), `${side}-clear`));
+      ...(replacing && side === "left" ? [] : [
+        withFocusKey(el("button", { className: "small", textContent: "×", title: `Clear the ${side} side`, ariaLabel: `Clear the ${side} side`,
+          onclick: () => setCompareSide(side, null) }), `${side}-clear`)]));
   } else {
-    slot.append(el("p", { className: "compare-slot-hint", textContent: "Drag a page or block here from the sidebar." }));
+    slot.append(el("p", { className: "compare-slot-hint",
+      textContent: replacing ? "Drag a block here from the sidebar, or choose one above." : "Drag a page or block here from the sidebar." }));
   }
   const dragsRecord = e => e.dataTransfer.types.includes(DRAG_RECORD);
   slot.addEventListener("dragover", e => {
@@ -2608,14 +2661,24 @@ async function comparedText(side) {
 
 async function showCompare() {
   const focusKey = compareFocusKey();
+  if (replacing && !compared.left) { stopReplacing(); renderLists(); }
   const empty = !compared.left && !compared.right;
-  showToolbar("Compare",
-    withFocusKey(el("button", { textContent: "Swap sides", title: "Swap the left and right files", disabled: empty, onclick: swapCompared }), "swap"),
-    withFocusKey(el("button", { textContent: "Clear", title: "Clear both sides", disabled: empty, onclick: clearCompared }), "clear"));
+  if (replacing) {
+    showToolbar(`Replace “${listedItem(compared.left)?.title || replacing.id}” with…`,
+      withFocusKey(el("button", { className: "primary", textContent: "Review…", disabled: !compared.right,
+        title: compared.right ? "Review pointing what uses this block at the one on the right" : "Choose the block on the right first",
+        onclick: reviewReplacement }), "review"),
+      withFocusKey(el("button", { textContent: "Cancel", title: "Stop replacing and open the block again",
+        onclick: () => openRecord("blocks", replacing.id) }), "cancel"));
+  } else {
+    showToolbar("Compare",
+      withFocusKey(el("button", { textContent: "Swap sides", title: "Swap the left and right files", disabled: empty, onclick: swapCompared }), "swap"),
+      withFocusKey(el("button", { textContent: "Clear", title: "Clear both sides", disabled: empty, onclick: clearCompared }), "clear"));
+  }
   const diffArea = el("div", { className: "compare-result" });
   // Compare itself takes the focus when its control is gone, such as Clear once both sides are clear.
   const page = el("div", { id: "compare", className: "tool-page", tabIndex: -1 },
-    el("div", { className: "compare-slots" }, compareSlot("left"), compareSlot("right")), diffArea);
+    el("div", { className: "compare-slots" }, ...(replacing ? [replacementChooser()] : []), compareSlot("left"), compareSlot("right")), diffArea);
   $("#work").replaceChildren(page);
   if (focusKey && !focusCompareControl(focusKey)) page.focus();
   if (!compared.left || !compared.right) return;
@@ -2659,7 +2722,7 @@ events.onmessage = async msg => {
     banner(`The pinned ${event.collection === "pages" ? "page" : "block"} ${event.id} was deleted, so the preview shows the open file again.`);
     setPinned(null);
   }
-  if (compareShown() && Object.values(compared).some(target => target && sameRecord(event, target))) showCompare();
+  if (compareShown() && (replacing || Object.values(compared).some(target => target && sameRecord(event, target)))) showCompare();
   const o = state.open;
   if (!o) return;
   if (event.definitions) { preview(); return; }

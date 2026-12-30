@@ -317,7 +317,7 @@ An operation that changes files beyond the open one is planned first, as a chang
 
 ### Replacing, then archiving
 
-**Replace with…, then archive**, in the **▾** beside a block's **Archive**, retires a block in favour of another: pick an active block of the same type, and the review shows every active page entry and variant that used the block pointing at the new one, then the block archived. **Replace only** leaves the block active.
+**Replace with…, then archive**, in the **▾** beside a block's **Archive**, retires a block in favour of another. It opens Compare with the saved block on the left, to stay there: neither **×** nor **Set as left** is offered, and the toolbar holds **Review…** and **Cancel** in place of **Swap sides** and **Clear**. The right side takes an active block of the same type, dragged from the sidebar, set with **Set as right**, or chosen from the list above it; anything else is refused with the reason, and the sidebar dims what cannot be chosen. Compare shows the two texts as usual, so a few candidates can be tried in turn. **Review…** shows every active page entry and variant that used the block pointing at the new one, then the block archived; **Replace only** leaves the block active. Cancel, applying, or opening any file or tool ends the replacing, and applying opens the old block again.
 
 - Only `use` changes: entries and variants keep their own overrides, and what they do not override now comes from the new block, so they may render differently. Pages with `references` get them refreshed.
 - Archived pages and variants keep using the old block, so what they print stays the same.

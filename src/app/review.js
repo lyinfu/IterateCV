@@ -52,37 +52,65 @@ function fileView(change, layout) {
 
 /**
  * Shows `plan` ({title, changes, warnings, notes}) in `dialog`. The answer is "apply",
- * "cancel", given a discardLabel for a red button before the others, "discard", or,
- * given an alternativeLabel for another way to do it, beside Cancel, "alternative".
+ * "cancel", or, given a discardLabel for a red button before the others, "discard".
+ * Given an `option` ({label, checked, replan}), a checkbox beside the buttons asks
+ * `replan(checked)` for the plan it makes and shows that one, so the dialog always
+ * shows what Apply does; the checkbox stays still while a plan is on its way.
  */
-export function reviewChanges(dialog, plan, { applyLabel = 'Apply', discardLabel, alternativeLabel } = {}) {
+export function reviewChanges(dialog, plan, { applyLabel = 'Apply', discardLabel, option } = {}) {
     return new Promise(resolve => {
         // Focus starts on the heading, not on Apply, so the notes and the diff come before the action.
-        const heading = el('h2', { className: 'review-title', id: 'review-title', tabIndex: -1, textContent: plan.title });
+        const heading = el('h2', { className: 'review-title', id: 'review-title', tabIndex: -1 });
+        const head = el('div', { className: 'review-head' });
+        const notes = el('div', { className: 'review-plan-notes' });
+        const files = el('div', { className: 'review-files' });
         const list = (items, className) => (items?.length
             ? [el('ul', { className }, ...items.map(text => el('li', { textContent: text })))]
             : []);
-        const twoColumns = usesTwoColumns(plan.changes);
-        const files = el('div', { className: 'review-files' });
-        const showFiles = layout => files.replaceChildren(...plan.changes.map(change => fileView(change, layout)));
-        showFiles(twoColumns ? chosenLayout() : 'single');
+        const showPlan = shown => {
+            heading.textContent = shown.title;
+            const twoColumns = usesTwoColumns(shown.changes);
+            const showFiles = layout => files.replaceChildren(...shown.changes.map(change => fileView(change, layout)));
+            showFiles(twoColumns ? chosenLayout() : 'single');
+            head.replaceChildren(heading,
+                el('span', { className: 'review-summary', textContent: changeSummary(shown.changes) }),
+                ...(twoColumns ? [layoutSwitch(showFiles)] : []));
+            notes.replaceChildren(...list(shown.notes, 'review-notes'), ...list(shown.warnings, 'review-warnings'));
+        };
+        showPlan(plan);
+        const applyButton = el('button', { value: 'apply', className: 'primary', textContent: applyLabel });
+        const optionControl = option ? [optionCheckbox(option, applyButton, showPlan)] : [];
         dialog.replaceChildren(el('form', { method: 'dialog' },
-            el('div', { className: 'review-head' },
-                heading,
-                el('span', { className: 'review-summary', textContent: changeSummary(plan.changes) }),
-                ...(twoColumns ? [layoutSwitch(showFiles)] : [])),
-            ...list(plan.notes, 'review-notes'),
-            ...list(plan.warnings, 'review-warnings'),
+            head,
+            notes,
             files,
             el('menu', {},
+                ...optionControl,
                 ...(discardLabel ? [el('button', { value: 'discard', className: 'danger', textContent: discardLabel })] : []),
                 el('button', { value: 'cancel', textContent: 'Cancel' }),
-                ...(alternativeLabel ? [el('button', { value: 'alternative', textContent: alternativeLabel })] : []),
-                el('button', { value: 'apply', className: 'primary', textContent: applyLabel }))));
+                applyButton)));
         dialog.setAttribute('aria-labelledby', heading.id);
         dialog.returnValue = '';
         dialog.onclose = () => resolve(dialog.returnValue || 'cancel');
         dialog.showModal();
         heading.focus();
     });
+}
+
+function optionCheckbox({ label, checked, replan }, applyButton, showPlan) {
+    const box = el('input', { type: 'checkbox', checked });
+    const problem = el('span', { className: 'review-option-problem', role: 'status' });
+    box.onchange = async () => {
+        box.disabled = applyButton.disabled = true;
+        problem.textContent = '';
+        try {
+            showPlan(await replan(box.checked));
+        } catch (e) {
+            box.checked = !box.checked;
+            problem.textContent = e.message;
+        } finally {
+            box.disabled = applyButton.disabled = false;
+        }
+    };
+    return el('span', { className: 'review-option' }, el('label', {}, box, ` ${label}`), problem);
 }

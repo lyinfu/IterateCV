@@ -7,6 +7,7 @@ import { BLOCKS, PAGES, Resolver, toLink } from './resolve.js';
 import { AppError } from './errors.js';
 import { PAGE_TYPES, checkCvPage } from './pages.js';
 import { DEFAULTS } from './config.js';
+import { archivedAt } from './record.js';
 
 const md = new MarkdownIt({ html: true, linkify: true });
 
@@ -177,8 +178,8 @@ function variantsCss(otherVariantsOpacity) {
  * Previews a block's whole family (see Resolver#family) as a page that is
  * never saved: one section per variant, titled with its name, the open block
  * marked: `focus` when it is a member, such as a block being edited while
- * another is previewed, or else `blockId`. `variants` lists the family and
- * the pages that use each member.
+ * another is previewed, or else `blockId`. `variants` lists the members shown
+ * and the pages that use each (see shownMembers).
  * A draft whose file is gone belongs to no family, so it is shown alone, with a warning.
  */
 export function renderVariantsPreview({ store, registry, config = {} }, blockId, { overlay = null, theme, lang, focus } = {}) {
@@ -189,21 +190,41 @@ export function renderVariantsPreview({ store, registry, config = {} }, blockId,
     }
     const resolver = resolverWithBlock(store, overlay, blockId);
     const pages = resolver.list(PAGES).map(p => ({ id: p.id, title: p.data?.title ?? p.id, uses: Resolver.usedIds(p.data) }));
-    const variants = resolver.family(blockId).map(({ id, depth }) => ({
+    const isArchived = id => !!archivedAt(resolver.record(BLOCKS, id)?.data);
+    const variants = shownMembers(resolver.family(blockId), isArchived, [blockId, focus]).map(({ id, depth }) => ({
         id,
         depth,
         title: blockName(resolver, id),
+        archived: isArchived(id),
         pages: pages.filter(p => p.uses.includes(id)).map(({ id: pageId, title }) => ({ id: pageId, title })),
     }));
     const marked = variants.some(v => v.id === focus) ? focus : blockId;
     const sections = variants.map(v => ({
-        title: `${'↳ '.repeat(v.depth)}${v.title}`,
+        title: `${'↳ '.repeat(v.depth)}${v.title}${v.archived ? ' (archived)' : ''}`,
         options: { sort: false, class: v.id === marked ? 'cv-variant cv-variant--open' : 'cv-variant' },
         blocks: [{ use: toLink(v.id) }],
     }));
     const rendered = renderPageData({ registry, config, resolver }, `${blockId} (variants)`, previewPageData(resolver, config, blockId, sections, { theme, lang }));
     const otherVariantsOpacity = config.preview?.otherVariantsOpacity ?? DEFAULTS.preview.otherVariantsOpacity;
     return { ...rendered, html: withStyle(rendered.html, variantsCss(otherVariantsOpacity)), variants };
+}
+
+/**
+ * The family members a variants preview shows: the active ones, the `kept`
+ * ones (the open block), and any archived one that a shown member inherits
+ * from, so every variant still sits under its base. `family` is depth first.
+ */
+function shownMembers(family, isArchived, kept) {
+    const shown = new Set();
+    for (let i = family.length - 1; i >= 0; i--) {
+        const { id, depth } = family[i];
+        const subtreeEnd = family.findIndex((m, j) => j > i && m.depth <= depth);
+        const descendants = family.slice(i + 1, subtreeEnd < 0 ? family.length : subtreeEnd);
+        if (!isArchived(id) || kept.includes(id) || descendants.some(d => shown.has(d.id))) {
+            shown.add(id);
+        }
+    }
+    return family.filter(m => shown.has(m.id));
 }
 
 function resolverWithBlock(store, overlay, blockId) {

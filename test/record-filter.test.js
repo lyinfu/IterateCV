@@ -38,7 +38,11 @@ test('record filter: unbalanced and unfinished terms hold nothing back', () => {
     assert.deepEqual(found('(academy'), ['hamon-academy-6pf2jw']);
     assert.deepEqual(found('academy) hamon'), ['hamon-academy-6pf2jw']);
     assert.equal(found('type:').length, 5, 'an operator with no value yet');
+    assert.equal(found('-type:').length, 5, 'nor its negation');
+    assert.deepEqual(found('type: OR is:page'), ['default-en-3fr8ws', 'zh-7xn4dq']);
     assert.equal(found('-').length, 5);
+    assert.deepEqual(found('academy OR -'), ['hamon-academy-6pf2jw'], 'a trailing dash');
+    assert.deepEqual(found('- OR academy'), ['hamon-academy-6pf2jw'], 'a dash on its own');
     assert.deepEqual(found('"hamon acad'), ['hamon-academy-6pf2jw']);
     assert.equal(found('OR').length, 5);
 });
@@ -72,4 +76,5 @@ test('record filter: fields', () => {
     assert.deepEqual(found('[StartDate:1938-03]'), ['speedwagon-2hx8c5', 'hamon-focus-7bqd3n']);
     assert.deepEqual(found('[FormalName:"anti-vampire programme"]'), ['speedwagon-2hx8c5']);
     assert.deepEqual(found('[Tags:ripple]'), ['hamon-academy-6pf2jw'], 'any item of a list');
+    assert.deepEqual(found('[Tags:"breathing ripple"]'), [], 'within one item, not across them');
 });

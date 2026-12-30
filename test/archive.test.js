@@ -9,6 +9,7 @@ import { archivedLinkNotes } from '../src/app/lib/archive.js';
 import { archivedAt, parseYaml, withArchived } from '../src/app/lib/record.js';
 import { planArchive, planArchiveMany, planDelete, planReplaceBlock, retireCandidates, retiringVariants } from '../src/app/lib/retire.js';
 import { applyChanges } from '../src/app/lib/changes.js';
+import { renderVariantsPreview } from '../src/app/lib/render.js';
 import { replaceTopLevelKey, withReferences } from '../src/app/lib/port.js';
 
 const BASE = 'speedwagon-anti-vampire-programme-2hx8c5';
@@ -96,6 +97,30 @@ test('archive: notes on the archived blocks an active record renders from', asyn
     assert.deepEqual(archivedLinkNotes(db.store, 'pages', PAGE, draft), [], 'unsaved edits count');
     await archive('pages', PAGE);
     assert.deepEqual(archivedLinkNotes(db.store, 'pages', PAGE), []);
+});
+
+test('archive: the variants preview leaves archived blocks out, except the open one and the bases of those shown', async t => {
+    const db = await tempDb();
+    t.after(() => db.cleanup());
+    const PARODY = 'speedwagon-parody-5mz1rk';
+    const archive = async id => {
+        const record = db.store.get('blocks', id);
+        await db.store.update('blocks', id, { yaml: withArchived(record.yaml, record.data, '2026-12-29T10:00:00.000Z') }, { rev: record.rev });
+    };
+    const shown = (id, options) => renderVariantsPreview(db.ctx, id, options).variants.map(v => [v.id, v.depth, v.archived]);
+
+    await archive(VARIANT);
+    assert.deepEqual(shown(PARODY), [[BASE, 0, false], [PARODY, 1, false]]);
+    assert.doesNotMatch(renderVariantsPreview(db.ctx, PARODY).html, /deployed Hamon techniques/);
+    assert.deepEqual(shown(VARIANT), [[BASE, 0, false], [VARIANT, 1, true], [PARODY, 1, false]], 'the open block shows though archived');
+    assert.match(renderVariantsPreview(db.ctx, VARIANT).html, /Speedwagon \(Hamon focus\) \(archived\)/);
+    assert.deepEqual(shown(PARODY, { focus: VARIANT }), shown(VARIANT), 'so does the one being edited');
+
+    await archive(BASE);
+    assert.deepEqual(shown(PARODY), [[BASE, 0, true], [PARODY, 1, false]], 'an archived base stays above an active variant');
+    await archive(PARODY);
+    assert.deepEqual(shown(PARODY), [[BASE, 0, true], [PARODY, 1, true]], 'the way to the open block stays');
+    assert.ok(renderVariantsPreview(db.ctx, PARODY).deps.includes(`blocks/${VARIANT}`), 'a hidden member is still depended on');
 });
 
 test('archive: variants that nothing active uses go along, unless asked not to', async t => {

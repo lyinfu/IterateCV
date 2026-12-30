@@ -1416,17 +1416,28 @@ function renderPreviewbar() {
     bar.append(variantsToggle);
   }
   const saved = target.collection === "pages" ? "page" : "block";
+  const openInTab = el("button", {
+    id: "open-in-tab", textContent: "Open in tab",
+    onclick: () => window.open(previewedRenderUrl({ pages: state.previewMode === "pages" }), "_blank"),
+  });
+  openInTab.dataset.saved = saved;
+  describeOpenInTab(openInTab);
   bar.append(el("div", { className: "push", role: "group", ariaLabel: "Open or print" },
-    el("button", {
-      textContent: "Open in tab", title: `Open the saved ${saved} on its own; printed from there, the browser decides where pages break`,
-      onclick: () => window.open(previewedRenderUrl(), "_blank"),
-    }),
+    openInTab,
     el("button", {
       textContent: "Print pages…", title: `Print the saved ${saved} as laid out in the Pages view; to get a PDF, choose Save as PDF`,
       onclick: printPages,
     }),
   ));
   return bar;
+}
+
+/** Open in tab opens the saved record in the preview's current mode, Sheet or Pages. */
+function describeOpenInTab(button) {
+  const saved = button.dataset.saved;
+  button.title = state.previewMode === "pages"
+    ? `Open the saved ${saved} on its own, split into pages as printed`
+    : `Open the saved ${saved} on its own; printed from there, the browser decides where pages break`;
 }
 
 /** How the preview is shown: its zoom and where it sits; below it, or beside the main bar when the preview is at the bottom. */
@@ -1720,12 +1731,13 @@ function draftBase() {
 /**
  * Whether a change to a record can change the preview: it was read to render
  * the preview, or it is a block whose `use` (`base`) joins the family shown.
+ * Every family member is a dependency, the archived ones left out of view too.
  */
 function previewDependsOn(collection, id, base) {
   const deps = state.previewDeps;
   if (!deps || !id) return true;
   if (deps.includes(`${collection}/${id}`) || deps.includes(`${collection}/*`)) return true;
-  return collection === "blocks" && !!base && !!state.previewVariants?.some(v => v.id === base);
+  return collection === "blocks" && !!base && !!state.previewVariants && deps.includes(`blocks/${base}`);
 }
 
 function setPreviewMode(mode) {
@@ -1734,6 +1746,8 @@ function setPreviewMode(mode) {
   for (const b of document.querySelectorAll("#previewbar [data-mode]")) {
     b.setAttribute("aria-pressed", String(b.dataset.mode === mode));
   }
+  const openInTab = $("#open-in-tab");
+  if (openInTab) describeOpenInTab(openInTab);
   cancelPagedLayout();
   if (state.lastPreviewHtml) showPreview(state.lastPreviewHtml);
 }
@@ -1980,6 +1994,7 @@ function renderNotes(errors, warnings) {
     notes.append(el("h4", { textContent: "In this preview" }), el("ul", {}, ...state.previewVariants.map(v => el("li",
       { style: `padding-left: ${v.depth * 14}px` },
       o.collection === "blocks" && v.id === o.id ? el("strong", { textContent: v.title }) : fileLink(v.title, { collection: "blocks", id: v.id }),
+      ...(v.archived ? [el("span", { className: "archived-mark", textContent: " · archived" })] : []),
       el("small", { textContent: v.pages.length ? ` — in ${v.pages.map(p => p.title).join(", ")}` : " — in no page" }),
     ))));
   }

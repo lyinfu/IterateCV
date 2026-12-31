@@ -83,6 +83,12 @@ const MIME = {
 const PAGED_HEAD = '<script src="/paged-preview.js"></script><script src="/vendor/paged.polyfill.js"></script>';
 // An SVG opened as a page could run scripts in the app's origin; this policy blocks them.
 const SVG_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox";
+// A rendered page holds HTML from its records, which may come from elsewhere (a portable page, say): Markdown
+// lets it through. Sandboxed, the page has an origin of its own, so its scripts cannot reach the app's API;
+// they still run (Paged.js does), may open the print dialog, and links open outside the sandbox. They cannot
+// send data out with requests either; images, from the database or the web, still load.
+const RENDER_CSP = "sandbox allow-scripts allow-modals allow-popups allow-popups-to-escape-sandbox; "
+    + "connect-src 'none'; form-action 'none'; object-src 'none'; base-uri 'none'";
 
 export async function createApp(config) {
     const store = await new Store(config.general.dataDir, { trash: config.general.trash }).load();
@@ -235,7 +241,8 @@ export async function handle(app, req, res) {
     // A page, or a block's preview, as a standalone HTML document for printing to PDF; `?pages` lays it out with Paged.js.
     if (method === 'GET' && parts[0] === 'render' && (parts.length === 2 || (parts.length === 3 && parts[1] === 'block'))) {
         const { html } = parts.length === 2 ? renderPage(ctx, parts[1]) : renderSavedBlock(ctx, parts[2], url.searchParams);
-        return send(res, 200, url.searchParams.has('pages') ? withPagedHead(html) : html, 'text/html; charset=utf-8');
+        return send(res, 200, url.searchParams.has('pages') ? withPagedHead(html) : html, 'text/html; charset=utf-8',
+            { 'content-security-policy': RENDER_CSP });
     }
 
     if (parts[0] !== 'api') {

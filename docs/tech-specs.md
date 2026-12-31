@@ -287,6 +287,7 @@ Unknown types, broken links, cycles, schema violations and template errors becom
 - **Duplicate** saves a copy of the open block or page under a new id. Only `title` changes, to "… (copy)", or is added at the top if there was none. Everything else is copied as written, including the body. It copies the saved file, not unsaved edits. Blocks that `use` the original, and pages that reference it, keep pointing at the original.
 - The app follows changes made outside it, in Obsidian or a text editor: the lists and preview update, and an open record reloads unless it has unsaved edits.
 - The server listens on 127.0.0.1 only, accepts only `localhost` Host headers, and takes writes as JSON only, so web pages can't drive it.
+- A rendered page holds HTML from its records (Markdown lets HTML through), which may come from elsewhere, such as a portable page. So it never runs in the app's origin: the preview's frame is sandboxed, and `/render` (**Open in tab**, **Print pages…**) is served with a Content-Security-Policy `sandbox`, which gives the page an origin of its own. Its scripts (Paged.js among them) run and may open the print dialog, but cannot reach the API or storage, or send requests out (`connect-src 'none'`); images still load, and links open outside the sandbox. Themes are not sandboxed: a template can run code in the server, so use only themes you trust.
 
 ### Archiving
 

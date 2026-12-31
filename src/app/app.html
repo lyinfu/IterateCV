@@ -253,6 +253,13 @@
   .f-required { color: var(--err); }
   .f-input { width: 100%; min-width: 0; }
   input.f-input[type="checkbox"] { width: auto; justify-self: start; }
+  /* A page's Form view: two parts that fold, scrolled together. */
+  .f-parts { flex: 1; min-height: 0; overflow: auto; }
+  .f-part > summary { padding: 8px 14px; cursor: pointer; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em;
+                      color: var(--muted); border-bottom: 1px solid var(--line); background: var(--bg); position: sticky; top: 0; z-index: 1; }
+  .f-part > summary:hover { color: var(--ink); }
+  .f-part__body .f-form, .f-part__body .w-pane { flex: none; overflow: visible; }
+  .f-part__body { border-bottom: 1px solid var(--line); }
   /* A note, such as a page's remarks: as the form's inputs, not the editor's text. */
   textarea.f-input { height: auto; resize: vertical; padding: 3px 6px; font: inherit; border: 1px solid var(--line); border-radius: 5px; }
   textarea.f-input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
@@ -1150,10 +1157,25 @@ const STRUCTURED_VIEWS = {
         getSelection: () => state.entrySelections.get(pageId) ?? null,
         setSelection: selection => state.entrySelections.set(pageId, selection),
         locate: locateFromWriter,
+        isFoldOpen: name => formFolds()[name] ?? true,
+        setFoldOpen: setFormFold,
       });
     },
   },
 };
+
+// Which parts of a page's Form view are unfolded, by name ("page", "entries"); unfolded unless folded once.
+const FORM_FOLDS_KEY = "iteratecv.pageFormFolds";
+function formFolds() {
+  try {
+    return JSON.parse(localStorage.getItem(FORM_FOLDS_KEY)) ?? {};
+  } catch {
+    return {};
+  }
+}
+function setFormFold(name, open) {
+  localStorage.setItem(FORM_FOLDS_KEY, JSON.stringify({ ...formFolds(), [name]: open }));
+}
 
 /** From the builder: the Write view on the page's `sections[si].blocks[bi]`. */
 function writeEntry(si, bi) {

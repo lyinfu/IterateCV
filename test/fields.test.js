@@ -21,14 +21,23 @@ test('fields: a field keeps its place, and a new one goes where the schema puts 
     assert.deepEqual(fields.withField({ A: 1, B: 2 }, 'A', undefined), { B: 2 });
 });
 
-test('fields: what is typed keeps the value as written while it shows it, and empty is null where allowed', () => {
+test('fields: what is typed keeps the value as written while it shows it, and empty is null whatever the schema', () => {
     const text = { kind: 'text', nullable: true };
     assert.equal(fields.valueFromInput('5', text, 5), 5);
-    assert.equal(fields.valueFromInput('', { kind: 'text', nullable: true }, ''), '');
+    assert.equal(fields.valueFromInput('', text, ''), null, '"" typed in, then emptied again, is null');
     assert.equal(fields.valueFromInput('', text, 'was'), null);
-    assert.equal(fields.valueFromInput('', { kind: 'text', nullable: false }, 'was'), '');
+    assert.equal(fields.valueFromInput('', { kind: 'text', nullable: false }, 'was'), null, 'the schema does not decide');
+    assert.equal(fields.valueFromInput('', text, undefined), undefined, 'a field that was not written is not written again');
     assert.equal(fields.valueFromInput('2020', text, undefined), '2020');
     assert.equal(fields.valueFromInput('2020', { ...text, numeric: true }, undefined), 2020);
+});
+
+test('fields: only an input holding empty text is marked, as "empty"', () => {
+    assert.equal(fields.placeholderOf('', 'text'), 'empty');
+    assert.equal(fields.placeholderOf('', 'date'), 'empty');
+    assert.equal(fields.placeholderOf(null, 'text'), '');
+    assert.equal(fields.placeholderOf(undefined, 'text'), '');
+    assert.equal(fields.placeholderOf(null, 'date'), 'yyyy-mm-dd');
 });
 
 test('fields: rows list the schema fields, then the others, with what each inherits', () => {
@@ -83,7 +92,7 @@ test('fields: as in JSON Schema, a required field that may be null may be empty,
     assert.deepEqual(fields.fieldProblems(row(required, { own: false, inherited: null })), []);
     assert.deepEqual(fields.fieldProblems(row(required, { own: false })), ['Required, though it may be empty (written “StartDate:”)']);
     assert.deepEqual(fields.fieldProblems(row({ ...optionalDate, required: false }, { own: false })), []);
-    assert.deepEqual(fields.fieldProblems(row({ ...optionalDate, required: false }, { value: '' })), ['Write a date as yyyy, yyyy-mm or yyyy-mm-dd']);
+    assert.deepEqual(fields.fieldProblems(row({ ...optionalDate, required: false }, { value: '' })), ['Empty text isn’t a date: write one, or remove the field']);
     assert.deepEqual(fields.fieldProblems(row({ name: 'Title', kind: 'text', required: false, nullable: false }, { value: null })), ['Needs a value, or remove the field']);
 });
 

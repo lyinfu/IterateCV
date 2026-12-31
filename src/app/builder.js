@@ -2,7 +2,7 @@
 // alternative to editing its YAML. It works on the editor's text: every
 // change parses the text, edits the data, and writes YAML back with the same
 // settings as the server, so Save, Revert and the preview work as for typing.
-// Fields are edited in the Form view or the text view; each row's ⋯ menu jumps to the text.
+// Fields are edited in the Fields view or the text view; each row's ⋯ menu jumps to the text.
 import * as yaml from '/vendor/js-yaml.mjs';
 import { showContextMenu } from '/context-menu.js';
 import { locate } from '/section-lines.js';
@@ -447,7 +447,7 @@ export function mountBuilder(container, ctx) {
             [
                 d.id && !d.bad ? { label: 'Open block', run: () => ctx.openBlock(d.id) } : null,
                 isWritable(entry) ? { label: 'Write bullets', title: 'This entry’s bullets, in the Write view', run: () => ctx.writeEntry(si, bi) } : null,
-                isWritable(entry) ? { label: 'Edit fields', title: 'This entry’s fields, in the Form view', run: () => ctx.formEntry(si, bi) } : null,
+                isWritable(entry) ? { label: 'Edit fields', title: 'This entry’s fields, in the Fields view', run: () => ctx.formEntry(si, bi) } : null,
             ],
             [isExtractable(entry) && !d.bad && !ctx.readOnly ? {
                 label: 'Make block…',

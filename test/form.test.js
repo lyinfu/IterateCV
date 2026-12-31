@@ -147,7 +147,7 @@ test('form: a page entry\'s fields are rewritten alone', () => {
     const second = form.entryFields(0, 1).write(page, { EventDate: '2021' });
     assert.match(second, / {8}fields:\n {10}EventDate: "2021"\n/);
     assert.deepEqual(form.entryFields(0, 2).read(page), { problem: 'This entry is no longer on the page.' });
-    assert.match(form.entryFields(0, 0).read('sections: [[').problem, /Form view/);
+    assert.match(form.entryFields(0, 0).read('sections: [[').problem, /Fields view/);
 });
 
 test('form: the page\'s picker says what each entry has of its own', () => {

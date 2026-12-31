@@ -1,4 +1,4 @@
-// The Fields view: the `fields` of a block, or of one page entry, as a form
+// The Form view: the `fields` of a block, or of one page entry, as a form
 // laid out from its type's schema (described by lib/field-schema.js). Like
 // the Write view, it works on the editor's text: a change rewrites only
 // `fields`, and only when a value changed, so Save, Revert and the preview
@@ -103,7 +103,7 @@ export function valueFromInput(text, descriptor, original) {
 /** A block's own fields: the `fields` key of its YAML. */
 export const blockFields = {
     subject: 'variant',
-    read: text => readYaml(text, 'Fields'),
+    read: text => readYaml(text, 'Form'),
     write: (text, fields) => spliceTopLevelKey(text, 'fields', fieldsLines(fields), { before: ['content', 'metadata'] }),
     line: text => text.split('\n').findIndex(line => /^fields\s*:/.test(line)),
 };
@@ -112,7 +112,7 @@ export const blockFields = {
 export function entryFields(si, bi) {
     return {
         subject: 'entry',
-        read: text => readEntry(text, si, bi, { shown: 'fields', view: 'Fields' }),
+        read: text => readEntry(text, si, bi, { shown: 'fields', view: 'Form' }),
         write: (text, fields) => withEntryKey(text, si, bi, 'fields', fields, fieldsLines(fields), { before: ['content'] }),
         line: text => locate(text, si, bi),
     };
@@ -271,7 +271,7 @@ function numberProblems(descriptor, written) {
         .map(([key, , message]) => message(descriptor[key]));
 }
 
-/** What the page's Fields view lists for an entry. */
+/** What the page's Form view lists for an entry. */
 export function entryFieldsState(entry) {
     if (!isMapping(entry)) {
         return 'not a block';
@@ -352,7 +352,7 @@ function listControl({ id, items, editable, descriptor, onChange }) {
 }
 
 /**
- * Mounts the Fields view of a block in `container`, or of a page entry with
+ * Mounts the Form view of a block in `container`, or of a page entry with
  * `target` from entryFields. `ctx`:
  *   readOnly                      shows the fields, and offers nothing that would change them
  *   getText(), setText(text)      the editor's text
@@ -361,7 +361,7 @@ function listControl({ id, items, editable, descriptor, onChange }) {
  *   loadBlock(id)                 a stored block's {title, type, fields}, resolved; null when it cannot be
  *   openBlock(id), showInText(line), locate()   as for the Write view; locate is optional
  */
-export function mountFields(container, ctx, target = blockFields) {
+export function mountForm(container, ctx, target = blockFields) {
     const status = el('span', { className: 'w-status' });
     const notice = el('div', { className: 'w-notice', hidden: true });
     const form = el('div', { className: 'f-form' });
@@ -645,13 +645,13 @@ export function mountFields(container, ctx, target = blockFields) {
     return { render };
 }
 
-/** Mounts the Fields view of a page in `container`: one entry's fields at a time, as the page's Write view picks them. */
-export function mountPageFields(container, ctx) {
+/** Mounts the Form view of a page in `container`: one entry's fields at a time, as the page's Write view picks them. */
+export function mountPageForm(container, ctx) {
     return mountEntryPicker(container, ctx, {
-        view: 'Fields',
+        view: 'Form',
         pickerLabel: 'Entry whose fields to edit',
         emptyMessage: 'This page has no blocks with fields yet. Add some in the Build view.',
         stateOf: entryFieldsState,
-        mountEntry: (pane, entryCtx, si, bi) => mountFields(pane, entryCtx, entryFields(si, bi)),
+        mountEntry: (pane, entryCtx, si, bi) => mountForm(pane, entryCtx, entryFields(si, bi)),
     });
 }

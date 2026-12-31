@@ -25,9 +25,9 @@ export async function loadAppModules() {
         '/writer.js': pathToFileURL(path.join(dir, 'writer.mjs')).href,
         '/review.js': pathToFileURL(path.join(dir, 'review.mjs')).href,
         '/diff-view.js': pathToFileURL(path.join(dir, 'diff-view.mjs')).href,
-        '/fields.js': pathToFileURL(path.join(dir, 'fields.mjs')).href,
+        '/form.js': pathToFileURL(path.join(dir, 'form.mjs')).href,
     };
-    for (const name of ['builder', 'writer', 'review', 'diff-view', 'fields']) {
+    for (const name of ['builder', 'writer', 'review', 'diff-view', 'form']) {
         const source = await fsp.readFile(path.join(APP_DIR, `${name}.js`), 'utf8');
         const linked = source.replace(/from '(\/[^']+)'/g, (match, url) => `from ${JSON.stringify(urls[url] ?? url)}`);
         await fsp.writeFile(path.join(dir, `${name}.mjs`), linked);
@@ -36,7 +36,7 @@ export async function loadAppModules() {
         builder: await import(urls['/builder.js']),
         writer: await import(urls['/writer.js']),
         review: await import(urls['/review.js']),
-        fields: await import(urls['/fields.js']),
+        form: await import(urls['/form.js']),
     };
 }
 

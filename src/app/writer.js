@@ -515,7 +515,7 @@ export function mountPageWriter(container, ctx) {
 
 /**
  * Mounts a view of one page entry at a time in `container`, picked by section,
- * as the Write and the Fields views show a page. `ctx` is as for
+ * as the Write and the Form views show a page. `ctx` is as for
  * mountPageWriter; `view` names the view in messages, `stateOf(entry)` says in
  * the picker what it shows of each entry, and `mountEntry(pane, ctx, si, bi)`
  * mounts the view of the entry picked, returning {render}.

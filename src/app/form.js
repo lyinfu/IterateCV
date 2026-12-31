@@ -668,7 +668,7 @@ export function mountForm(container, ctx, target = blockFields) {
         const rows = fieldRows(described, own, inheritedFrom?.fields);
         fieldNames = rows.map(row => row.name);
 
-        status.textContent = target.describe ? 'This page' : [
+        status.textContent = target.describe ? '' : [
             typeId ? ctx.typeName(typeId) : 'No type',
             described ? '' : typeId ? 'no schema, so every field is text' : '',
         ].filter(Boolean).join(' · ');
@@ -741,19 +741,41 @@ export function mountForm(container, ctx, target = blockFields) {
 }
 
 /**
- * Mounts the Form view of a page in `container`: the page's own details, or
- * one entry's fields at a time, as the page's Write view picks them.
+ * Mounts the Form view of a page in `container`, in two parts that fold: This
+ * page, the page's own details, and Entries, one entry's fields at a time, as
+ * the page's Write view picks them. Each part lays the other out again when it
+ * writes. `ctx` is as for mountForm, with the picker's (see mountPageWriter) and:
+ *   isFoldOpen(name), setFoldOpen(name, open)   whether a part ('page', 'entries') is unfolded, kept by the app
  */
 export function mountPageForm(container, ctx) {
-    return mountEntryPicker(container, ctx, {
+    const parts = el('div', { className: 'f-parts' });
+    container.append(parts);
+    let pageView = null;
+    let entriesView = null;
+
+    const part = (name, title) => {
+        const body = el('div', { className: 'f-part__body' });
+        const details = el('details', { className: 'f-part', open: ctx.isFoldOpen(name) }, el('summary', { textContent: title }), body);
+        details.addEventListener('toggle', () => ctx.setFoldOpen(name, details.open));
+        parts.append(details);
+        return body;
+    };
+    const pageBody = part('page', 'This page');
+    const entriesBody = part('entries', 'Entries');
+
+    pageView = mountForm(pageBody, { ...ctx, locate: undefined, setText: text => { ctx.setText(text); entriesView?.render(); } },
+        { ...pageDetails, describe: () => ctx.pageDescriptors() });
+    entriesView = mountEntryPicker(entriesBody, { ...ctx, setText: text => { ctx.setText(text); pageView.render(); } }, {
         view: 'Form',
-        pickerLabel: 'What to edit',
+        pickerLabel: 'Entry whose fields to edit',
         emptyMessage: 'This page has no blocks with fields yet. Add some in the Build view.',
         stateOf: entryFieldsState,
         mountEntry: (pane, entryCtx, si, bi) => mountForm(pane, entryCtx, entryFields(si, bi)),
-        pageItem: {
-            label: 'This page · title, language, theme',
-            mount: (pane, pageCtx) => mountForm(pane, pageCtx, { ...pageDetails, describe: () => ctx.pageDescriptors() }),
-        },
     });
+    return {
+        render() {
+            pageView.render();
+            entriesView.render();
+        },
+    };
 }

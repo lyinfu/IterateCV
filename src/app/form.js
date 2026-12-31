@@ -1,8 +1,8 @@
 // The Form view: the `fields` of a block, or of one page entry, as a form
-// laid out from its type's schema (described by lib/field-schema.js). Like
-// the Write view, it works on the editor's text: a change rewrites only
-// `fields`, and only when a value changed, so Save, Revert and the preview
-// work as for typing.
+// laid out from its type's schema (described by lib/field-schema.js), and for
+// a page, its own details too: title, language, remarks and theme. Like the
+// Write view, it works on the editor's text: a change rewrites only the keys
+// it changed, so Save, Revert and the preview work as for typing.
 //
 // In a variant, or an entry that uses a block, each field is in one of three
 // states: inherited (not written here), its own value, or its own empty value,
@@ -12,6 +12,9 @@ import { isPlainNumber, PARTIAL_DATE } from '/field-schema.js';
 import { locate } from '/section-lines.js';
 import { spliceTopLevelKey } from '/top-level-key.js';
 import { el, mountEntryPicker, readEntry, readYaml, withEntryKey } from '/writer.js';
+
+// A page's keys, in the order its schema lists them, so a key written anew goes where it would be expected.
+const PAGE_KEY_ORDER = ['type', 'title', 'lang', 'remarks', 'options', 'sections', 'references', 'fields', 'metadata'];
 
 const isMapping = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isEmpty = v => v === undefined || v === null || v === '';
@@ -60,8 +63,11 @@ export function withField(fields, name, value, order = []) {
     return Object.fromEntries(entries);
 }
 
-/** What an emptied input or choice writes: back to not written for a field that was not, else null. */
-const emptyValue = original => (original === undefined ? undefined : null);
+/**
+ * What an emptied input or choice writes: back to not written for a field that
+ * was not, else null; never written for one whose descriptor says `unsetWhenEmpty`.
+ */
+const emptyValue = (original, descriptor = {}) => (original === undefined || descriptor.unsetWhenEmpty ? undefined : null);
 
 /** What an empty text input shows, as a placeholder: whether it holds empty text (""), or what a date looks like. */
 export function placeholderOf(value, kind) {
@@ -89,7 +95,7 @@ export function valueFromInput(text, descriptor, original) {
         return original;
     }
     if (text === '') {
-        return emptyValue(original);
+        return emptyValue(original, descriptor);
     }
     return descriptor.numbers && isPlainNumber(text) ? Number(text) : text;
 }
@@ -98,7 +104,9 @@ export function valueFromInput(text, descriptor, original) {
 //
 // As in the Write view, a target reads the editor's text as {data} (the
 // mapping holding `fields`) or {problem}, writes `fields` back (undefined
-// removes it), and gives the line to show in the Raw view.
+// removes it), and gives the line to show in the Raw view. A target that edits
+// other keys says which with fieldsOf(data), and how they are laid out with
+// describe(ctx), as a type's descriptors would.
 
 /** A block's own fields: the `fields` key of its YAML. */
 export const blockFields = {
@@ -129,6 +137,81 @@ function fieldLine(text, start, name) {
     return at < 0 ? start : at;
 }
 
+/**
+ * A page's details, as the form edits them: its title, lang and remarks, and
+ * the theme of its options, those written; a theme under options that are not
+ * a mapping is left to the Raw view.
+ */
+export function pageDetailsOf(page) {
+    const details = {};
+    for (const key of ['title', 'lang', 'remarks']) {
+        if (Object.hasOwn(page, key)) {
+            details[key] = page[key];
+        }
+    }
+    if (isMapping(page.options) && Object.hasOwn(page.options, 'theme')) {
+        details.theme = page.options.theme;
+    }
+    return details;
+}
+
+/** `text` with `key` written as `value`, or taken out when it is undefined, where the page's key order puts it. */
+function withPageKey(text, key, value) {
+    const lines = value === undefined ? [] : dumpYaml({ [key]: value }).replace(/\s+$/, '').split('\n');
+    return spliceTopLevelKey(text, key, lines, { before: PAGE_KEY_ORDER.slice(PAGE_KEY_ORDER.indexOf(key) + 1) });
+}
+
+/**
+ * The details of a page: the keys of the page itself that pageDetailsOf
+ * reads. Only the keys that changed are written: the theme rewrites
+ * `options`, and options left empty are taken out.
+ */
+export const pageDetails = {
+    subject: 'page',
+    read: text => readYaml(text, 'Form'),
+    fieldsOf: pageDetailsOf,
+    write(text, details = {}) {
+        const page = readYaml(text, 'Form').data ?? {};
+        const before = pageDetailsOf(page);
+        let written = text;
+        for (const key of ['title', 'lang', 'remarks']) {
+            if (!sameData(details[key], before[key])) {
+                written = withPageKey(written, key, details[key]);
+            }
+        }
+        if (!sameData(details.theme, before.theme) && (page.options === undefined || isMapping(page.options))) {
+            const { theme, ...others } = page.options ?? {};
+            const options = details.theme === undefined ? others : { ...page.options, theme: details.theme };
+            written = withPageKey(written, 'options', Object.keys(options).length ? options : undefined);
+        }
+        return written;
+    },
+    line: text => Math.max(0, text.split('\n').findIndex(line => /^title\s*:/.test(line))),
+};
+
+/**
+ * How the form lays out a page's details. `themes` are those for the page's
+ * type, [{id, name}]; left empty, a page gets the app's default theme and
+ * language. Each is taken out when it is emptied, as a page needs none of them.
+ */
+export function pageDescriptors({ themes = [], defaultTheme, defaultLang }) {
+    const nameOf = id => themes.find(theme => theme.id === id)?.name ?? id;
+    const key = (name, title, kind, more = {}) => ({ name, title, kind, required: false, nullable: false, unsetWhenEmpty: true, ...more });
+    return {
+        fields: [
+            key('title', 'Title', 'text'),
+            key('lang', 'Language', 'text', { description: `A language code, such as en or zh${defaultLang ? `; empty: ${defaultLang}, the app’s default` : ''}` }),
+            key('remarks', 'Remarks', 'note', { description: 'Notes for yourself; not shown in the CV' }),
+            key('theme', 'Theme', 'choice', {
+                options: themes.map(theme => theme.id),
+                optionLabels: themes.map(theme => theme.name),
+                description: defaultTheme ? `Empty: ${nameOf(defaultTheme)}, the app’s default` : undefined,
+            }),
+        ],
+        open: false,
+    };
+}
+
 // ---------- the rows of the form
 
 const unlisted = name => ({ name, kind: 'text', required: false, nullable: true, numbers: 'also' });
@@ -142,6 +225,8 @@ function fitsKind(value, kind) {
         case 'text':
         case 'date':
             return typeof value === 'string' || typeof value === 'number';
+        case 'note':
+            return typeof value === 'string';
         case 'choice':
             return !isMapping(value) && !Array.isArray(value);
         case 'toggle':
@@ -360,8 +445,11 @@ function listControl({ id, items, editable, descriptor, onChange }) {
  *   typeName(typeId)              the type's name
  *   loadBlock(id)                 a stored block's {title, type, fields}, resolved; null when it cannot be
  *   openBlock(id), showInText(line), locate()   as for the Write view; locate is optional
+ *   pageDescriptors()             for the page's details: pageDescriptors(…) of the themes and defaults
  */
 export function mountForm(container, ctx, target = blockFields) {
+    const fieldsOf = target.fieldsOf ?? (data => data.fields);
+    const describedFor = typeId => (target.describe ? target.describe(ctx) : typeId ? ctx.typeFields(typeId) : null);
     const status = el('span', { className: 'w-status' });
     const notice = el('div', { className: 'w-notice', hidden: true });
     const form = el('div', { className: 'f-form' });
@@ -379,7 +467,7 @@ export function mountForm(container, ctx, target = blockFields) {
     // The type the form was laid out for, and its descriptors then, so a changed schema lays it out again.
     let laidType;
     let laidDescription = 'null';
-    const descriptionOf = typeId => JSON.stringify((typeId ? ctx.typeFields(typeId) : null) ?? null);
+    const descriptionOf = typeId => JSON.stringify(describedFor(typeId) ?? null);
 
     function showNotice(parts) {
         const list = [].concat(parts).filter(Boolean);
@@ -399,7 +487,7 @@ export function mountForm(container, ctx, target = blockFields) {
     function write(fields) {
         const before = ctx.getText();
         const { data } = target.read(before);
-        const current = isMapping(data?.fields) ? data.fields : undefined;
+        const current = data && isMapping(fieldsOf(data)) ? fieldsOf(data) : undefined;
         if (sameData(fields, current)) {
             return false;
         }
@@ -448,7 +536,7 @@ export function mountForm(container, ctx, target = blockFields) {
             row.own = value !== undefined;
             row.value = value;
             showProblems(row);
-            if (control.tagName === 'INPUT' && control.type === 'text') {
+            if ((control.tagName === 'INPUT' && control.type === 'text') || control.tagName === 'TEXTAREA') {
                 describeEmpty(control, value, descriptor.kind);
             }
             if (row.own !== wasOwn) {
@@ -475,7 +563,7 @@ export function mountForm(container, ctx, target = blockFields) {
                     rebuild(name);
                 })];
             }
-            if (row.own) {
+            if (row.own && !descriptor.unsetWhenEmpty) {
                 return [button('Remove', 'Take this field out of the file, so it is not written at all', () => {
                     own = withField(own, name, undefined);
                     write(ownToWrite(own, inherits));
@@ -506,10 +594,16 @@ export function mountForm(container, ctx, target = blockFields) {
             }
             control = el('select', { id, disabled: !editable },
                 el('option', { value: '', textContent: '' }),
-                ...values.map((value, i) => el('option', { value: String(i), textContent: i < options.length ? options[i] : `${value} (not a choice)` })));
+                ...values.map((value, i) => el('option', {
+                    value: String(i), textContent: i < options.length ? descriptor.optionLabels?.[i] ?? options[i] : `${value} (not a choice)`,
+                })));
             const at = values.findIndex(value => value === shown);
             control.value = at < 0 ? '' : String(at);
-            control.addEventListener('change', () => change(control.value === '' ? emptyValue(original) : values[Number(control.value)]));
+            control.addEventListener('change', () => change(control.value === '' ? emptyValue(original, descriptor) : values[Number(control.value)]));
+        } else if (row.kind === 'note') {
+            control = el('textarea', { id, value: displayValue(shown), readOnly: !editable, rows: 3 });
+            describeEmpty(control, shown, descriptor.kind);
+            control.addEventListener('input', () => change(valueFromInput(control.value, descriptor, original)));
         } else {
             control = el('input', { type: 'text', id, value: displayValue(shown), readOnly: !editable, spellcheck: descriptor.kind === 'text' });
             describeEmpty(control, shown, descriptor.kind);
@@ -559,21 +653,22 @@ export function mountForm(container, ctx, target = blockFields) {
     let fieldNames = [];
 
     function lay(data, inheritedFrom) {
-        if (data.fields !== undefined && data.fields !== null && !isMapping(data.fields)) {
+        const fields = fieldsOf(data);
+        if (fields !== undefined && fields !== null && !isMapping(fields)) {
             showProblem('These fields are not a mapping of names to values, so the form cannot show them. Edit them in the Raw view.');
             return;
         }
-        own = isMapping(data.fields) ? data.fields : {};
+        own = isMapping(fields) ? fields : {};
         const inherits = inheritedFrom !== undefined;
         const typeId = data.type ?? inheritedFrom?.type;
-        const described = typeId ? ctx.typeFields(typeId) : null;
+        const described = describedFor(typeId);
         laidType = typeId;
         laidDescription = descriptionOf(typeId);
         order = described?.fields.map(d => d.name) ?? [];
         const rows = fieldRows(described, own, inheritedFrom?.fields);
         fieldNames = rows.map(row => row.name);
 
-        status.textContent = [
+        status.textContent = target.describe ? 'This page' : [
             typeId ? ctx.typeName(typeId) : 'No type',
             described ? '' : typeId ? 'no schema, so every field is text' : '',
         ].filter(Boolean).join(' · ');
@@ -634,7 +729,7 @@ export function mountForm(container, ctx, target = blockFields) {
             showProblem(problem);
             return;
         }
-        if (data.use !== undefined && data.use !== null) {
+        if (!target.describe && data.use !== undefined && data.use !== null) {
             layInherited(data, renderId);
             return;
         }
@@ -645,13 +740,20 @@ export function mountForm(container, ctx, target = blockFields) {
     return { render };
 }
 
-/** Mounts the Form view of a page in `container`: one entry's fields at a time, as the page's Write view picks them. */
+/**
+ * Mounts the Form view of a page in `container`: the page's own details, or
+ * one entry's fields at a time, as the page's Write view picks them.
+ */
 export function mountPageForm(container, ctx) {
     return mountEntryPicker(container, ctx, {
         view: 'Form',
-        pickerLabel: 'Entry whose fields to edit',
+        pickerLabel: 'What to edit',
         emptyMessage: 'This page has no blocks with fields yet. Add some in the Build view.',
         stateOf: entryFieldsState,
         mountEntry: (pane, entryCtx, si, bi) => mountForm(pane, entryCtx, entryFields(si, bi)),
+        pageItem: {
+            label: 'This page · title, language, theme',
+            mount: (pane, pageCtx) => mountForm(pane, pageCtx, { ...pageDetails, describe: () => ctx.pageDescriptors() }),
+        },
     });
 }

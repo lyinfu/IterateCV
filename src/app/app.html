@@ -248,6 +248,9 @@
   .f-required { color: var(--err); }
   .f-input { width: 100%; min-width: 0; }
   input.f-input[type="checkbox"] { width: auto; justify-self: start; }
+  /* A note, such as a page's remarks: as the form's inputs, not the editor's text. */
+  textarea.f-input { height: auto; resize: vertical; padding: 3px 6px; font: inherit; border: 1px solid var(--line); border-radius: 5px; }
+  textarea.f-input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
   .f-inherited { color: var(--muted); background: var(--bg); border-style: dashed; }
   .f-actions { display: flex; gap: 4px; }
   .f-hint, .f-problem { grid-column: 2 / -1; margin-top: -3px; font-size: 11px; }
@@ -1132,6 +1135,12 @@ const STRUCTURED_VIEWS = {
       const pageId = state.open.id;
       return mod.mountPageForm(container, {
         ...ctx,
+        // Only CV pages exist so far; see lib/pages.js.
+        pageDescriptors: () => mod.pageDescriptors({
+          themes: state.definitions.themes.filter(t => t.pageType === "cv"),
+          defaultTheme: state.definitions.defaultTheme,
+          defaultLang: state.definitions.defaultLang,
+        }),
         blockInfo: id => state.blocks.find(b => b.id === id) || null,
         getSelection: () => state.entrySelections.get(pageId) ?? null,
         setSelection: selection => state.entrySelections.set(pageId, selection),

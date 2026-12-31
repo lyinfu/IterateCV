@@ -10,6 +10,8 @@ legacy/v1/IterateCV/_include/iterate-cv/custom.js
 
 /local/
 
+CLAUDE.local.md
+
 # Your own settings; config.example.yaml is the template
 /config.yaml
 

@@ -4,7 +4,7 @@
 // names, so the app's can never clash with them. Both are laid out the same way:
 //
 //   blocks/<type>/template.njk     required: renders one block to HTML
-//   blocks/<type>/schema.json      optional: JSON Schema for a resolved block
+//   blocks/<type>/schema.json      optional: JSON Schema for a resolved block; its fields shape the Fields view
 //   blocks/<type>/type.yml         optional: name, description, labels, skeleton
 //   themes/<theme>/theme.yml       required: name, description, and the files below
 //     extends: <theme>             optional: take what is left out from that theme
@@ -25,6 +25,7 @@ import nunjucks from 'nunjucks';
 import { parseYaml } from './record.js';
 import { isSafeName } from './ids.js';
 import { installFilters } from './filters.js';
+import { describeFields, PARTIAL_DATE, PARTIAL_DATE_FORMAT } from './field-schema.js';
 
 export const DEFINITIONS_DIR = 'definitions';
 export const BUILT_IN_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', DEFINITIONS_DIR);
@@ -175,6 +176,7 @@ async function loadTypes(sources, env, ajv, errors) {
                     skeleton: info.skeleton ?? { fields: {}, content: [] },
                     schema: schema ?? null,
                     validate: schema ? ajv.compile(schema) : null,
+                    fields: describeFields(schema, ajv),
                     template: compile(template, env, path.join(dir, 'template.njk')),
                 });
             } catch (e) {
@@ -301,6 +303,7 @@ export async function loadRegistry(root, { builtIn = BUILT_IN_DIR } = {}) {
     }
 
     const ajv = new Ajv2020({ allErrors: true, strict: false });
+    ajv.addFormat(PARTIAL_DATE_FORMAT, PARTIAL_DATE);
     await loadSchemas(sources, ajv, errors);
     const sharedLabels = await loadLabels(sources, errors);
     const types = await loadTypes(sources, env, ajv, errors);

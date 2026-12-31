@@ -60,7 +60,7 @@ skeleton:
 
 ### `schema.json` (optional)
 
-A JSON Schema (2020-12) for the resolved block, as the template gets it (without `id`). A block that does not match it still renders: each problem is a warning, shown next to the editor and by **Doctor**. Dates are strings (`1938-03-01`, `1938-03`, `1938`), so check them with a pattern; `schemas/common.json` in the example database has `date`, `optionalDate`, `optionalText` and `content` to refer to:
+A JSON Schema (2020-12) for the resolved block, as the template gets it (without `id`). A block that does not match it still renders: each problem is a warning, shown next to the editor and by **Doctor**. Dates are strings (`1938-03-01`, `1938-03`, `1938`), so check them with `"format": "partial-date"`; `schemas/common.json` in the example database has `date`, `optionalDate`, `optionalText` and `content` to refer to:
 
 ```json
 {

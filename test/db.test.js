@@ -93,7 +93,7 @@ test('schema problems and broken entries are warnings, not failures', async t =>
     const { html, warnings } = renderPage(db.ctx, page.id);
     const text = warnings.join('\n');
     assert.match(text, /must have required property 'FormalName'/);
-    assert.match(text, /StartDate must match pattern/);
+    assert.match(text, /StartDate must match format "partial-date"/);
     assert.match(text, /block "missing" not found/);
     assert.match(text, /"raw" cannot be combined/);
     assert.match(text, /unknown type "nonsense"/);

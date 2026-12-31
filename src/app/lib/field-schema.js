@@ -1,0 +1,159 @@
+// What a block type's schema says about each of its fields, in the form the
+// Fields view needs: a flat list of descriptors, with every $ref followed, so
+// the browser never reads JSON Schema itself. No imports: the app loads this
+// file in the browser too, as /field-schema.js, for PARTIAL_DATE.
+//
+//   { name, kind, required, nullable, title?, description?, numeric?, options?, pattern?, minLength?, maxLength? }
+//
+// kind is how the field is edited:
+//   text    a single line: string, number or both (numeric when no string is allowed)
+//   date    a partial date, from `"format": "partial-date"`
+//   choice  one of `options`, from `enum` or `const`
+//   toggle  a boolean
+//   raw     anything else, left to the Raw view
+
+export const PARTIAL_DATE = /^\d{4}(-\d{1,2}(-\d{1,2})?)?$/;
+export const PARTIAL_DATE_FORMAT = 'partial-date';
+
+const SCALAR_TYPES = new Set(['string', 'number', 'integer']);
+const MAX_DEPTH = 32;
+
+const isMapping = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+
+/** The schema a $ref names, from `base` (the schema holding it) or a schema Ajv knows by $id; null when it names none. */
+function follow(ref, base, ajv) {
+    const [id, pointer = ''] = ref.split('#');
+    const document = id ? ajv.getSchema(id)?.schema : base;
+    if (!isMapping(document)) {
+        return null;
+    }
+    let node = document;
+    for (const part of pointer.split('/').slice(1)) {
+        node = node?.[part.replace(/~1/g, '/').replace(/~0/g, '~')];
+    }
+    return isMapping(node) ? { node, base: document } : null;
+}
+
+/** A field's schema reduced to what the view needs: {types, nullable, unknown, …annotations}. */
+function reduce(schema, base, ajv, depth = 0) {
+    if (!isMapping(schema) || depth > MAX_DEPTH) {
+        return { types: new Set(), nullable: false, unknown: true };
+    }
+    const parts = [];
+    if (typeof schema.$ref === 'string') {
+        const target = follow(schema.$ref, base, ajv);
+        parts.push(target ? reduce(target.node, target.base, ajv, depth + 1) : { types: new Set(), nullable: false, unknown: true });
+    }
+    const branches = schema.anyOf ?? schema.oneOf;
+    if (Array.isArray(branches)) {
+        parts.push(union(branches.map(branch => reduce(branch, base, ajv, depth + 1))));
+    }
+    // A $ref beside anyOf narrows it; that is more than the view follows.
+    const result = parts.length === 1 ? { ...parts[0], types: new Set(parts[0].types) }
+        : { types: new Set(), nullable: false, unknown: parts.length > 1 };
+    if (schema.type !== undefined) {
+        const types = [].concat(schema.type);
+        result.nullable = result.nullable || types.includes('null');
+        result.types = new Set(types.filter(type => type !== 'null'));
+    }
+    const options = schema.enum ?? (schema.const !== undefined ? [schema.const] : undefined);
+    if (Array.isArray(options)) {
+        result.nullable = result.nullable || options.includes(null);
+        result.options = options.filter(option => option !== null);
+    }
+    for (const key of ['title', 'description', 'format', 'pattern', 'minLength', 'maxLength']) {
+        if (schema[key] !== undefined) {
+            result[key] = schema[key];
+        }
+    }
+    if (schema.items !== undefined || schema.properties !== undefined || schema.allOf !== undefined) {
+        result.unknown = true;
+    }
+    return result;
+}
+
+/** Branches of anyOf or oneOf: null branches make it nullable; one other branch is taken as it is, several only when they are plain scalars. */
+function union(branches) {
+    const nullOnly = branch => !branch.unknown && branch.nullable && !branch.types.size && !branch.options?.length;
+    const nullable = branches.some(branch => branch.nullable);
+    const others = branches.filter(branch => !nullOnly(branch));
+    if (others.length === 1) {
+        return { ...others[0], nullable };
+    }
+    const plain = others.every(branch => !branch.unknown && !branch.options && !branch.format && [...branch.types].every(type => SCALAR_TYPES.has(type)));
+    return plain
+        ? { types: new Set(others.flatMap(branch => [...branch.types])), nullable, unknown: false }
+        : { types: new Set(), nullable, unknown: true };
+}
+
+function kindOf({ types, unknown, options, format }) {
+    if (unknown) {
+        return 'raw';
+    }
+    if (options) {
+        return 'choice';
+    }
+    if (format === PARTIAL_DATE_FORMAT && (!types.size || (types.size === 1 && types.has('string')))) {
+        return 'date';
+    }
+    if (types.size === 1 && types.has('boolean')) {
+        return 'toggle';
+    }
+    if ([...types].every(type => SCALAR_TYPES.has(type))) {
+        return 'text';
+    }
+    return 'raw';
+}
+
+function describe(name, schema, required, base, ajv) {
+    const reduced = reduce(schema, base, ajv);
+    const kind = kindOf(reduced);
+    const descriptor = { name, kind, required, nullable: reduced.nullable };
+    for (const key of ['title', 'description']) {
+        if (typeof reduced[key] === 'string') {
+            descriptor[key] = reduced[key];
+        }
+    }
+    if (kind === 'text' && reduced.types.size && !reduced.types.has('string')) {
+        descriptor.numeric = true;
+    }
+    if (kind === 'choice') {
+        descriptor.options = reduced.options;
+    }
+    if (kind === 'text' || kind === 'date') {
+        for (const key of ['pattern', 'minLength', 'maxLength']) {
+            if (reduced[key] !== undefined) {
+                descriptor[key] = reduced[key];
+            }
+        }
+    }
+    return descriptor;
+}
+
+/**
+ * The fields a block type's schema describes, in the order it lists them:
+ * {fields: [descriptor], open}, where `open` says whether fields it does not
+ * list are allowed. Null when the type has no schema.
+ */
+export function describeFields(schema, ajv) {
+    if (!isMapping(schema)) {
+        return null;
+    }
+    let fields = schema.properties?.fields;
+    let base = schema;
+    for (let depth = 0; isMapping(fields) && typeof fields.$ref === 'string' && depth < MAX_DEPTH; depth++) {
+        const target = follow(fields.$ref, base, ajv);
+        if (!target) {
+            break;
+        }
+        ({ node: fields, base } = target);
+    }
+    if (!isMapping(fields) || !isMapping(fields.properties)) {
+        return { fields: [], open: fields?.additionalProperties !== false };
+    }
+    const required = new Set(Array.isArray(fields.required) ? fields.required : []);
+    return {
+        fields: Object.entries(fields.properties).map(([name, field]) => describe(name, field, required.has(name), base, ajv)),
+        open: fields.additionalProperties !== false,
+    };
+}

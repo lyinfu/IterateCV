@@ -351,7 +351,7 @@ An operation that changes files beyond the open one is planned first, as a chang
 
 | Method and path | |
 | --- | --- |
-| `GET /api/definitions` | block types (with schemas and skeletons), themes (with their page type), each with `builtIn` (whether it is the app's), collections |
+| `GET /api/definitions` | block types (with schemas, skeletons and the `fields` the Fields view lays out), themes (with their page type), each with `builtIn` (whether it is the app's), collections |
 | `GET /api/data/:collection` | list records: `id`, `rev`, `title`, `type`, `use`, `lang`, `fields` (a block's resolved through `use`), `uses` (the ids of the blocks it uses), `archived` (when, or null), `error` |
 | `GET/PUT/DELETE /api/data/:collection/:id` | read; write `{yaml \| data, rev}`; delete `?rev=` |
 | `POST /api/data/:collection` | create `{yaml \| data, idHint}` |

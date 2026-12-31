@@ -25,7 +25,7 @@ import nunjucks from 'nunjucks';
 import { parseYaml } from './record.js';
 import { isSafeName } from './ids.js';
 import { installFilters } from './filters.js';
-import { describeFields, PARTIAL_DATE, PARTIAL_DATE_FORMAT } from './field-schema.js';
+import { describeFields, PARTIAL_DATE, PARTIAL_DATE_FORMAT, typedContent, typedFields } from './field-schema.js';
 
 export const DEFINITIONS_DIR = 'definitions';
 export const BUILT_IN_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', DEFINITIONS_DIR);
@@ -325,13 +325,24 @@ export async function loadRegistry(root, { builtIn = BUILT_IN_DIR } = {}) {
             const pick = all => ({ ...(all?.en ?? {}), ...(all?.[fallbackLang] ?? {}), ...(all?.[lang] ?? {}) });
             return { ...pick(sharedLabels), ...pick(type?.labels) };
         },
-        /** Schema errors for a resolved block, as readable strings; empty when it is valid or has no schema. */
+        /**
+         * A resolved block with its values read as its type's schema types
+         * them: text where a field takes text (`2020` as "2020"), a plain
+         * number where it takes numbers, and content items as text. The file
+         * is not changed; checks and templates see this.
+         */
+        typed(block) {
+            const fields = typedFields(block.fields, types.get(block.type)?.fields);
+            const content = typedContent(block.content);
+            return fields === block.fields && content === block.content ? block : { ...block, fields, content };
+        },
+        /** Schema errors for a resolved block, read as typed, as readable strings; empty when it is valid or has no schema. */
         validate(block) {
             const type = types.get(block.type);
             if (!type?.validate) {
                 return [];
             }
-            const { id, chain, ...data } = block;
+            const { id, chain, ...data } = this.typed(block);
             return type.validate(data) ? [] : formatAjvErrors(type.validate.errors);
         },
     };

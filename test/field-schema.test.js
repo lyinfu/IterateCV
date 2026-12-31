@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import Ajv2020 from 'ajv/dist/2020.js';
 import { EXAMPLE_DB } from './helpers.js';
 import { loadRegistry } from '../src/app/lib/registry.js';
-import { describeFields } from '../src/app/lib/field-schema.js';
+import { describeFields, isPlainNumber, typedContent, typedFields } from '../src/app/lib/field-schema.js';
 
 function ajvWith(...schemas) {
     const ajv = new Ajv2020({ strict: false });
@@ -75,4 +75,43 @@ test('field schema: kinds come from the shape of each field', () => {
     assert.equal(by.Missing.kind, 'raw');
     assert.deepEqual([by.Anything.kind, by.Anything.numbers], ['text', 'also']);
     assert.equal(describeFields(null, ajvWith()), null);
+});
+
+test('field schema: a plain number is written exactly as the number prints', () => {
+    for (const plain of ['56', '-3', '1.5', '0']) {
+        assert.equal(isPlainNumber(plain), true, plain);
+    }
+    for (const kept of ['007', '1.50', '1e3', '0x10', '+44 1234', ' 5', '-0', '12345678901234567890', '.5', '', 56]) {
+        assert.equal(isPlainNumber(kept), false, String(kept));
+    }
+});
+
+test('field schema: values are read as the schema types them, empty ones as written', () => {
+    const described = { fields: [
+        { name: 'Position', kind: 'text' },
+        { name: 'Year', kind: 'text', numbers: 'only' },
+        { name: 'Either', kind: 'text', numbers: 'also' },
+        { name: 'Start', kind: 'date' },
+        { name: 'Level', kind: 'choice', options: ['2020', 3] },
+        { name: 'Tags', kind: 'list' },
+        { name: 'Remote', kind: 'toggle' },
+    ] };
+    const fields = { Position: 2020, Year: '1999', Either: 5, Start: 1938, Level: 2020, Tags: [1, 'a'], Remote: true, Other: 7, Empty: '' };
+    assert.deepEqual(typedFields(fields, described),
+        { Position: '2020', Year: 1999, Either: 5, Start: '1938', Level: '2020', Tags: ['1', 'a'], Remote: true, Other: 7, Empty: '' });
+    assert.deepEqual(typedFields({ Year: '007', Position: true, Start: null, Level: '3' }, described),
+        { Year: '007', Position: 'true', Start: null, Level: 3 }, 'text that is not a plain number stays text, to be flagged');
+    assert.deepEqual(typedFields({ Position: '' }, described), { Position: '' }, '"" stays "", null stays null');
+    const same = { A: 1 };
+    assert.equal(typedFields(same, { fields: [] }), same);
+    assert.deepEqual(typedContent([2020, 'x', { Modules: [1, 'y'] }, true]), ['2020', 'x', { Modules: ['1', 'y'] }, 'true']);
+});
+
+test('field schema: unquoted YAML values a schema types as text are valid, and templates get text', async () => {
+    const registry = await loadRegistry(EXAMPLE_DB);
+    const block = { type: 'employment', fields: { FormalName: 'X', Position: 2020, StartDate: 1938 }, content: [2020] };
+    assert.deepEqual(registry.validate(block), []);
+    const typed = registry.typed(block);
+    assert.deepEqual([typed.fields.Position, typed.fields.StartDate, typed.content[0]], ['2020', '1938', '2020']);
+    assert.equal(block.fields.Position, 2020, 'the block itself is not changed');
 });

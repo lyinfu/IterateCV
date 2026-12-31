@@ -145,6 +145,8 @@ export function mountBuilder(container, ctx) {
     const history = [];
     let drag = null; // {kind: 'section', si} | {kind: 'block', si, bi}
     let hint = '';
+    // The sections whose options are shown, by index, kept while the builder is laid out again.
+    const optionsShown = new Set();
     const marker = el('div', { className: 'b-drop' });
 
     function current() {
@@ -235,6 +237,65 @@ export function mountBuilder(container, ctx) {
         }
     }
 
+    /** Sets `key` of a section's options, or takes it out when `value` is undefined; options left empty are taken out. */
+    function setSectionOption(si, key, value) {
+        change(data => {
+            const s = sectionsOf(data)[si];
+            s.options = isMapping(s.options) ? s.options : {};
+            if (value === undefined) {
+                delete s.options[key];
+            } else {
+                s.options[key] = value;
+            }
+            if (!Object.keys(s.options).length) {
+                delete s.options;
+            }
+        });
+    }
+
+    /**
+     * A section's ⋯ button and the row it shows: how the section is laid out
+     * (compact, and a CSS class for the theme). The button is marked while any is set.
+     */
+    function sectionOptions(section, si) {
+        const own = isMapping(section?.options) ? section.options : {};
+        const set = [own.compact === true ? 'compact' : '', own.class ? `class ${own.class}` : ''].filter(Boolean);
+        const row = el('div', { className: 'b-section__options', id: `b-section-options-${si}`, hidden: !optionsShown.has(si) });
+        const toggle = el('button', {
+            className: set.length ? 'small b-more b-more--set' : 'small b-more', textContent: '⋯',
+            title: `Section options${set.length ? `: ${set.join(', ')}` : ''}`,
+            ariaLabel: 'Section options',
+            onclick: () => {
+                row.hidden = !row.hidden;
+                toggle.setAttribute('aria-expanded', String(!row.hidden));
+                if (row.hidden) {
+                    optionsShown.delete(si);
+                } else {
+                    optionsShown.add(si);
+                }
+            },
+        });
+        toggle.setAttribute('aria-expanded', String(!row.hidden));
+        toggle.setAttribute('aria-controls', row.id);
+
+        const compact = el('input', { type: 'checkbox', checked: own.compact === true, disabled: !!ctx.readOnly });
+        compact.addEventListener('change', () => setSectionOption(si, 'compact', compact.checked || undefined));
+        const cssClass = el('input', {
+            type: 'text', className: 'b-class', value: own.class === undefined || own.class === null ? '' : String(own.class),
+            readOnly: !!ctx.readOnly, placeholder: 'none', spellcheck: false,
+        });
+        cssClass.addEventListener('change', () => setSectionOption(si, 'class', cssClass.value.trim() || undefined));
+        cssClass.addEventListener('keydown', e => {
+            if (e.key === 'Enter') {
+                cssClass.blur();
+            }
+        });
+        row.append(
+            el('label', { title: 'Lays the section out more tightly, as the theme does it (cv-section--compact)' }, compact, ' Compact'),
+            el('label', { title: 'A CSS class for the section, for styles of your own' }, 'CSS class ', cssClass));
+        return { toggle, row };
+    }
+
     function sectionView(section, si) {
         const blocks = Array.isArray(section?.blocks) ? section.blocks : [];
         const head = el('div', { className: 'b-section__head' });
@@ -287,7 +348,8 @@ export function mountBuilder(container, ctx) {
             }
         }));
 
-        head.append(handle, title, el('label', { className: 'b-order-label' }, 'Order ', order),
+        const options = sectionOptions(section, si);
+        head.append(handle, title, el('label', { className: 'b-order-label' }, 'Order ', order), options.toggle,
             el('button', { className: 'small', textContent: 'Raw', title: 'Edit this section in the Raw view', onclick: () => ctx.showInText(locate(ctx.getText(), si)) }),
             ctx.readOnly ? null : el('button', {
                 className: 'small', textContent: '×', title: 'Remove this section',
@@ -295,6 +357,7 @@ export function mountBuilder(container, ctx) {
                     if (blocks.length && !confirm(`Remove "${section?.title || 'this section'}" and its ${blocks.length} block(s) from the page?`)) {
                         return;
                     }
+                    optionsShown.clear();
                     change(data => sectionsOf(data).splice(si, 1));
                 },
             }));
@@ -304,7 +367,7 @@ export function mountBuilder(container, ctx) {
         const empty = el('div', { className: 'b-empty', textContent: ctx.readOnly ? 'No blocks' : 'Drag blocks here from the list on the left' });
 
         // Blocks can be dropped anywhere on the section.
-        const item = el('li', { className: 'b-section' }, head,
+        const item = el('li', { className: 'b-section' }, head, options.row,
             section?.remarks ? el('div', { className: 'b-remarks', textContent: section.remarks }) : null,
             list, blocks.length ? null : empty);
         const acceptsBlock = e => !ctx.readOnly && (drag?.kind === 'block' || (!drag && e.dataTransfer.types.includes(DRAG_BLOCK)));
@@ -424,6 +487,8 @@ export function mountBuilder(container, ctx) {
             marker.remove();
             drag = null;
             if (to !== from && to !== from + 1) {
+                // The rows shown are kept by index, which a move changes.
+                optionsShown.clear();
                 change(d => {
                     const all = sectionsOf(d);
                     const [s] = all.splice(from, 1);

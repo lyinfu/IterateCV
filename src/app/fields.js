@@ -8,7 +8,7 @@
 // states: inherited (not written here), its own value, or its own empty value,
 // which overrides the inherited one with nothing.
 import { dumpYaml, parseLink } from '/builder.js';
-import { PARTIAL_DATE } from '/field-schema.js';
+import { isPlainNumber, PARTIAL_DATE } from '/field-schema.js';
 import { locate } from '/section-lines.js';
 import { spliceTopLevelKey } from '/top-level-key.js';
 import { el, mountEntryPicker, readEntry, readYaml, withEntryKey } from '/writer.js';
@@ -73,15 +73,6 @@ export function placeholderOf(value, kind) {
 
 /** What an input shows for a value. */
 export const displayValue = value => (value === undefined || value === null ? '' : String(value));
-
-/**
- * Whether text is a plain number: written exactly as the number prints (56,
- * -3, 1.5), so reading it loses nothing. Text the Raw view would also read as
- * a number but change (007, 1.50, 1e3, 0x10, too many digits) is not.
- */
-export function isPlainNumber(text) {
-    return /^-?\d+(\.\d+)?$/.test(text) && String(Number(text)) === text;
-}
 
 /**
  * The value to write for what was typed: `original` (the value when the form
@@ -258,8 +249,9 @@ export function fieldProblems(row) {
     return problems.filter(Boolean);
 }
 
-/** What is wrong with a value of a field that takes numbers, as its schema says. */
-function numberProblems(descriptor, value) {
+/** What is wrong with a value of a field that takes numbers, as its schema says; a plain number in text is read as one, as checks do. */
+function numberProblems(descriptor, written) {
+    const value = isPlainNumber(written) ? Number(written) : written;
     if (typeof value !== 'number') {
         return [descriptor.integer ? 'Write a whole number' : 'Write a number, such as 12 or 1.5'];
     }

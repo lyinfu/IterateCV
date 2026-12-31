@@ -10,8 +10,8 @@
     "optionalDate": {
       "anyOf": [{ "$ref": "#/$defs/date" }, { "type": "null" }]
     },
-    "text": { "type": ["string", "number"] },
-    "optionalText": { "type": ["string", "number", "null"] },
+    "text": { "type": "string" },
+    "optionalText": { "type": ["string", "null"] },
     "content": {
       "description": "Items, or {Heading: [items]}. Headings starting with \"-\" are hidden.",
       "type": "array",

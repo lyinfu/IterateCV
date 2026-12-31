@@ -1,7 +1,7 @@
 // What a block type's schema says about each of its fields, in the form the
 // Fields view needs: a flat list of descriptors, with every $ref followed, so
 // the browser never reads JSON Schema itself. No imports: the app loads this
-// file in the browser too, as /field-schema.js, for PARTIAL_DATE.
+// file in the browser too, as /field-schema.js, for PARTIAL_DATE and isPlainNumber.
 //
 //   { name, kind, required, nullable, title?, description?, numbers?, integer?, options?,
 //     pattern?, minLength?, maxLength?, minimum?, maximum?, exclusiveMinimum?, exclusiveMaximum?, multipleOf? }
@@ -20,6 +20,15 @@
 
 export const PARTIAL_DATE = /^\d{4}(-\d{1,2}(-\d{1,2})?)?$/;
 export const PARTIAL_DATE_FORMAT = 'partial-date';
+
+/**
+ * Whether text is a plain number: written exactly as the number prints (56,
+ * -3, 1.5), so reading it loses nothing. Text YAML would also read as a number
+ * but change (007, 1.50, 1e3, 0x10, too many digits) is not.
+ */
+export function isPlainNumber(text) {
+    return typeof text === 'string' && /^-?\d+(\.\d+)?$/.test(text) && String(Number(text)) === text;
+}
 
 const SCALAR_TYPES = new Set(['string', 'number', 'integer']);
 const TEXT_CONSTRAINTS = ['pattern', 'minLength', 'maxLength'];
@@ -190,4 +199,60 @@ export function describeFields(schema, ajv) {
         fields: Object.entries(fields.properties).map(([name, field]) => describe(name, field, required.has(name), base, ajv)),
         open: fields.additionalProperties !== false,
     };
+}
+
+// ---------- reading values as the schema types them
+//
+// YAML guesses types from how a value is written: `Year: 2020` is a number
+// unless it is quoted. Schemas say what a field is instead, and values are
+// read that way for checks and templates; the file is not changed.
+
+const isText = value => typeof value === 'string';
+const isScalar = value => typeof value === 'number' || typeof value === 'boolean';
+
+/** A value as its descriptor types it: text in a field of text, a plain number in a field of numbers. Empty values stay as written. */
+function typedValue(value, descriptor) {
+    if (value === undefined || value === null || value === '') {
+        return value;
+    }
+    switch (descriptor.kind) {
+        case 'text':
+            if (!descriptor.numbers) {
+                return isScalar(value) ? String(value) : value;
+            }
+            return descriptor.numbers === 'only' && isPlainNumber(value) ? Number(value) : value;
+        case 'date':
+            return typeof value === 'number' ? String(value) : value;
+        case 'choice':
+            return descriptor.options.includes(value) ? value : descriptor.options.find(option => String(option) === String(value)) ?? value;
+        case 'list':
+            return Array.isArray(value) ? value.map(item => typedValue(item, { kind: 'text', numbers: descriptor.numbers })) : value;
+        default:
+            return value;
+    }
+}
+
+/** `fields` with each field its type's schema describes read as the schema types it; others as written. */
+export function typedFields(fields, described) {
+    if (!isMapping(fields) || !described?.fields.length) {
+        return fields;
+    }
+    const typed = { ...fields };
+    for (const descriptor of described.fields) {
+        if (Object.hasOwn(typed, descriptor.name)) {
+            typed[descriptor.name] = typedValue(typed[descriptor.name], descriptor);
+        }
+    }
+    return typed;
+}
+
+/** `content` with its items read as text, as Markdown is: `- 2020` is "2020". */
+export function typedContent(content) {
+    if (!Array.isArray(content)) {
+        return content;
+    }
+    const asText = item => (isScalar(item) ? String(item) : item);
+    return content.map(item => (isMapping(item)
+        ? Object.fromEntries(Object.entries(item).map(([heading, items]) => [heading, Array.isArray(items) ? items.map(asText) : items]))
+        : asText(item)));
 }

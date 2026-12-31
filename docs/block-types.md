@@ -81,6 +81,16 @@ A JSON Schema (2020-12) for the resolved block, as the template gets it (without
 }
 ```
 
+**Values are read as the schema types them.** YAML guesses a type from how a value is written: `Position: 2020` and `StartDate: 1938` are numbers unless they are quoted. Give each field the type you mean (`"type": "string"` for text, `"number"` or `"integer"` for numbers) rather than a mix, and the app reads it that way for checks and templates, without changing the file:
+
+- In a field of text (dates included), a number or `true`/`false` is read as text: `2020` as `"2020"`.
+- In a field of numbers, text that is a plain number, written just as the number prints (`"1999"`, `"1.5"`), is read as a number; other text (`"007"`, `"abc"`) is not, and is a warning.
+- A choice is read as the option it spells, so `2020` matches `"2020"` in an `enum`.
+- Content items are text: `- 2020` is `"2020"`.
+- Empty values are read as written: `""` stays `""`, and `Field:` stays null, for templates that tell them apart.
+
+Fields no schema describes, and types without one, are read as written. In `common.json`, `text` is a string and `optionalText` a string or null.
+
 The schema of `fields` also lays out the [Fields view](tech-specs.md#the-app), every `$ref` followed:
 
 - `properties` gives the fields and their order, and `required` marks them; `"additionalProperties": false` leaves out **+ Field**.

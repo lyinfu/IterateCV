@@ -33,10 +33,12 @@ function errorHtml(message, attributes = '') {
 
 /**
  * Renders one resolved block with the theme's template for its type, or else
- * the type's own. `attributes` go on its element, or on the error box in its place.
+ * the type's own, its values read as the type's schema types them.
+ * `attributes` go on its element, or on the error box in its place.
  */
-export function renderBlock(registry, block, context, warnings, theme = null, attributes = '') {
-    const type = registry.types.get(block.type);
+export function renderBlock(registry, resolved, context, warnings, theme = null, attributes = '') {
+    const type = registry.types.get(resolved.type);
+    const block = type ? registry.typed(resolved) : resolved;
     const label = block.id ? `"${block.id}"` : `an inline ${block.type} block`;
     if (!type) {
         warnings.push(`${label}: unknown type "${block.type}"`);

@@ -3,20 +3,27 @@
 // the browser never reads JSON Schema itself. No imports: the app loads this
 // file in the browser too, as /field-schema.js, for PARTIAL_DATE.
 //
-//   { name, kind, required, nullable, title?, description?, numeric?, options?, pattern?, minLength?, maxLength? }
+//   { name, kind, required, nullable, title?, description?, numbers?, integer?, options?,
+//     pattern?, minLength?, maxLength?, minimum?, maximum?, exclusiveMinimum?, exclusiveMaximum?, multipleOf? }
+//
+// `numbers` says whether a text field (or a list's items) takes numbers:
+// "only", or "also" besides text; left out when it takes only text. `integer`:
+// its numbers are whole.
 //
 // kind is how the field is edited:
-//   text    a single line: string, number or both (numeric when no string is allowed)
+//   text    a single line: string, number or both
 //   date    a partial date, from `"format": "partial-date"`
 //   choice  one of `options`, from `enum` or `const`
 //   toggle  a boolean
-//   list    an array of text, one input per item (numeric when the items take only numbers)
+//   list    an array of text, one input per item
 //   raw     anything else, left to the Raw view
 
 export const PARTIAL_DATE = /^\d{4}(-\d{1,2}(-\d{1,2})?)?$/;
 export const PARTIAL_DATE_FORMAT = 'partial-date';
 
 const SCALAR_TYPES = new Set(['string', 'number', 'integer']);
+const TEXT_CONSTRAINTS = ['pattern', 'minLength', 'maxLength'];
+const NUMBER_CONSTRAINTS = ['minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum', 'multipleOf'];
 const MAX_DEPTH = 32;
 
 const isMapping = v => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -62,7 +69,7 @@ function reduce(schema, base, ajv, depth = 0) {
         result.nullable = result.nullable || options.includes(null);
         result.options = options.filter(option => option !== null);
     }
-    for (const key of ['title', 'description', 'format', 'pattern', 'minLength', 'maxLength']) {
+    for (const key of ['title', 'description', 'format', ...TEXT_CONSTRAINTS, ...NUMBER_CONSTRAINTS]) {
         if (schema[key] !== undefined) {
             result[key] = schema[key];
         }
@@ -92,7 +99,16 @@ function union(branches) {
         : { types: new Set(), nullable, unknown: true };
 }
 
-const isNumericOnly = types => types.size > 0 && !types.has('string');
+/** Whether types take numbers: "only", "also" besides text (no types at all take anything), or undefined. */
+function numbersOf(types) {
+    if (!types.size) {
+        return 'also';
+    }
+    if (!types.has('number') && !types.has('integer')) {
+        return undefined;
+    }
+    return types.has('string') ? 'also' : 'only';
+}
 
 function kindOf({ types, unknown, options, format, items }) {
     if (unknown) {
@@ -125,17 +141,24 @@ function describe(name, schema, required, base, ajv) {
             descriptor[key] = reduced[key];
         }
     }
-    if ((kind === 'text' && isNumericOnly(reduced.types)) || (kind === 'list' && isNumericOnly(reduced.items.types))) {
-        descriptor.numeric = true;
+    const types = kind === 'list' ? reduced.items.types : reduced.types;
+    const numbers = kind === 'text' || kind === 'list' ? numbersOf(types) : undefined;
+    if (numbers) {
+        descriptor.numbers = numbers;
+    }
+    if (numbers && types.has('integer') && !types.has('number')) {
+        descriptor.integer = true;
     }
     if (kind === 'choice') {
         descriptor.options = reduced.options;
     }
-    if (kind === 'text' || kind === 'date') {
-        for (const key of ['pattern', 'minLength', 'maxLength']) {
-            if (reduced[key] !== undefined) {
-                descriptor[key] = reduced[key];
-            }
+    const constraints = [
+        ...(kind === 'text' || kind === 'date' ? TEXT_CONSTRAINTS : []),
+        ...(kind === 'text' && numbers ? NUMBER_CONSTRAINTS : []),
+    ];
+    for (const key of constraints) {
+        if (reduced[key] !== undefined) {
+            descriptor[key] = reduced[key];
         }
     }
     return descriptor;

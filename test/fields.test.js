@@ -29,7 +29,36 @@ test('fields: what is typed keeps the value as written while it shows it, and em
     assert.equal(fields.valueFromInput('', { kind: 'text', nullable: false }, 'was'), null, 'the schema does not decide');
     assert.equal(fields.valueFromInput('', text, undefined), undefined, 'a field that was not written is not written again');
     assert.equal(fields.valueFromInput('2020', text, undefined), '2020');
-    assert.equal(fields.valueFromInput('2020', { ...text, numeric: true }, undefined), 2020);
+});
+
+test('fields: a plain number is a number where the schema takes numbers, and anything else is kept as typed', () => {
+    for (const plain of ['56', '-3', '1.5', '0']) {
+        assert.equal(fields.isPlainNumber(plain), true, plain);
+    }
+    for (const kept of ['007', '1.50', '1e3', '0x10', '+44 1234', ' 5', '-0', '12345678901234567890', '.5', '']) {
+        assert.equal(fields.isPlainNumber(kept), false, kept);
+    }
+    const textOnly = { kind: 'text', nullable: true };
+    const also = { ...textOnly, numbers: 'also' };
+    const only = { ...textOnly, numbers: 'only' };
+    assert.equal(fields.valueFromInput('2020', textOnly, undefined), '2020', 'a field that takes only text');
+    assert.equal(fields.valueFromInput('2020', also, undefined), 2020, 'as the Raw view reads it');
+    assert.equal(fields.valueFromInput('007', also, undefined), '007', 'which the Raw view would read as 7');
+    assert.equal(fields.valueFromInput('1.5', only, undefined), 1.5);
+    assert.equal(fields.valueFromInput('0x10', only, undefined), '0x10', 'kept, to be flagged, not read as 16');
+    assert.equal(fields.valueFromInput('5', also, '5'), '5', 'text left alone stays text');
+});
+
+test('fields: numbers are checked as the schema asks', () => {
+    const row = (descriptor, value) => ({ descriptor: { name: 'N', kind: 'text', required: false, nullable: true, ...descriptor }, kind: 'text', own: true, value });
+    assert.deepEqual(fields.fieldProblems(row({ numbers: 'only' }, '0x10')), ['Write a number, such as 12 or 1.5']);
+    assert.deepEqual(fields.fieldProblems(row({ numbers: 'only', integer: true }, 1.5)), ['Write a whole number']);
+    assert.deepEqual(fields.fieldProblems(row({ numbers: 'only', minimum: 1900 }, 1850)), ['At least 1900']);
+    assert.deepEqual(fields.fieldProblems(row({ numbers: 'only', exclusiveMaximum: 1 }, 1)), ['Less than 1']);
+    assert.deepEqual(fields.fieldProblems(row({ numbers: 'only', multipleOf: 0.1 }, 0.3)), [], 'decimal steps, near enough');
+    assert.deepEqual(fields.fieldProblems(row({ numbers: 'only', multipleOf: 5 }, 12)), ['A multiple of 5']);
+    assert.deepEqual(fields.fieldProblems(row({ numbers: 'also', minimum: 3, minLength: 5 }, 'abc')), ['At least 5 characters'], 'text gets the text checks');
+    assert.deepEqual(fields.fieldProblems(row({ numbers: 'also', minimum: 3, minLength: 5 }, 2)), ['At least 3'], 'a number the number checks');
 });
 
 test('fields: only an input holding empty text is marked, as "empty"', () => {

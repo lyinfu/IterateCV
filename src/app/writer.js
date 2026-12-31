@@ -483,7 +483,7 @@ export function pageOutline(page, describe, stateOf = entryState) {
 export function followSelection(outline, selection) {
     const entries = outline.flatMap(section => section.entries);
     const writable = entries.filter(entry => entry.writable);
-    if (!selection) {
+    if (!selection || selection.page) {
         return writable[0] ?? null;
     }
     const inPlace = entries.find(entry => entry.si === selection.si && entry.bi === selection.bi);
@@ -518,9 +518,11 @@ export function mountPageWriter(container, ctx) {
  * as the Write and the Form views show a page. `ctx` is as for
  * mountPageWriter; `view` names the view in messages, `stateOf(entry)` says in
  * the picker what it shows of each entry, and `mountEntry(pane, ctx, si, bi)`
- * mounts the view of the entry picked, returning {render}.
+ * mounts the view of the entry picked, returning {render}. With `pageItem`
+ * ({label, mount(pane, ctx)}), the picker lists the page itself first, kept
+ * as the selection {page: true}, and shows it when the page has no entries.
  */
-export function mountEntryPicker(container, ctx, { view, pickerLabel, emptyMessage, stateOf, mountEntry }) {
+export function mountEntryPicker(container, ctx, { view, pickerLabel, emptyMessage, stateOf, mountEntry, pageItem = null }) {
     const picker = el('select', { className: 'w-picker', ariaLabel: pickerLabel });
     const previous = el('button', { className: 'small', textContent: '‹', title: 'The entry before' });
     const next = el('button', { className: 'small', textContent: '›', title: 'The entry after' });
@@ -534,6 +536,9 @@ export function mountEntryPicker(container, ctx, { view, pickerLabel, emptyMessa
         setText: text => { ctx.setText(text); render(); },
         locate: ctx.locate && (() => ctx.locate({ entry: `${shown.si}:${shown.bi}` })),
     };
+    const pageCtx = { ...entryCtx, locate: undefined };
+    const PAGE = { page: true, writable: true };
+    const isShown = item => (item.page ? !!shown?.page : !shown?.page && item.si === shown?.si && item.bi === shown?.bi);
     let entryView = null;
     let shown = null;
     let pickerSignature = '';
@@ -543,7 +548,7 @@ export function mountEntryPicker(container, ctx, { view, pickerLabel, emptyMessa
         if (!entry) {
             return;
         }
-        ctx.setSelection(entry && { si: entry.si, bi: entry.bi, key: entry.key });
+        ctx.setSelection(entry.page ? { page: true } : { si: entry.si, bi: entry.bi, key: entry.key });
         render();
     }
 
@@ -551,20 +556,22 @@ export function mountEntryPicker(container, ctx, { view, pickerLabel, emptyMessa
         const signature = JSON.stringify(outline);
         if (signature !== pickerSignature) {
             pickerSignature = signature;
-            picker.replaceChildren(...outline.map(section => el('optgroup', { label: section.title },
-                ...section.entries.map(entry => el('option', {
-                    value: `${entry.si}:${entry.bi}`, textContent: `${entry.label} · ${entry.state}`, disabled: !entry.writable,
-                })))));
+            picker.replaceChildren(
+                ...(pageItem ? [el('option', { value: 'page', textContent: pageItem.label })] : []),
+                ...outline.map(section => el('optgroup', { label: section.title },
+                    ...section.entries.map(entry => el('option', {
+                        value: `${entry.si}:${entry.bi}`, textContent: `${entry.label} · ${entry.state}`, disabled: !entry.writable,
+                    })))));
         }
-        picker.value = selected ? `${selected.si}:${selected.bi}` : '';
-        entries = outline.flatMap(section => section.entries);
+        picker.value = selected?.page ? 'page' : selected ? `${selected.si}:${selected.bi}` : '';
+        entries = [...(pageItem ? [PAGE] : []), ...outline.flatMap(section => section.entries)];
         previous.disabled = !step(-1);
         next.disabled = !step(1);
     }
 
     /** The nearest entry that can be written before (-1) or after (1) the one shown, which itself may not be one. */
     function step(direction) {
-        const at = entries.findIndex(entry => entry.si === shown?.si && entry.bi === shown?.bi);
+        const at = entries.findIndex(isShown);
         if (at < 0) {
             return null;
         }
@@ -594,9 +601,10 @@ export function mountEntryPicker(container, ctx, { view, pickerLabel, emptyMessa
                 el('button', { className: 'small', textContent: 'Raw', title: 'Edit the YAML in the Raw view', onclick: () => ctx.showInText(-1) }));
             return;
         }
-        const selected = followSelection(outline, ctx.getSelection());
-        ctx.setSelection(selected && { si: selected.si, bi: selected.bi, key: selected.key });
-        const samePlace = shown?.si === selected?.si && shown?.bi === selected?.bi;
+        const selection = ctx.getSelection();
+        const selected = pageItem && selection?.page ? PAGE : followSelection(outline, selection) ?? (pageItem ? PAGE : null);
+        ctx.setSelection(selected && (selected.page ? { page: true } : { si: selected.si, bi: selected.bi, key: selected.key }));
+        const samePlace = !!shown && !!selected && isShown(selected);
         shown = selected;
         fillPicker(outline, selected);
         if (!selected) {
@@ -609,10 +617,14 @@ export function mountEntryPicker(container, ctx, { view, pickerLabel, emptyMessa
             return;
         }
         pane.replaceChildren();
-        entryView = mountEntry(pane, entryCtx, selected.si, selected.bi);
+        entryView = selected.page ? pageItem.mount(pane, pageCtx) : mountEntry(pane, entryCtx, selected.si, selected.bi);
     }
 
     picker.addEventListener('change', () => {
+        if (picker.value === 'page') {
+            select(PAGE);
+            return;
+        }
         const [si, bi] = picker.value.split(':').map(Number);
         select(entries.find(entry => entry.si === si && entry.bi === bi && entry.writable));
     });

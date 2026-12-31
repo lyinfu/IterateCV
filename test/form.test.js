@@ -156,3 +156,32 @@ test('form: the page\'s picker says what each entry has of its own', () => {
     assert.equal(form.entryFieldsState({ type: 'award' }), 'in this page');
     assert.equal(form.entryFieldsState({ raw: 'x' }), 'Markdown');
 });
+
+test('form: a page\'s details are its title, language, remarks and theme, those written', () => {
+    assert.deepEqual(form.pageDetailsOf({ type: 'cv', title: 'T', lang: 'en', options: { theme: 'default', accent: 1 }, sections: [] }),
+        { title: 'T', lang: 'en', theme: 'default' });
+    assert.deepEqual(form.pageDetailsOf({ type: 'cv', remarks: null, options: 'odd' }), { remarks: null }, 'a theme under options that are not a mapping is left alone');
+});
+
+test('form: a page\'s details are rewritten key by key, other keys and comments as written', () => {
+    const page = 'type: cv\ntitle: Old # kept?\nlang: en\noptions:\n  theme: default\n  accent: red # an option\nsections: [] # none yet\n';
+    const write = details => form.pageDetails.write(page, { ...form.pageDetails.fieldsOf(form.pageDetails.read(page).data), ...details });
+    assert.equal(write({ title: 'New' }), 'type: cv\ntitle: New\nlang: en\noptions:\n  theme: default\n  accent: red # an option\nsections: [] # none yet\n');
+    assert.equal(write({ theme: 'parody' }), 'type: cv\ntitle: Old # kept?\nlang: en\noptions:\n  theme: parody\n  accent: red\nsections: [] # none yet\n',
+        'the theme rewrites options alone');
+    assert.equal(write({ theme: undefined }), 'type: cv\ntitle: Old # kept?\nlang: en\noptions:\n  accent: red\nsections: [] # none yet\n');
+    assert.equal(form.pageDetails.write('type: cv\noptions:\n  theme: default\nsections: []\n', {}), 'type: cv\nsections: []\n', 'options left empty are taken out');
+    assert.equal(form.pageDetails.write('type: cv\nsections: []\n', { remarks: 'Two\nlines', lang: 'fr' }), 'type: cv\nlang: fr\nremarks: |-\n  Two\n  lines\nsections: []\n',
+        'new keys go in the page\'s key order');
+    assert.equal(form.pageDetails.write('type: cv\nsections: []\n', { theme: 'parody' }), 'type: cv\noptions:\n  theme: parody\nsections: []\n');
+});
+
+test('form: a page\'s details are taken out when emptied, and the theme is one of those for the page', () => {
+    const { fields, open } = form.pageDescriptors({ themes: [{ id: 'default', name: 'Default' }, { id: 'parody', name: 'Parody' }], defaultTheme: 'default', defaultLang: 'en' });
+    assert.equal(open, false);
+    assert.deepEqual(fields.map(d => [d.name, d.kind]), [['title', 'text'], ['lang', 'text'], ['remarks', 'note'], ['theme', 'choice']]);
+    const theme = fields.find(d => d.name === 'theme');
+    assert.deepEqual([theme.options, theme.optionLabels, theme.description], [['default', 'parody'], ['Default', 'Parody'], 'Empty: Default, the app’s default']);
+    assert.equal(form.valueFromInput('', fields[0], 'Old'), undefined, 'an emptied title is taken out, not written "title:"');
+    assert.equal(form.valueFromInput('', { kind: 'text' }, 'Old'), null, 'an emptied field is still written empty');
+});

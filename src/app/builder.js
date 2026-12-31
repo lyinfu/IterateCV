@@ -2,8 +2,9 @@
 // alternative to editing its YAML. It works on the editor's text: every
 // change parses the text, edits the data, and writes YAML back with the same
 // settings as the server, so Save, Revert and the preview work as for typing.
-// Fields are edited in the Form view or the text view; "Raw" buttons jump to the text.
+// Fields are edited in the Form view or the text view; each row's ⋯ menu jumps to the text.
 import * as yaml from '/vendor/js-yaml.mjs';
+import { showContextMenu } from '/context-menu.js';
 import { locate } from '/section-lines.js';
 
 export { locate };
@@ -253,30 +254,45 @@ export function mountBuilder(container, ctx) {
         });
     }
 
+    /** Shows `sections` of menu items next to `anchor`, its ⋯ button, or at the pointer for a right-click. */
+    function showMenu(anchor, sections, event = null) {
+        const box = anchor.getBoundingClientRect();
+        const point = event ? { x: event.clientX, y: event.clientY } : { x: box.left, y: box.bottom + 2 };
+        showContextMenu(sections.map(items => items.filter(Boolean)), { point, anchor });
+    }
+
+    /** A ⋯ button that opens a menu, named for what it acts on. */
+    const menuButton = (label, open) => {
+        const button = el('button', { className: 'small b-more', textContent: '⋯', title: label, ariaLabel: label });
+        button.setAttribute('aria-haspopup', 'menu');
+        button.addEventListener('click', () => open(button));
+        return button;
+    };
+
     /**
-     * A section's ⋯ button and the row it shows: how the section is laid out
-     * (compact, and a CSS class for the theme). The button is marked while any is set.
+     * A section's order, a menu on its heading, and its other settings, shown
+     * one per line under the heading while its ⚙ is on: how it is laid out
+     * (compact, and a CSS class for the theme). The ⚙ is marked while any is set.
      */
-    function sectionOptions(section, si) {
+    function sectionSettings(section, si) {
         const own = isMapping(section?.options) ? section.options : {};
-        const set = [own.compact === true ? 'compact' : '', own.class ? `class ${own.class}` : ''].filter(Boolean);
         const row = el('div', { className: 'b-section__options', id: `b-section-options-${si}`, hidden: !optionsShown.has(si) });
-        const toggle = el('button', {
-            className: set.length ? 'small b-more b-more--set' : 'small b-more', textContent: '⋯',
-            title: `Section options${set.length ? `: ${set.join(', ')}` : ''}`,
-            ariaLabel: 'Section options',
-            onclick: () => {
-                row.hidden = !row.hidden;
-                toggle.setAttribute('aria-expanded', String(!row.hidden));
-                if (row.hidden) {
-                    optionsShown.delete(si);
-                } else {
-                    optionsShown.add(si);
-                }
-            },
+
+        const order = el('select', { className: 'b-order', title: 'How blocks in this section are ordered in the CV', ariaLabel: 'Order', disabled: !!ctx.readOnly },
+            el('option', { value: 'date', textContent: 'Newest first' }),
+            el('option', { value: 'oldest', textContent: 'Oldest first' }),
+            el('option', { value: 'none', textContent: 'As arranged' }));
+        const currentOrder = orderOf(section?.options);
+        if (currentOrder === 'custom') {
+            // Written in the text editor; kept as it is unless another order is picked.
+            order.append(el('option', { value: 'custom', textContent: `By ${describeSort(section.options.sort)}` }));
+        }
+        order.value = currentOrder;
+        order.addEventListener('change', () => {
+            if (order.value !== 'custom') {
+                setSectionOption(si, 'sort', order.value === 'date' ? undefined : order.value === 'none' ? false : order.value);
+            }
         });
-        toggle.setAttribute('aria-expanded', String(!row.hidden));
-        toggle.setAttribute('aria-controls', row.id);
 
         const compact = el('input', { type: 'checkbox', checked: own.compact === true, disabled: !!ctx.readOnly });
         compact.addEventListener('change', () => setSectionOption(si, 'compact', compact.checked || undefined));
@@ -293,7 +309,24 @@ export function mountBuilder(container, ctx) {
         row.append(
             el('label', { title: 'Lays the section out more tightly, as the theme does it (cv-section--compact)' }, compact, ' Compact'),
             el('label', { title: 'A CSS class for the section, for styles of your own' }, 'CSS class ', cssClass));
-        return { toggle, row };
+
+        const set = [own.compact === true ? 'compact' : '', own.class ? `class ${own.class}` : ''].filter(Boolean);
+        const gear = el('button', {
+            className: set.length ? 'small b-gear b-gear--set' : 'small b-gear', textContent: '⚙',
+            title: `Section settings${set.length ? `: ${set.join(', ')}` : ''}`, ariaLabel: 'Section settings',
+        });
+        gear.setAttribute('aria-expanded', String(!row.hidden));
+        gear.setAttribute('aria-controls', row.id);
+        gear.addEventListener('click', () => {
+            row.hidden = !row.hidden;
+            gear.setAttribute('aria-expanded', String(!row.hidden));
+            if (row.hidden) {
+                optionsShown.delete(si);
+            } else {
+                optionsShown.add(si);
+            }
+        });
+        return { order, gear, row };
     }
 
     function sectionView(section, si) {
@@ -322,45 +355,28 @@ export function mountBuilder(container, ctx) {
             }
         });
 
-        const order = el('select', { className: 'b-order', title: 'How blocks in this section are ordered in the CV', disabled: !!ctx.readOnly },
-            el('option', { value: 'date', textContent: 'Newest first' }),
-            el('option', { value: 'oldest', textContent: 'Oldest first' }),
-            el('option', { value: 'none', textContent: 'As arranged' }));
-        const currentOrder = orderOf(section?.options);
-        if (currentOrder === 'custom') {
-            // Written in the text editor; kept as it is unless another order is picked.
-            order.append(el('option', { value: 'custom', textContent: `By ${describeSort(section.options.sort)}` }));
-        }
-        order.value = currentOrder;
-        order.addEventListener('change', () => change(data => {
-            const s = sectionsOf(data)[si];
-            if (order.value === 'custom') {
+        const removeSection = () => {
+            if (blocks.length && !confirm(`Remove "${section?.title || 'this section'}" and its ${blocks.length} block(s) from the page?`)) {
                 return;
             }
-            s.options = isMapping(s.options) ? s.options : {};
-            if (order.value === 'date') {
-                delete s.options.sort;
-            } else {
-                s.options.sort = order.value === 'none' ? false : order.value;
+            optionsShown.clear();
+            change(data => sectionsOf(data).splice(si, 1));
+        };
+        const sectionMenu = (anchor, event) => showMenu(anchor, [
+            [{ label: 'Edit in Raw', run: () => ctx.showInText(locate(ctx.getText(), si)) }],
+        ], event);
+        const more = menuButton('Section actions', sectionMenu);
+        head.addEventListener('contextmenu', e => {
+            if (e.target.closest('input, select')) {
+                return;
             }
-            if (!Object.keys(s.options).length) {
-                delete s.options;
-            }
-        }));
+            e.preventDefault();
+            sectionMenu(more, e);
+        });
 
-        const options = sectionOptions(section, si);
-        head.append(handle, title, el('label', { className: 'b-order-label' }, 'Order ', order), options.toggle,
-            el('button', { className: 'small', textContent: 'Raw', title: 'Edit this section in the Raw view', onclick: () => ctx.showInText(locate(ctx.getText(), si)) }),
-            ctx.readOnly ? null : el('button', {
-                className: 'small', textContent: '×', title: 'Remove this section',
-                onclick: () => {
-                    if (blocks.length && !confirm(`Remove "${section?.title || 'this section'}" and its ${blocks.length} block(s) from the page?`)) {
-                        return;
-                    }
-                    optionsShown.clear();
-                    change(data => sectionsOf(data).splice(si, 1));
-                },
-            }));
+        const options = sectionSettings(section, si);
+        head.append(handle, title, options.order, options.gear, more,
+            ctx.readOnly ? null : el('button', { className: 'small', textContent: '×', title: 'Remove this section', onclick: removeSection }));
 
         const list = el('ol', { className: 'b-blocks' });
         blocks.forEach((entry, bi) => list.append(blockView(entry, si, bi)));
@@ -427,22 +443,32 @@ export function mountBuilder(container, ctx) {
         const handle = el('span', { className: 'b-handle', title: 'Drag to move this block', textContent: '⋮⋮', hidden: !!ctx.readOnly });
         const remarks = isMapping(entry) && entry.remarks
             ? el('span', { className: 'b-note', title: String(entry.remarks), textContent: 'note' }) : null;
+        const blockMenu = (anchor, event) => showMenu(anchor, [
+            [
+                d.id && !d.bad ? { label: 'Open block', run: () => ctx.openBlock(d.id) } : null,
+                isWritable(entry) ? { label: 'Write bullets', title: 'This entry’s bullets, in the Write view', run: () => ctx.writeEntry(si, bi) } : null,
+                isWritable(entry) ? { label: 'Edit fields', title: 'This entry’s fields, in the Form view', run: () => ctx.formEntry(si, bi) } : null,
+            ],
+            [isExtractable(entry) && !d.bad && !ctx.readOnly ? {
+                label: 'Make block…',
+                title: d.id ? 'Save these overrides as a block of their own, which this entry then uses' : 'Save this block as a block of its own, which this entry then uses',
+                run: () => ctx.extractBlock({ section: si, entry: bi, label: d.label, usedId: d.id ?? null }),
+            } : null],
+            [{ label: 'Edit in Raw', run: () => ctx.showInText(locate(ctx.getText(), si, bi)) }],
+        ], event);
+        const more = menuButton('Block actions', blockMenu);
+        const badges = [d.badge, d.extra].filter(Boolean).join(' · ');
         const item = el('li', { className: `b-block${d.bad ? ' b-bad' : ''}` },
             handle,
             el('span', { className: 'b-label', title: d.id ?? '' }, d.label),
-            el('span', { className: 'b-badge', textContent: d.badge }),
-            d.extra ? el('span', { className: 'b-badge b-badge--muted', textContent: d.extra }) : null,
-            remarks,
+            el('span', { className: 'b-badge' }, badges, ...(remarks ? [' · ', remarks] : [])),
             el('span', { className: 'b-actions' },
-                d.id && !d.bad ? el('button', { className: 'small', textContent: 'Open', title: 'Open this block', onclick: () => ctx.openBlock(d.id) }) : null,
-                isExtractable(entry) && !d.bad && !ctx.readOnly ? el('button', {
-                    className: 'small', textContent: 'Make block',
-                    title: d.id ? 'Save these overrides as a block of their own, which this entry then uses' : 'Save this block as a block of its own, which this entry then uses',
-                    onclick: () => ctx.extractBlock({ section: si, entry: bi, label: d.label, usedId: d.id ?? null }),
-                }) : null,
-                isWritable(entry) ? el('button', { className: 'small', textContent: 'Write', title: 'Write this entry\'s bullets in the Write view', onclick: () => ctx.writeEntry(si, bi) }) : null,
-                el('button', { className: 'small', textContent: 'Raw', title: 'Edit this entry in the Raw view', onclick: () => ctx.showInText(locate(ctx.getText(), si, bi)) }),
+                more,
                 ctx.readOnly ? null : el('button', { className: 'small', textContent: '×', title: 'Remove from this page (the block itself is kept)', onclick: () => change(data => blocksOf(sectionsOf(data)[si]).splice(bi, 1)) })));
+        item.addEventListener('contextmenu', e => {
+            e.preventDefault();
+            blockMenu(more, e);
+        });
         draggableFrom(item, handle, () => ({ kind: 'block', si, bi }));
         return item;
     }

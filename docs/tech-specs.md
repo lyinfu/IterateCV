@@ -211,6 +211,7 @@ Unknown types, broken links, cycles, schema violations and template errors becom
   - drag blocks from the list on the left into a section;
   - drag the ⋮⋮ handles to reorder blocks, within or across sections, and to reorder sections;
   - set a section's order: newest first (the default), oldest first, or as arranged. Sections sort by date by default, so a new arrangement only shows in the CV once the section is set to "As arranged"; the Build view says so when you reorder a sorted section;
+  - **⋯** on a section shows how it is laid out: **Compact** (`options.compact`) and a **CSS class** (`options.class`) for styles of your own. Clearing one takes it out, and options left empty are taken out too. The ⋯ is marked, and its tooltip names them, while any is set;
   - remove a block from the page (the block itself is kept) or a whole section, and **Undo**;
   - **Make block**: turn an entry's overrides, or a block written in the page, into a block of its own, which the entry then uses (below);
   - **Write**: open the Write view on an entry's bullets.

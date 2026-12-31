@@ -22,7 +22,7 @@ async function serve(t, settings = {}) {
             body: body ? JSON.stringify(body) : undefined,
         });
         const type = res.headers.get('content-type') ?? '';
-        return { status: res.status, body: type.includes('json') ? await res.json() : await res.text() };
+        return { status: res.status, headers: res.headers, body: type.includes('json') ? await res.json() : await res.text() };
     };
     return { db, port, call };
 }
@@ -136,6 +136,14 @@ test('API: list, read, preview, create, update with conflicts, port, render', as
     assert.match(pagedRender.body, /<script src="\/paged-preview\.js"><\/script><script src="\/vendor\/paged\.polyfill\.js"><\/script><\/head>/);
     // The sidebar menu's Pages view: the same document, as paged-preview.js reads `print` in the browser.
     assert.equal((await call('/render/default-en-3fr8ws?pages')).body, pagedRender.body);
+    // HTML from records runs sandboxed, in an origin of its own, so it cannot reach the API or send data out.
+    for (const rendered of [html, pagedRender, await call('/render/block/speedwagon-parody-5mz1rk')]) {
+        const policy = rendered.headers.get('content-security-policy') ?? '';
+        assert.match(policy, /\bsandbox allow-scripts allow-modals\b/);
+        assert.doesNotMatch(policy, /allow-same-origin/);
+        assert.match(policy, /connect-src 'none'/);
+    }
+    assert.equal((await call('/api/definitions')).headers.get('content-security-policy'), null, 'the app itself is not sandboxed');
 
     assert.equal((await call('/api/data/blocks/..%2Fdb')).status, 404);
     assert.equal((await call('/api/data/..%2F..')).status, 400);

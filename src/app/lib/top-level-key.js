@@ -21,17 +21,35 @@ function keyRange(lines, key) {
     return { start, end };
 }
 
+/** Where a missing key goes: before the first of `keys` there, and the comments right above it; -1 when none is. */
+function insertionLine(lines, keys) {
+    const starts = keys.map(key => keyRange(lines, key)?.start).filter(start => start !== undefined);
+    if (!starts.length) {
+        return -1;
+    }
+    let at = Math.min(...starts);
+    while (at > 0 && /^\s*#/.test(lines[at - 1])) {
+        at--;
+    }
+    return at;
+}
+
 /**
  * Puts `replacement` (the YAML lines of one top-level key, or none to remove
  * it) in place of that key in YAML source, leaving everything else (comments
- * included) as written. A missing key is appended.
+ * included) as written. A missing key goes before the first of `before` that
+ * is there, or at the end.
  */
-export function spliceTopLevelKey(source, key, replacement) {
+export function spliceTopLevelKey(source, key, replacement, { before = [] } = {}) {
     const lines = source.replace(/\s+$/, '').split('\n');
     const range = keyRange(lines, key);
     if (!range) {
         if (!replacement.length) {
             return source;
+        }
+        const at = insertionLine(lines, before);
+        if (at >= 0) {
+            return [...lines.slice(0, at), ...replacement, ...lines.slice(at)].join('\n') + '\n';
         }
         return [...lines.filter((l, i) => l || i < lines.length - 1), ...replacement].join('\n') + '\n';
     }

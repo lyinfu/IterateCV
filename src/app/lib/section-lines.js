@@ -90,11 +90,12 @@ const escapeRegExp = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /**
  * Puts `replacement` (the YAML lines of one key at no indent, or none to
  * remove it) in place of that key of `sections[si].blocks[bi]`, leaving every
- * other line as written; a missing key is added at the end of the entry. Null
- * when it cannot be done line by line: the entry cannot be found, is written
- * in flow style, or has the key on its first line, after the "- ".
+ * other line as written; a missing key is added before the first of `before`
+ * on a line of its own, or at the end of the entry. Null when it cannot be
+ * done line by line: the entry cannot be found, is written in flow style, or
+ * has the key on its first line, after the "- ".
  */
-export function spliceEntryKey(text, si, bi, key, replacement) {
+export function spliceEntryKey(text, si, bi, key, replacement, { before = [] } = {}) {
     const lines = text.split('\n');
     const item = itemOf(lines, si, bi);
     const dash = item && /^(\s*)-\s+(?=\S)/.exec(lines[item.start]);
@@ -125,6 +126,14 @@ export function spliceEntryKey(text, si, bi, key, replacement) {
         keyEnd--;
     }
     const indented = replacement.map(line => ' '.repeat(keyIndent) + line);
-    const [from, to] = start < end ? [start, keyEnd] : [end, end];
-    return [...lines.slice(0, from), ...indented, ...lines.slice(to)].join('\n');
+    if (start >= end) {
+        const beforeKeys = before.map(name => new RegExp(`^(["']?)${escapeRegExp(name)}\\1\\s*:`));
+        const isBeforeKeyAt = i => indentOf(lines[i]) === keyIndent && beforeKeys.some(pattern => pattern.test(lines[i].trimStart()));
+        let at = item.start + 1;
+        while (at < end && !isBeforeKeyAt(at)) {
+            at++;
+        }
+        return [...lines.slice(0, at), ...indented, ...lines.slice(at)].join('\n');
+    }
+    return [...lines.slice(0, start), ...indented, ...lines.slice(keyEnd)].join('\n');
 }

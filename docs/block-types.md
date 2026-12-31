@@ -81,6 +81,14 @@ A JSON Schema (2020-12) for the resolved block, as the template gets it (without
 }
 ```
 
+The schema of `fields` also lays out the [Fields view](tech-specs.md#the-app), every `$ref` followed:
+
+- `properties` gives the fields and their order, and `required` marks them; `"additionalProperties": false` leaves out **+ Field**.
+- `title` is shown in place of the field's name, and `description` under it.
+- `"type": "string"`, `"number"` or both is a text input (only numbers: written as a number); `"format": "partial-date"` a date; `enum` (or `const`) a choice; `"type": "boolean"` a checkbox. `null` in a type, an `enum` or an `anyOf` lets a field be emptied to nothing (`Field:`). Any other shape is left to the Raw view.
+
+A database from before the Fields view checks dates with a `pattern`: they still work, and are edited as text. Change the `date` of its `common.json` to the format to edit them as dates.
+
 ## Labels
 
 `labels` in a template are, for the page's language: `locale.yml`, then the type's own `labels` on top. A label missing in that language comes from the app's `defaultLang`, then from English.

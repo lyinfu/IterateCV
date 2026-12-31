@@ -10,6 +10,7 @@
 │   ├── builder.js        the page builder, loaded by app.html
 │   ├── context-menu.js   the sidebar's context menu and the menus of Tools ▾ and Save ▾, loaded by app.html
 │   ├── diff-view.js      line diffs, side by side or inline, for the review and Compare
+│   ├── fields.js         the Fields view: fields as a form laid out from the type's schema
 │   ├── paged-preview.js  sets up Paged.js, for the preview's Pages mode and Print pages…
 │   ├── preview-frame.js  runs inside the preview's frame and talks to the app, in both modes
 │   ├── preview-overlay.js the preview's hover box, Write button, double-click and locating
@@ -205,7 +206,7 @@ Unknown types, broken links, cycles, schema violations and template errors becom
 
 ## The app
 
-- **Pages open in a Build, a Write or a Raw view**, with a switch above the editor; the choice is remembered. In the Build view you can:
+- **Pages open in a Build, a Write, a Fields or a Raw view**, with a switch above the editor; the choice is remembered. In the Build view you can:
   - add a section (**+ Section**) and edit its heading in place;
   - drag blocks from the list on the left into a section;
   - drag the ⋮⋮ handles to reorder blocks, within or across sections, and to reorder sections;
@@ -214,8 +215,8 @@ Unknown types, broken links, cycles, schema violations and template errors becom
   - **Make block**: turn an entry's overrides, or a block written in the page, into a block of its own, which the entry then uses (below);
   - **Write**: open the Write view on an entry's bullets.
 
-  Other fields, overrides and remarks are edited as text: each section and block has a **Raw** button that switches to the Raw view at its line. Build view changes rewrite the page's YAML in the server's format and are unsaved until you **Save**, like typing; just switching views changes nothing. If the YAML cannot be read, the Build view says so and points to the Raw view. A block dropped on the Raw view inserts its link.
-- **Blocks open in a Write view or a Raw view**, with the same kind of switch; the choice is remembered, and Write is the default. The Write view shows `content` as a Markdown list in a prose font, with spellcheck:
+  Field overrides are edited in the Fields view (below); other overrides and remarks are edited as text: each section and block has a **Raw** button that switches to the Raw view at its line. Build view changes rewrite the page's YAML in the server's format and are unsaved until you **Save**, like typing; just switching views changes nothing. If the YAML cannot be read, the Build view says so and points to the Raw view. A block dropped on the Raw view inserts its link.
+- **Blocks open in a Write, a Fields or a Raw view**, with the same kind of switch; the choice is remembered, and Write is the default. The Write view shows `content` as a Markdown list in a prose font, with spellcheck:
 
   ```markdown
   - An item, in **Markdown**
@@ -236,8 +237,14 @@ Unknown types, broken links, cycles, schema violations and template errors becom
 - **A page's Write view** shows the bullets of one entry at a time, in the same editor as a block's. A menu lists the page's entries grouped by section (an untitled section as "Section N, untitled"), each with what its bullets are: *inherited* from the block it uses, its *own bullets* (overridden for this page only), or *in this page* for a block written in the page. Raw Markdown entries are listed but cannot be picked in the menu; asked for from the preview's Write button, one is shown with a notice and a **Raw** button to its line. **‹** and **›** step to the entry before or after that can be written, across sections.
   - An entry that uses a block shows that block's bullets, read-only: **Override** copies them into the entry, for this page only, and **Use inherited** removes the entry's own again. The block itself is not changed; to change it, open it.
   - Typing rewrites only the entry's `content` lines, leaving the page's other lines and comments as written. An entry written in flow style (`- {use: …}`), or with `content` on its first line, is rewritten whole instead, and failing that the page is, as the Build view does.
-  - The entry shown is kept per page until the app is reloaded, and follows the entry when entries are moved, here or in the other views; when it is gone, the nearest entry is shown. `fields` overrides are edited in the Raw view.
-- **Locate**, in the Write view of a block or a page, scrolls the preview to the block of the bullets shown, near the top as far as the preview scrolls, and flashes it, every part of one split across pages. The preview is searched as it is shown: a block is found in its own preview, among its variants, or in a pinned page that uses it; a page's entry only in that page's preview, since entries are told apart by their place in the page. When the pinned file is shown and the block is not in it, the banner says so and offers **Show current file**, which switches the preview to the open file, keeping the pin, and locates the block there. While the preview is loading, or Pages mode is laying out, Locate waits for it.
+  - The entry shown is kept per page until the app is reloaded, and follows the entry when entries are moved, here or in the other views; when it is gone, the nearest entry is shown. The Fields view shows the same entry.
+- **The Fields view** shows `fields` as a form, laid out from the type's schema (see [block-types.md](block-types.md#schemajson-optional)). For a page it shows one entry at a time, picked as in the Write view, each listed with how many fields it sets of its own.
+  - The schema's fields come first, in its order, one that needs a value marked with * (required and not allowed to be null: as in JSON Schema, a required field that may be null only has to be written, even empty), then **Other fields**: the ones it does not list, and **+ Field** to add one, unless the schema closes `fields` with `additionalProperties: false`. A type without a schema has only other fields, all edited as text.
+  - Each field is edited by what its schema allows: text (a string, a number, or both), a partial date, a choice from an `enum`, or a checkbox for a boolean. Anything else (a list, a mapping, an `anyOf` of different shapes), or a value its input cannot hold, shows a summary and a **Raw** button to its line.
+  - In a variant, or an entry that uses a block, a field it does not set shows the inherited value, dashed and read-only, with **Override**, which copies it in to change it. One it sets has **Use inherited**, which removes it. A field set to nothing overrides the inherited value with nothing; the input says so. A field with nothing to inherit is typed in directly.
+  - Typing rewrites only the `fields` key (of the block, or of the entry), leaving the other keys and comments as written, and only when a value changed. A value that still reads as it was is written as it was, so `5` stays a number and `""` stays `""`; an emptied field is written `Field:` where the schema allows nothing, and `""` where it does not. A new `fields` key goes before `content`.
+  - Under each field, the problems its schema finds in it on its own (required, a date's form, `pattern`, `minLength`, `maxLength`, a choice) show as you type; the whole block is still checked when it renders, in the warnings.
+- **Locate**, in the Write and Fields views of a block or a page, scrolls the preview to the block of the bullets shown, near the top as far as the preview scrolls, and flashes it, every part of one split across pages. The preview is searched as it is shown: a block is found in its own preview, among its variants, or in a pinned page that uses it; a page's entry only in that page's preview, since entries are told apart by their place in the page. When the pinned file is shown and the block is not in it, the banner says so and offers **Show current file**, which switches the preview to the open file, keeping the pin, and locates the block there. While the preview is loading, or Pages mode is laying out, Locate waits for it.
 - **The UI theme** follows the system by default; `ui.theme` in `config.yaml` sets it to `light` or `dark` instead. The server writes these settings into the app's head as it serves it, so the app opens in the right colours. Setting values are checked when the config is read and go into the CSS as written, so they cannot contain `;`, `{`, `}`, `<`, `>` or `\`. A change takes effect when the app is restarted and reloaded.
 - The sidebar's head (the title with **Tools ▾** and **Doctor**, then the filter with **‹ ›** beside it) stays in place as the lists scroll, and so do the title of the section being scrolled (**Pages** or **Blocks**, with its **+ New**) and the heading of its type, below it, until that section or type ends. The filter shows the pages and blocks that match what is typed (below); a block that does not match stays, muted, when a variant of it does. Enter opens the first item; **×** in the filter, or Escape, clears it (Escape first closes the filter's help when it is open).
 - **Filtering the sidebar:** the filter's language follows [Obsidian's search](https://obsidian.md/help/plugins/search). Plain words are all most days need, so the rest is kept out of the way: **?** at the end of the filter lists its operators and some examples, and clicking one adds it to the filter. Escape or a click elsewhere closes the list.
@@ -365,7 +372,7 @@ An operation that changes files beyond the open one is planned first, as a chang
 | `POST /api/trash` | `{restore: key}` moves one back (409 if its id is taken); `{purge: [keys]}` or `{purge: "all"}` deletes for good |
 | `GET /api/events` | server-sent events when records or definitions change; a block's event names the block it uses as `base` |
 | `GET /render/:page` | the page as an HTML document; `?pages` lays it out with Paged.js, and `&print` then opens the print dialog |
-| `GET /builder.js`, `GET /context-menu.js`, `GET /writer.js`, `GET /content-markdown.js`, `GET /top-level-key.js`, `GET /line-diff.js`, `GET /review.js`, `GET /section-lines.js`, `GET /paged-preview.js`, `GET /preview-overlay.js`, `GET /preview-frame.js`, `GET /record-filter.js`, `GET /vendor/js-yaml.mjs`, `GET /vendor/paged.polyfill.js` | scripts the app loads |
+| `GET /builder.js`, `GET /context-menu.js`, `GET /writer.js`, `GET /fields.js`, `GET /field-schema.js`, `GET /content-markdown.js`, `GET /top-level-key.js`, `GET /line-diff.js`, `GET /review.js`, `GET /section-lines.js`, `GET /paged-preview.js`, `GET /preview-overlay.js`, `GET /preview-frame.js`, `GET /record-filter.js`, `GET /vendor/js-yaml.mjs`, `GET /vendor/paged.polyfill.js` | scripts the app loads |
 
 ## Not done yet
 

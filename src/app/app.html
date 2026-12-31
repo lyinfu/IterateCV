@@ -238,6 +238,25 @@
   /* The Harper extension places its underlines by copying a textarea's text into this hidden div,
      but it leaves tab-size out of the styles it copies, so indented bullets would drift. */
   .harper-textfield-mirror { tab-size: var(--writer-indent); }
+  /* Fields view */
+  .view.fields:not([hidden]) { display: flex; flex-direction: column; overflow: hidden; }
+  .f-form { flex: 1; min-height: 0; overflow: auto; padding: 12px 14px; display: grid; align-content: start; align-items: center;
+            grid-template-columns: max-content minmax(0, 1fr) auto; gap: 6px 10px; }
+  .f-label { font-size: 12px; }
+  .f-required { color: var(--err); }
+  .f-input { width: 100%; min-width: 0; }
+  input.f-input[type="checkbox"] { width: auto; justify-self: start; }
+  .f-inherited { color: var(--muted); background: var(--bg); border-style: dashed; }
+  .f-actions { display: flex; gap: 4px; }
+  .f-hint, .f-problem { grid-column: 2 / -1; margin-top: -3px; font-size: 11px; }
+  .f-hint { color: var(--muted); }
+  .f-problem { color: var(--err); }
+  .f-problem[hidden] { display: none; }
+  .f-heading { grid-column: 1 / -1; margin: 10px 0 0; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+  .f-raw-value { display: flex; gap: 6px; align-items: center; min-width: 0; }
+  .f-raw { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 12px var(--mono); color: var(--muted); }
+  .f-add { grid-column: 1 / -1; display: flex; gap: 6px; align-items: center; }
+  .f-add .f-problem { margin: 0; }
   .w-help { padding: 5px 14px; border-top: 1px solid var(--line); color: var(--muted); font-size: 11px; }
   .notes { flex: none; height: var(--notes-height, auto); max-height: var(--notes-height, 38vh); overflow: auto; border-top: 1px solid var(--line); padding: 6px 14px 10px; }
   .notes:empty { display: none; }
@@ -475,8 +494,8 @@ const state = {
   editorView: {},
   // The open record's views other than text, by name, once shown: {container, instance}.
   structuredViews: {},
-  // The entry each page's Write view shows, by page id; kept until the app is reloaded.
-  writeSelections: new Map(),
+  // The entry each page's Write and Fields views show, by page id; kept until the app is reloaded.
+  entrySelections: new Map(),
   // A block to locate once the preview is ready: {marker, resolve}; and the Pages frame's answer awaited: {request, resolve}.
   pendingLocate: null,
   locateReply: null,
@@ -1041,10 +1060,10 @@ window.addEventListener("resize", describeDividers);
 
 // ---------- opening and editing
 
-// Pages can be edited in the builder, both pages and blocks in the Write view, and both as text.
+// Pages can be edited in the builder, both pages and blocks in the Write and the Fields views, and both as text.
 const EDITOR_VIEWS = {
-  pages: { storageKey: "iteratecv.pageView", fallback: "text", views: [["builder", "Build"], ["write", "Write"], ["text", "Raw"]] },
-  blocks: { storageKey: "iteratecv.blockView", fallback: "write", views: [["write", "Write"], ["text", "Raw"]] },
+  pages: { storageKey: "iteratecv.pageView", fallback: "text", views: [["builder", "Build"], ["write", "Write"], ["fields", "Fields"], ["text", "Raw"]] },
+  blocks: { storageKey: "iteratecv.blockView", fallback: "write", views: [["write", "Write"], ["fields", "Fields"], ["text", "Raw"]] },
 };
 for (const [collection, { storageKey, fallback, views }] of Object.entries(EDITOR_VIEWS)) {
   const saved = localStorage.getItem(storageKey);
@@ -1080,8 +1099,31 @@ const STRUCTURED_VIEWS = {
         ...ctx,
         blockInfo: id => state.blocks.find(b => b.id === id) || null,
         typeName: id => state.definitions.types.find(t => t.id === id)?.name || id,
-        getSelection: () => state.writeSelections.get(pageId) ?? null,
-        setSelection: selection => state.writeSelections.set(pageId, selection),
+        getSelection: () => state.entrySelections.get(pageId) ?? null,
+        setSelection: selection => state.entrySelections.set(pageId, selection),
+        locate: locateFromWriter,
+      });
+    },
+  },
+  fields: {
+    module: "/fields.js",
+    mount: (mod, container) => {
+      const ctx = {
+        readOnly: openIsArchived(), getText: editorText, setText: setEditorText, loadBlock, showInText,
+        openBlock: id => openRecord("blocks", id),
+        typeFields: id => state.definitions.types.find(t => t.id === id)?.fields ?? null,
+        typeName: id => state.definitions.types.find(t => t.id === id)?.name || id,
+      };
+      if (state.open.collection === "blocks") {
+        const blockId = state.open.id;
+        return mod.mountFields(container, { ...ctx, locate: () => locateFromWriter({ id: blockId }) });
+      }
+      const pageId = state.open.id;
+      return mod.mountPageFields(container, {
+        ...ctx,
+        blockInfo: id => state.blocks.find(b => b.id === id) || null,
+        getSelection: () => state.entrySelections.get(pageId) ?? null,
+        setSelection: selection => state.entrySelections.set(pageId, selection),
         locate: locateFromWriter,
       });
     },
@@ -1090,7 +1132,7 @@ const STRUCTURED_VIEWS = {
 
 /** From the builder: the Write view on the page's `sections[si].blocks[bi]`. */
 function writeEntry(si, bi) {
-  state.writeSelections.set(state.open.id, { si, bi });
+  state.entrySelections.set(state.open.id, { si, bi });
   showView("write");
 }
 
@@ -1098,11 +1140,12 @@ function recordTitle(data, id) {
   return data?.title || data?.fields?.FormalName || id;
 }
 
-/** A stored block's title and resolved content, or null when it is missing or cannot be resolved. */
+/** A stored block's title and resolved type, fields and content, or null when it is missing or cannot be resolved. */
 async function loadBlock(id) {
   try {
     const record = await api(`/api/data/blocks/${encodeURIComponent(id)}`);
-    return record.resolved ? { title: recordTitle(record.data, id), content: record.resolved.content } : null;
+    const { resolved } = record;
+    return resolved ? { title: recordTitle(record.data, id), type: resolved.type, fields: resolved.fields ?? {}, content: resolved.content } : null;
   } catch {
     return null;
   }
@@ -1604,7 +1647,7 @@ async function writeFromPreview(marker) {
   const target = entry ? shown : typeof marker?.id === "string" ? { collection: "blocks", id: marker.id } : null;
   if (!target) return;
   if (!sameRecord(target, state.open) && !await openRecord(target.collection, target.id)) return;
-  if (entry) state.writeSelections.set(target.id, { si: entry[0], bi: entry[1] });
+  if (entry) state.entrySelections.set(target.id, { si: entry[0], bi: entry[1] });
   showView("write");
 }
 

@@ -42,6 +42,16 @@ test('fields: rows list the schema fields, then the others, with what each inher
     ]);
 });
 
+test('fields: a list field takes an array of text, and anything else is left to the Raw view', () => {
+    const described = { fields: [{ name: 'Tags', kind: 'list', required: false, nullable: false }], open: true };
+    const kindOf = value => fields.fieldRows(described, { Tags: value }, undefined)[0].kind;
+    assert.equal(kindOf(['a', 2]), 'list');
+    assert.equal(kindOf([]), 'list');
+    assert.equal(kindOf([{ a: 1 }]), 'raw');
+    assert.equal(kindOf('a'), 'raw');
+    assert.equal(fields.fieldRows(described, {}, undefined)[0].kind, 'list');
+});
+
 test('fields: problems a field shows from its own schema', () => {
     const date = { name: 'StartDate', kind: 'date', required: true, nullable: false, pattern: '^\\d{4}(-\\d{1,2}(-\\d{1,2})?)?$' };
     const row = (descriptor, value, extra = {}) => ({ descriptor, own: true, value, kind: descriptor.kind, ...extra });

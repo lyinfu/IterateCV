@@ -134,6 +134,8 @@ function fitsKind(value, kind) {
             return !isMapping(value) && !Array.isArray(value);
         case 'toggle':
             return typeof value === 'boolean';
+        case 'list':
+            return Array.isArray(value) && value.every(item => typeof item === 'string' || typeof item === 'number');
         default:
             return false;
     }
@@ -203,7 +205,7 @@ export function fieldProblems(row) {
     if (value === null) {
         return descriptor.nullable ? [] : [needsValue(descriptor) ? 'Required' : 'Needs a value, or remove the field'];
     }
-    if (!row.own || row.kind === 'raw') {
+    if (!row.own || row.kind === 'raw' || row.kind === 'list') {
         return [];
     }
     if (value === '' && needsValue(descriptor) && (descriptor.kind === 'date' || descriptor.minLength >= 1)) {
@@ -253,6 +255,50 @@ const summary = value => {
     const text = dumpYaml(value).replace(/\s+/g, ' ').trim();
     return text.length > 80 ? `${text.slice(0, 79)}…` : text;
 };
+
+/**
+ * The inputs of a list field, one per item, with × to remove one and + Item
+ * to add one; `onChange(items)` gets the whole list after each change.
+ */
+function listControl({ id, items, editable, descriptor, onChange }) {
+    const container = el('div', { className: 'f-list', id, role: 'group' });
+    const itemDescriptor = { kind: 'text', nullable: false, numeric: descriptor.numeric };
+    let current = [...items];
+
+    function lay(focusAt) {
+        const rows = current.map((item, i) => {
+            const input = el('input', { type: 'text', value: displayValue(item), readOnly: !editable, ariaLabel: `${descriptor.title ?? descriptor.name}, item ${i + 1}` });
+            input.addEventListener('input', () => {
+                current = current.with(i, valueFromInput(input.value, itemDescriptor, items[i]));
+                onChange(current);
+            });
+            const remove = editable ? el('button', {
+                className: 'small', textContent: '×', title: 'Remove this item', ariaLabel: `Remove item ${i + 1}`,
+                onclick: () => {
+                    current = current.toSpliced(i, 1);
+                    items = items.toSpliced(i, 1);
+                    onChange(current);
+                    lay(Math.min(i, current.length - 1));
+                },
+            }) : null;
+            return el('div', { className: 'f-list-item' }, input, remove);
+        });
+        const add = editable ? el('button', {
+            className: 'small f-list-add', textContent: '+ Item', onclick: () => {
+                current = [...current, ''];
+                onChange(current);
+                lay(current.length - 1);
+            },
+        }) : null;
+        container.replaceChildren(...rows, add ?? '');
+        if (focusAt !== undefined) {
+            (container.querySelectorAll('input')[focusAt] ?? add)?.focus();
+        }
+    }
+
+    lay();
+    return container;
+}
 
 /**
  * Mounts the Fields view of a block in `container`, or of a page entry with
@@ -318,14 +364,15 @@ export function mountFields(container, ctx, target = blockFields) {
         shownYaml = null;
         render({ keepBase: true });
         if (focusName) {
-            form.querySelector(`[data-field="${CSS.escape(focusName)}"]`)?.focus();
+            const control = form.querySelector(`[data-field="${CSS.escape(focusName)}"]`);
+            (control?.matches('input, select') ? control : control?.querySelector('input'))?.focus();
         }
     }
 
     function rowElements(row, inherits) {
         const { name, descriptor } = row;
         const id = nextId();
-        const label = el('label', { className: 'f-label', htmlFor: id, title: descriptor.title ? name : '' },
+        const label = el('label', { className: row.kind === 'list' ? 'f-label f-label--list' : 'f-label', htmlFor: id, title: descriptor.title ? name : '' },
             descriptor.title ?? name, needsValue(descriptor) ? el('span', { className: 'f-required', title: 'Required', textContent: ' *' }) : null);
         const problemsLine = el('div', { className: 'f-problem', hidden: true, role: 'status' });
         // A date's description is its format, which the placeholder and the problems already say.
@@ -391,6 +438,8 @@ export function mountFields(container, ctx, target = blockFields) {
                 el('button', { className: 'small', textContent: 'Raw', title: 'This value has a shape the form cannot show; edit it in the Raw view',
                     onclick: () => ctx.showInText(fieldLine(ctx.getText(), target.line(ctx.getText()), name)) }));
             control.id = id;
+        } else if (row.kind === 'list') {
+            control = listControl({ id, items: shown ?? [], editable, descriptor, onChange: change });
         } else if (row.kind === 'toggle') {
             control = el('input', { type: 'checkbox', id, checked: shown === true, disabled: !editable });
             control.addEventListener('change', () => change(control.checked));

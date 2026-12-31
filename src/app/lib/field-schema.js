@@ -10,6 +10,7 @@
 //   date    a partial date, from `"format": "partial-date"`
 //   choice  one of `options`, from `enum` or `const`
 //   toggle  a boolean
+//   list    an array of text, one input per item (numeric when the items take only numbers)
 //   raw     anything else, left to the Raw view
 
 export const PARTIAL_DATE = /^\d{4}(-\d{1,2}(-\d{1,2})?)?$/;
@@ -66,7 +67,12 @@ function reduce(schema, base, ajv, depth = 0) {
             result[key] = schema[key];
         }
     }
-    if (schema.items !== undefined || schema.properties !== undefined || schema.allOf !== undefined) {
+    if (isMapping(schema.items)) {
+        result.items = reduce(schema.items, base, ajv, depth + 1);
+    } else if (schema.items !== undefined) {
+        result.unknown = true;
+    }
+    if (schema.prefixItems !== undefined || schema.properties !== undefined || schema.allOf !== undefined) {
         result.unknown = true;
     }
     return result;
@@ -86,9 +92,14 @@ function union(branches) {
         : { types: new Set(), nullable, unknown: true };
 }
 
-function kindOf({ types, unknown, options, format }) {
+const isNumericOnly = types => types.size > 0 && !types.has('string');
+
+function kindOf({ types, unknown, options, format, items }) {
     if (unknown) {
         return 'raw';
+    }
+    if (types.size === 1 && types.has('array')) {
+        return items && !items.nullable && kindOf(items) === 'text' ? 'list' : 'raw';
     }
     if (options) {
         return 'choice';
@@ -114,7 +125,7 @@ function describe(name, schema, required, base, ajv) {
             descriptor[key] = reduced[key];
         }
     }
-    if (kind === 'text' && reduced.types.size && !reduced.types.has('string')) {
+    if ((kind === 'text' && isNumericOnly(reduced.types)) || (kind === 'list' && isNumericOnly(reduced.items.types))) {
         descriptor.numeric = true;
     }
     if (kind === 'choice') {

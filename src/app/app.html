@@ -243,6 +243,8 @@
   .f-form { flex: 1; min-height: 0; overflow: auto; padding: 12px 14px; display: grid; align-content: start; align-items: center;
             grid-template-columns: max-content minmax(0, 1fr) auto; gap: 6px 10px; }
   .f-label { font-size: 12px; }
+  /* Level with the first item, not the middle of the list. */
+  .f-label--list { align-self: start; padding-top: 6px; }
   .f-required { color: var(--err); }
   .f-input { width: 100%; min-width: 0; }
   input.f-input[type="checkbox"] { width: auto; justify-self: start; }
@@ -255,6 +257,12 @@
   .f-heading { grid-column: 1 / -1; margin: 10px 0 0; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
   .f-raw-value { display: flex; gap: 6px; align-items: center; min-width: 0; }
   .f-raw { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 12px var(--mono); color: var(--muted); }
+  .f-list { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .f-list-item { display: flex; gap: 4px; }
+  .f-list-item input { flex: 1; min-width: 0; }
+  .f-list-add { align-self: start; }
+  .f-list.f-inherited { border: 0; background: none; }
+  .f-list.f-inherited input { color: var(--muted); background: var(--bg); border-style: dashed; }
   .f-add { grid-column: 1 / -1; display: flex; gap: 6px; align-items: center; }
   .f-add .f-problem { margin: 0; }
   .w-help { padding: 5px 14px; border-top: 1px solid var(--line); color: var(--muted); font-size: 11px; }

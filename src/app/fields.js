@@ -60,21 +60,35 @@ export function withField(fields, name, value, order = []) {
     return Object.fromEntries(entries);
 }
 
+/** What an emptied input or choice writes: back to not written for a field that was not, else null. */
+const emptyValue = original => (original === undefined ? undefined : null);
+
+/** What an empty text input shows, as a placeholder: whether it holds empty text (""), or what a date looks like. */
+export function placeholderOf(value, kind) {
+    if (value === '') {
+        return 'empty';
+    }
+    return kind === 'date' ? 'yyyy-mm-dd' : '';
+}
+
 /** What an input shows for a value. */
 export const displayValue = value => (value === undefined || value === null ? '' : String(value));
 
 /**
  * The value to write for what was typed: `original` (the value when the form
- * was laid out) when the text still shows it, so numbers stay numbers and ""
- * stays ""; empty is null where the schema allows it; a number for a field
- * that takes only numbers.
+ * was laid out) when the text still shows it, so numbers stay numbers; empty
+ * is null, written `Name:` as in the Raw view, or undefined (not written) for
+ * a field that was not written; a number for a field that takes only numbers.
+ * The schema does not change what an empty input writes. Typing only happens
+ * in a field being edited, so "" emptied again is null too: "" is kept only
+ * while it is not edited.
  */
 export function valueFromInput(text, descriptor, original) {
-    if (!isMapping(original) && !Array.isArray(original) && text === displayValue(original) && original !== undefined) {
+    if (text !== '' && !isMapping(original) && !Array.isArray(original) && text === displayValue(original) && original !== undefined) {
         return original;
     }
     if (text === '') {
-        return descriptor.nullable ? null : '';
+        return emptyValue(original);
     }
     if (descriptor.numeric && text.trim() !== '' && Number.isFinite(Number(text))) {
         return Number(text);
@@ -211,6 +225,9 @@ export function fieldProblems(row) {
     if (value === '' && needsValue(descriptor) && (descriptor.kind === 'date' || descriptor.minLength >= 1)) {
         return ['Required'];
     }
+    if (value === '' && descriptor.kind === 'date') {
+        return ['Empty text isn’t a date: write one, or remove the field'];
+    }
     const problems = [];
     const text = String(value);
     if (descriptor.kind === 'date' && !PARTIAL_DATE.test(text)) {
@@ -255,6 +272,16 @@ const summary = value => {
     const text = dumpYaml(value).replace(/\s+/g, ' ').trim();
     return text.length > 80 ? `${text.slice(0, 79)}…` : text;
 };
+
+/** Marks an empty text input that holds empty text (""), for the eye and for screen readers, which may not read placeholders. */
+function describeEmpty(input, value, kind) {
+    input.placeholder = placeholderOf(value, kind);
+    if (value === '') {
+        input.setAttribute('aria-description', 'empty text');
+    } else {
+        input.removeAttribute('aria-description');
+    }
+}
 
 /**
  * The inputs of a list field, one per item, with × to remove one and + Item
@@ -389,14 +416,18 @@ export function mountFields(container, ctx, target = blockFields) {
             problemsLine.hidden = !problems.length;
         }
 
+        /** Writes the field's new value (undefined: not written), without laying the form out again while typing. */
         function change(value) {
             own = withField(own, name, value, order);
             write(ownToWrite(own, inherits));
-            const current = { ...row, own: true, value };
-            showProblems(current);
-            if (inherits && !row.own) {
-                // It is its own now: offer to take it back, without laying the form out again while typing.
-                row.own = true;
+            const wasOwn = row.own;
+            row.own = value !== undefined;
+            row.value = value;
+            showProblems(row);
+            if (control.tagName === 'INPUT' && control.type === 'text') {
+                describeEmpty(control, value, descriptor.kind);
+            }
+            if (row.own !== wasOwn) {
                 actions.replaceChildren(...actionButtons());
             }
         }
@@ -420,11 +451,11 @@ export function mountFields(container, ctx, target = blockFields) {
                     rebuild(name);
                 })];
             }
-            if (!row.listed && row.own) {
-                return [button('Remove', 'Remove this field', () => {
+            if (row.own) {
+                return [button('Remove', 'Take this field out of the file, so it is not written at all', () => {
                     own = withField(own, name, undefined);
                     write(ownToWrite(own, inherits));
-                    rebuild();
+                    rebuild(row.listed ? name : undefined);
                 })];
             }
             return [];
@@ -450,17 +481,14 @@ export function mountFields(container, ctx, target = blockFields) {
                 values.push(shown);
             }
             control = el('select', { id, disabled: !editable },
-                el('option', { value: '', textContent: inherits && row.own ? '(empty)' : '' }),
+                el('option', { value: '', textContent: '' }),
                 ...values.map((value, i) => el('option', { value: String(i), textContent: i < options.length ? options[i] : `${value} (not a choice)` })));
             const at = values.findIndex(value => value === shown);
             control.value = at < 0 ? '' : String(at);
-            control.addEventListener('change', () => change(control.value === '' ? (descriptor.nullable ? null : '') : values[Number(control.value)]));
+            control.addEventListener('change', () => change(control.value === '' ? emptyValue(original) : values[Number(control.value)]));
         } else {
-            control = el('input', {
-                type: 'text', id, value: displayValue(shown), readOnly: !editable, spellcheck: descriptor.kind === 'text',
-                placeholder: inherits && row.own && !isEmpty(row.inherited) ? 'empty: overrides the inherited value'
-                    : descriptor.kind === 'date' ? 'yyyy-mm-dd' : '',
-            });
+            control = el('input', { type: 'text', id, value: displayValue(shown), readOnly: !editable, spellcheck: descriptor.kind === 'text' });
+            describeEmpty(control, shown, descriptor.kind);
             if (descriptor.numeric) {
                 control.inputMode = 'decimal';
             }

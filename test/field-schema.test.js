@@ -46,6 +46,10 @@ test('field schema: kinds come from the shape of each field', () => {
         Remote: { type: 'boolean' },
         Since: { anyOf: [{ $ref: 'c#/$defs/when' }, { type: 'null' }], description: 'beside the ref' },
         Tags: { type: 'array', items: { type: 'string' } },
+        Scores: { type: 'array', items: { type: 'integer' } },
+        Rows: { type: 'array', items: { type: 'object' } },
+        Bare: { type: 'array' },
+        Tuple: { type: 'array', prefixItems: [{ type: 'string' }] },
         Either: { anyOf: [{ type: 'string' }, { type: 'number' }] },
         Mixed: { anyOf: [{ type: 'string' }, { type: 'object' }] },
         Missing: { $ref: 'nowhere#/x' },
@@ -59,7 +63,9 @@ test('field schema: kinds come from the shape of each field', () => {
     assert.deepEqual([by.Level.kind, by.Level.options, by.Level.nullable], ['choice', ['junior', 'senior'], true]);
     assert.equal(by.Remote.kind, 'toggle');
     assert.deepEqual([by.Since.kind, by.Since.nullable, by.Since.description], ['date', true, 'beside the ref']);
-    assert.equal(by.Tags.kind, 'raw');
+    assert.deepEqual([by.Tags.kind, by.Tags.numeric], ['list', undefined]);
+    assert.deepEqual([by.Scores.kind, by.Scores.numeric], ['list', true]);
+    assert.deepEqual([by.Rows.kind, by.Bare.kind, by.Tuple.kind], ['raw', 'raw', 'raw']);
     assert.deepEqual([by.Either.kind, by.Either.numeric], ['text', undefined]);
     assert.equal(by.Mixed.kind, 'raw');
     assert.equal(by.Missing.kind, 'raw');

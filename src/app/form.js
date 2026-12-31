@@ -1,4 +1,4 @@
-// The Form view: the `fields` of a block, or of one page entry, as a form
+// The Fields view (named form in the code): the `fields` of a block, or of one page entry, as a form
 // laid out from its type's schema (described by lib/field-schema.js), and for
 // a page, its own details too: title, language, remarks and theme. Like the
 // Write view, it works on the editor's text: a change rewrites only the keys
@@ -111,7 +111,7 @@ export function valueFromInput(text, descriptor, original) {
 /** A block's own fields: the `fields` key of its YAML. */
 export const blockFields = {
     subject: 'variant',
-    read: text => readYaml(text, 'Form'),
+    read: text => readYaml(text, 'Fields'),
     write: (text, fields) => spliceTopLevelKey(text, 'fields', fieldsLines(fields), { before: ['content', 'metadata'] }),
     line: text => text.split('\n').findIndex(line => /^fields\s*:/.test(line)),
 };
@@ -120,7 +120,7 @@ export const blockFields = {
 export function entryFields(si, bi) {
     return {
         subject: 'entry',
-        read: text => readEntry(text, si, bi, { shown: 'fields', view: 'Form' }),
+        read: text => readEntry(text, si, bi, { shown: 'fields', view: 'Fields' }),
         write: (text, fields) => withEntryKey(text, si, bi, 'fields', fields, fieldsLines(fields), { before: ['content'] }),
         line: text => locate(text, si, bi),
     };
@@ -168,10 +168,10 @@ function withPageKey(text, key, value) {
  */
 export const pageDetails = {
     subject: 'page',
-    read: text => readYaml(text, 'Form'),
+    read: text => readYaml(text, 'Fields'),
     fieldsOf: pageDetailsOf,
     write(text, details = {}) {
-        const page = readYaml(text, 'Form').data ?? {};
+        const page = readYaml(text, 'Fields').data ?? {};
         const before = pageDetailsOf(page);
         let written = text;
         for (const key of ['title', 'lang', 'remarks']) {
@@ -356,7 +356,7 @@ function numberProblems(descriptor, written) {
         .map(([key, , message]) => message(descriptor[key]));
 }
 
-/** What the page's Form view lists for an entry. */
+/** What the page's Fields view lists for an entry. */
 export function entryFieldsState(entry) {
     if (!isMapping(entry)) {
         return 'not a block';
@@ -437,7 +437,7 @@ function listControl({ id, items, editable, descriptor, onChange }) {
 }
 
 /**
- * Mounts the Form view of a block in `container`, or of a page entry with
+ * Mounts the Fields view of a block in `container`, or of a page entry with
  * `target` from entryFields. `ctx`:
  *   readOnly                      shows the fields, and offers nothing that would change them
  *   getText(), setText(text)      the editor's text
@@ -741,7 +741,7 @@ export function mountForm(container, ctx, target = blockFields) {
 }
 
 /**
- * Mounts the Form view of a page in `container`, in two parts that fold: This
+ * Mounts the Fields view of a page in `container`, in two parts that fold: This
  * page, the page's own details, and Entries, one entry's fields at a time, as
  * the page's Write view picks them. Each part lays the other out again when it
  * writes. `ctx` is as for mountForm, with the picker's (see mountPageWriter) and:
@@ -766,7 +766,7 @@ export function mountPageForm(container, ctx) {
     pageView = mountForm(pageBody, { ...ctx, locate: undefined, setText: text => { ctx.setText(text); entriesView?.render(); } },
         { ...pageDetails, describe: () => ctx.pageDescriptors() });
     entriesView = mountEntryPicker(entriesBody, { ...ctx, setText: text => { ctx.setText(text); pageView.render(); } }, {
-        view: 'Form',
+        view: 'Fields',
         pickerLabel: 'Entry whose fields to edit',
         emptyMessage: 'This page has no blocks with fields yet. Add some in the Build view.',
         stateOf: entryFieldsState,

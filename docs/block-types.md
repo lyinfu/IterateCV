@@ -91,13 +91,13 @@ A JSON Schema (2020-12) for the resolved block, as the template gets it (without
 
 Fields no schema describes, and types without one, are read as written. In `common.json`, `text` is a string and `optionalText` a string or null.
 
-The schema of `fields` also lays out the [Form view](tech-specs.md#the-app), every `$ref` followed:
+The schema of `fields` also lays out the [Fields view](tech-specs.md#the-app), every `$ref` followed:
 
 - `properties` gives the fields and their order, and `required` marks them; `"additionalProperties": false` leaves out **+ Field**.
 - `title` is shown in place of the field's name, and `description` under it.
 - `"type": "string"`, `"number"` (or `"integer"`) or both is a text input: where it takes numbers, a plain number (`56`, `1.5`, but not `007` or `1e3`) is written as a number, and anything else as text; `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum` and `multipleOf` are checked as you type; `"format": "partial-date"` a date; `enum` (or `const`) a choice; `"type": "boolean"` a checkbox; `"type": "array"` with `items` of text a list. `null` in a type, an `enum` or an `anyOf` lets a field be emptied to nothing (`Field:`). Any other shape is left to the Raw view.
 
-A database from before the Form view checks dates with a `pattern`: they still work, and are edited as text. Change the `date` of its `common.json` to the format to edit them as dates.
+A database from before the Fields view checks dates with a `pattern`: they still work, and are edited as text. Change the `date` of its `common.json` to the format to edit them as dates.
 
 ## Labels
 

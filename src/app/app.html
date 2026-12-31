@@ -244,7 +244,7 @@
   /* The Harper extension places its underlines by copying a textarea's text into this hidden div,
      but it leaves tab-size out of the styles it copies, so indented bullets would drift. */
   .harper-textfield-mirror { tab-size: var(--writer-indent); }
-  /* Form view */
+  /* Fields view */
   .view.form:not([hidden]) { display: flex; flex-direction: column; overflow: hidden; }
   .f-form { flex: 1; min-height: 0; overflow: auto; padding: 12px 14px; display: grid; align-content: start; align-items: center;
             grid-template-columns: max-content minmax(0, 1fr) auto; gap: 6px 10px; }
@@ -254,7 +254,7 @@
   .f-required { color: var(--err); }
   .f-input { width: 100%; min-width: 0; }
   input.f-input[type="checkbox"] { width: auto; justify-self: start; }
-  /* A page's Form view: two parts that fold, scrolled together. */
+  /* A page's Fields view: two parts that fold, scrolled together. */
   .f-parts { flex: 1; min-height: 0; overflow: auto; }
   .f-part > summary { padding: 8px 14px; cursor: pointer; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em;
                       color: var(--muted); border-bottom: 1px solid var(--line); background: var(--bg); position: sticky; top: 0; z-index: 1; }
@@ -518,7 +518,7 @@ const state = {
   editorView: {},
   // The open record's views other than text, by name, once shown: {container, instance}.
   structuredViews: {},
-  // The entry each page's Write and Form views show, by page id; kept until the app is reloaded.
+  // The entry each page's Write and Fields views show, by page id; kept until the app is reloaded.
   entrySelections: new Map(),
   // A block to locate once the preview is ready: {marker, resolve}; and the Pages frame's answer awaited: {request, resolve}.
   pendingLocate: null,
@@ -1084,10 +1084,10 @@ window.addEventListener("resize", describeDividers);
 
 // ---------- opening and editing
 
-// Pages can be edited in the builder, both pages and blocks in the Write and the Form views, and both as text.
+// Pages can be edited in the builder, both pages and blocks in the Write and the Fields views, and both as text.
 const EDITOR_VIEWS = {
-  pages: { storageKey: "iteratecv.pageView", fallback: "text", views: [["builder", "Build"], ["write", "Write"], ["form", "Form"], ["text", "Raw"]] },
-  blocks: { storageKey: "iteratecv.blockView", fallback: "write", views: [["write", "Write"], ["form", "Form"], ["text", "Raw"]] },
+  pages: { storageKey: "iteratecv.pageView", fallback: "text", views: [["builder", "Build"], ["write", "Write"], ["form", "Fields"], ["text", "Raw"]] },
+  blocks: { storageKey: "iteratecv.blockView", fallback: "write", views: [["write", "Write"], ["form", "Fields"], ["text", "Raw"]] },
 };
 // Views saved under an earlier name, read as the view they are now.
 const RENAMED_VIEWS = { fields: "form" };
@@ -1166,7 +1166,7 @@ const STRUCTURED_VIEWS = {
   },
 };
 
-// Which parts of a page's Form view are unfolded, by name ("page", "entries"); unfolded unless folded once.
+// Which parts of a page's Fields view are unfolded, by name ("page", "entries"); unfolded unless folded once.
 const FORM_FOLDS_KEY = "iteratecv.pageFormFolds";
 function formFolds() {
   try {
@@ -1185,7 +1185,7 @@ function writeEntry(si, bi) {
   showView("write");
 }
 
-/** From the builder: the Form view on the page's `sections[si].blocks[bi]`, its entries unfolded. */
+/** From the builder: the Fields view on the page's `sections[si].blocks[bi]`, its entries unfolded. */
 function formEntry(si, bi) {
   state.entrySelections.set(state.open.id, { si, bi });
   setFormFold("entries", true);

@@ -1,5 +1,5 @@
 // What a block type's schema says about each of its fields, in the form the
-// Form view needs: a flat list of descriptors, with every $ref followed, so
+// Fields view needs: a flat list of descriptors, with every $ref followed, so
 // the browser never reads JSON Schema itself. No imports: the app loads this
 // file in the browser too, as /field-schema.js, for PARTIAL_DATE and isPlainNumber.
 //

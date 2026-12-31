@@ -7,6 +7,7 @@ import { refreshReferencesSource } from '../src/app/lib/port.js';
 import { dumpYaml } from '../src/app/lib/record.js';
 import { Resolver } from '../src/app/lib/resolve.js';
 import { replaceEntryLines, spliceEntryKey } from '../src/app/lib/section-lines.js';
+import { spliceTopLevelKey } from '../src/app/lib/top-level-key.js';
 
 const { builder } = await loadAppModules();
 const PARODY = 'parody-en-7xn4dq';
@@ -162,6 +163,23 @@ test('section lines: one key of an entry is replaced, removed or added, every ot
     assert.equal(spliceEntryKey(text, 0, 1, 'content', ['content:', '  - z']),
         'sections:\n  - blocks:\n      - use: "[[a]]" # a\n        content:\n          - x\n        # about fields\n        fields:\n          A: 1\n      - use: "[[b]]"\n        content:\n          - z\n        # last\n');
     assert.equal(spliceEntryKey(text, 0, 1, 'content', []), text, 'removing a missing key changes nothing');
+});
+
+test('section lines: a missing key goes before the first of the keys named, or at the end', () => {
+    const text = 'sections:\n  - blocks:\n      - use: "[[a]]"\n        content:\n          - x\n        remarks: r\n';
+    assert.equal(spliceEntryKey(text, 0, 0, 'fields', ['fields:', '  A: 1'], { before: ['content'] }),
+        'sections:\n  - blocks:\n      - use: "[[a]]"\n        fields:\n          A: 1\n        content:\n          - x\n        remarks: r\n');
+    assert.equal(spliceEntryKey(text, 0, 0, 'fields', ['fields: {}'], { before: ['nowhere'] }),
+        'sections:\n  - blocks:\n      - use: "[[a]]"\n        content:\n          - x\n        remarks: r\n        fields: {}\n');
+});
+
+test('top-level key: a missing key goes before the first of the keys named there, with the comments above it', () => {
+    const text = 'title: T\n# about content\ncontent:\n  - x\nmetadata:\n  created: "now"\n';
+    assert.equal(spliceTopLevelKey(text, 'fields', ['fields:', '  A: 1'], { before: ['content', 'metadata'] }),
+        'title: T\nfields:\n  A: 1\n# about content\ncontent:\n  - x\nmetadata:\n  created: "now"\n');
+    assert.equal(spliceTopLevelKey(text, 'fields', ['fields: {}'], { before: ['metadata'] }),
+        'title: T\n# about content\ncontent:\n  - x\nfields: {}\nmetadata:\n  created: "now"\n');
+    assert.equal(spliceTopLevelKey('title: T\n', 'fields', ['fields: {}'], { before: ['content'] }), 'title: T\nfields: {}\n');
 });
 
 test('section lines: a sequence at the key\'s own indent belongs to it', () => {

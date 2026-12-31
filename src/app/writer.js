@@ -106,11 +106,12 @@ function shiftLines(area, outdent) {
 const isMapping = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 const sameData = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
-function readYaml(text) {
+/** The editor's YAML as {data}, or {problem} worded for the view that reads it. */
+export function readYaml(text, view = 'Write') {
     try {
         return { data: parseYaml(text) };
     } catch (e) {
-        return { problem: `The YAML cannot be read, so the Write view cannot show it: ${e.message}` };
+        return { problem: `The YAML cannot be read, so the ${view} view cannot show it: ${e.message}` };
     }
 }
 
@@ -125,8 +126,9 @@ export const blockContent = {
     line: () => -1,
 };
 
-function readEntry(text, si, bi) {
-    const { data, problem } = readYaml(text);
+/** A page's `sections[si].blocks[bi]` as {data}, or {problem}; `shown` is what the view shows of it, and `view` its name. */
+export function readEntry(text, si, bi, { shown = 'bullets', view = 'Write' } = {}) {
+    const { data, problem } = readYaml(text, view);
     if (problem) {
         return { problem };
     }
@@ -135,10 +137,10 @@ function readEntry(text, si, bi) {
         return { problem: 'This entry is no longer on the page.' };
     }
     if (!isMapping(entry)) {
-        return { problem: 'This entry is not a mapping of keys to values, so it has no bullets to show. Edit it in the Raw view.' };
+        return { problem: `This entry is not a mapping of keys to values, so it has no ${shown} to show. Edit it in the Raw view.` };
     }
     if ('raw' in entry) {
-        return { problem: 'This entry is raw Markdown, written as one piece rather than as bullets. Edit it in the Raw view.' };
+        return { problem: `This entry is raw Markdown, written as one piece rather than as ${shown}. Edit it in the Raw view.` };
     }
     return { data: entry };
 }
@@ -151,21 +153,35 @@ function parsesAs(text, data) {
     }
 }
 
-/**
- * The page with `content` of `sections[si].blocks[bi]` replaced: only those
- * lines change when they can be found, then only the entry's lines, and only
- * failing both is the page rewritten whole, as the builder does.
- */
-function withEntryContent(text, si, bi, content) {
-    const page = parseYaml(text);
-    const entry = page.sections[si].blocks[bi];
-    if (content === undefined) {
-        delete entry.content;
-    } else {
-        entry.content = content;
+/** `mapping` with `key` set to `value`, or removed when it is undefined; a new key goes before the first of `before`. */
+function withKey(mapping, key, value, before) {
+    const { [key]: old, ...rest } = mapping;
+    if (value === undefined) {
+        return rest;
     }
+    if (Object.hasOwn(mapping, key)) {
+        return { ...mapping, [key]: value };
+    }
+    const keys = Object.entries(rest);
+    const at = keys.findIndex(([name]) => before.includes(name));
+    keys.splice(at < 0 ? keys.length : at, 0, [key, value]);
+    return Object.fromEntries(keys);
+}
+
+/**
+ * The page with `key` of `sections[si].blocks[bi]` set to `value` (undefined
+ * removes it), written as `lines`: only those lines change when they can be
+ * found, then only the entry's lines, and only failing both is the page
+ * rewritten whole, as the builder does. A missing key goes before the first
+ * of `before` in the entry.
+ */
+export function withEntryKey(text, si, bi, key, value, lines, { before = [] } = {}) {
+    const page = parseYaml(text);
+    const entries = page.sections[si].blocks;
+    entries[bi] = withKey(entries[bi], key, value, before);
+    const entry = entries[bi];
     const splices = [
-        () => spliceEntryKey(text, si, bi, 'content', contentLines(content)),
+        () => spliceEntryKey(text, si, bi, key, lines, { before }),
         () => replaceEntryLines(text, si, bi, dumpYaml([entry]).replace(/\s+$/, '').split('\n')),
     ];
     for (const splice of splices) {
@@ -183,14 +199,14 @@ export function entryContent(si, bi) {
         subject: 'entry',
         own: 'bullets for this page only',
         read: text => readEntry(text, si, bi),
-        write: (text, content) => withEntryContent(text, si, bi, content),
+        write: (text, content) => withEntryKey(text, si, bi, 'content', content, contentLines(content)),
         line: text => locate(text, si, bi),
     };
 }
 
 // ---------- the view
 
-const el = (tag, props = {}, ...children) => {
+export const el = (tag, props = {}, ...children) => {
     const node = Object.assign(document.createElement(tag), props);
     node.append(...children.filter(c => c !== null && c !== undefined && c !== false));
     return node;
@@ -442,14 +458,15 @@ function entryKey(entry) {
 
 /**
  * The page's entries grouped by section, as the picker lists them:
- * [{title, entries: [{si, bi, key, label, state, writable}]}]. `describe(entry)` names an entry.
+ * [{title, entries: [{si, bi, key, label, state, writable}]}]. `describe(entry)` names an entry,
+ * and `stateOf(entry)` says what the view shows of it.
  */
-export function pageOutline(page, describe) {
+export function pageOutline(page, describe, stateOf = entryState) {
     const sections = Array.isArray(page.sections) ? page.sections : [];
     return sections.map((section, si) => ({
         title: isMapping(section) && section.title ? String(section.title) : `Section ${si + 1}, untitled`,
         entries: (Array.isArray(section?.blocks) ? section.blocks : []).map((entry, bi) => ({
-            si, bi, key: entryKey(entry), label: describe(entry).label, state: entryState(entry), writable: isWritable(entry),
+            si, bi, key: entryKey(entry), label: describe(entry).label, state: stateOf(entry), writable: isWritable(entry),
         })),
     }));
 }
@@ -487,7 +504,24 @@ export function followSelection(outline, selection) {
  *   locate(marker)                    optional: shows the entry in the preview, as {entry: "si:bi"}
  */
 export function mountPageWriter(container, ctx) {
-    const picker = el('select', { className: 'w-picker', ariaLabel: 'Entry to write' });
+    return mountEntryPicker(container, ctx, {
+        view: 'Write',
+        pickerLabel: 'Entry to write',
+        emptyMessage: 'This page has no blocks with bullets to write yet. Add some in the Build view.',
+        stateOf: entryState,
+        mountEntry: (pane, entryCtx, si, bi) => mountWriter(pane, entryCtx, entryContent(si, bi)),
+    });
+}
+
+/**
+ * Mounts a view of one page entry at a time in `container`, picked by section,
+ * as the Write and the Fields views show a page. `ctx` is as for
+ * mountPageWriter; `view` names the view in messages, `stateOf(entry)` says in
+ * the picker what it shows of each entry, and `mountEntry(pane, ctx, si, bi)`
+ * mounts the view of the entry picked, returning {render}.
+ */
+export function mountEntryPicker(container, ctx, { view, pickerLabel, emptyMessage, stateOf, mountEntry }) {
+    const picker = el('select', { className: 'w-picker', ariaLabel: pickerLabel });
     const previous = el('button', { className: 'small', textContent: '‹', title: 'The entry before' });
     const next = el('button', { className: 'small', textContent: '›', title: 'The entry after' });
     const notice = el('div', { className: 'w-notice', hidden: true });
@@ -495,12 +529,12 @@ export function mountPageWriter(container, ctx) {
     container.append(el('div', { className: 'w-bar' }, previous, picker, next), notice, pane);
 
     const describe = entry => describeEntry(entry, ctx);
-    const writerCtx = {
+    const entryCtx = {
         ...ctx,
         setText: text => { ctx.setText(text); render(); },
         locate: ctx.locate && (() => ctx.locate({ entry: `${shown.si}:${shown.bi}` })),
     };
-    let writer = null;
+    let entryView = null;
     let shown = null;
     let pickerSignature = '';
     let entries = [];
@@ -546,17 +580,17 @@ export function mountPageWriter(container, ctx) {
         notice.replaceChildren(message, ...(button ? [' ', button] : []));
         notice.hidden = false;
         pane.replaceChildren();
-        writer = null;
+        entryView = null;
         shown = null;
     }
 
     function render() {
         let outline;
         try {
-            outline = pageOutline(parseYaml(ctx.getText()), describe);
+            outline = pageOutline(parseYaml(ctx.getText()), describe, stateOf);
         } catch (e) {
             fillPicker([], null);
-            showNotice(`The YAML cannot be read, so the Write view cannot show it: ${e.message}`,
+            showNotice(`The YAML cannot be read, so the ${view} view cannot show it: ${e.message}`,
                 el('button', { className: 'small', textContent: 'Raw', title: 'Edit the YAML in the Raw view', onclick: () => ctx.showInText(-1) }));
             return;
         }
@@ -566,16 +600,16 @@ export function mountPageWriter(container, ctx) {
         shown = selected;
         fillPicker(outline, selected);
         if (!selected) {
-            showNotice('This page has no blocks with bullets to write yet. Add some in the Build view.');
+            showNotice(emptyMessage);
             return;
         }
         notice.hidden = true;
         if (samePlace) {
-            writer.render();
+            entryView.render();
             return;
         }
         pane.replaceChildren();
-        writer = mountWriter(pane, writerCtx, entryContent(selected.si, selected.bi));
+        entryView = mountEntry(pane, entryCtx, selected.si, selected.bi);
     }
 
     picker.addEventListener('change', () => {

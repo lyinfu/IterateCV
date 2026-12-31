@@ -2,7 +2,7 @@
 // alternative to editing its YAML. It works on the editor's text: every
 // change parses the text, edits the data, and writes YAML back with the same
 // settings as the server, so Save, Revert and the preview work as for typing.
-// Fields are edited in the Fields view or the text view; "Raw" buttons jump to the text.
+// Fields are edited in the Form view or the text view; "Raw" buttons jump to the text.
 import * as yaml from '/vendor/js-yaml.mjs';
 import { locate } from '/section-lines.js';
 

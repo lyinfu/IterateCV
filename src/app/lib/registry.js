@@ -4,7 +4,7 @@
 // names, so the app's can never clash with them. Both are laid out the same way:
 //
 //   blocks/<type>/template.njk     required: renders one block to HTML
-//   blocks/<type>/schema.json      optional: JSON Schema for a resolved block; its fields shape the Fields view
+//   blocks/<type>/schema.json      optional: JSON Schema for a resolved block; its fields shape the Form view
 //   blocks/<type>/type.yml         optional: name, description, labels, skeleton
 //   themes/<theme>/theme.yml       required: name, description, and the files below
 //     extends: <theme>             optional: take what is left out from that theme

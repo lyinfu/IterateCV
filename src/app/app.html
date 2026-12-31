@@ -238,8 +238,8 @@
   /* The Harper extension places its underlines by copying a textarea's text into this hidden div,
      but it leaves tab-size out of the styles it copies, so indented bullets would drift. */
   .harper-textfield-mirror { tab-size: var(--writer-indent); }
-  /* Fields view */
-  .view.fields:not([hidden]) { display: flex; flex-direction: column; overflow: hidden; }
+  /* Form view */
+  .view.form:not([hidden]) { display: flex; flex-direction: column; overflow: hidden; }
   .f-form { flex: 1; min-height: 0; overflow: auto; padding: 12px 14px; display: grid; align-content: start; align-items: center;
             grid-template-columns: max-content minmax(0, 1fr) auto; gap: 6px 10px; }
   .f-label { font-size: 12px; }
@@ -502,7 +502,7 @@ const state = {
   editorView: {},
   // The open record's views other than text, by name, once shown: {container, instance}.
   structuredViews: {},
-  // The entry each page's Write and Fields views show, by page id; kept until the app is reloaded.
+  // The entry each page's Write and Form views show, by page id; kept until the app is reloaded.
   entrySelections: new Map(),
   // A block to locate once the preview is ready: {marker, resolve}; and the Pages frame's answer awaited: {request, resolve}.
   pendingLocate: null,
@@ -1068,13 +1068,16 @@ window.addEventListener("resize", describeDividers);
 
 // ---------- opening and editing
 
-// Pages can be edited in the builder, both pages and blocks in the Write and the Fields views, and both as text.
+// Pages can be edited in the builder, both pages and blocks in the Write and the Form views, and both as text.
 const EDITOR_VIEWS = {
-  pages: { storageKey: "iteratecv.pageView", fallback: "text", views: [["builder", "Build"], ["write", "Write"], ["fields", "Fields"], ["text", "Raw"]] },
-  blocks: { storageKey: "iteratecv.blockView", fallback: "write", views: [["write", "Write"], ["fields", "Fields"], ["text", "Raw"]] },
+  pages: { storageKey: "iteratecv.pageView", fallback: "text", views: [["builder", "Build"], ["write", "Write"], ["form", "Form"], ["text", "Raw"]] },
+  blocks: { storageKey: "iteratecv.blockView", fallback: "write", views: [["write", "Write"], ["form", "Form"], ["text", "Raw"]] },
 };
+// Views saved under an earlier name, read as the view they are now.
+const RENAMED_VIEWS = { fields: "form" };
 for (const [collection, { storageKey, fallback, views }] of Object.entries(EDITOR_VIEWS)) {
-  const saved = localStorage.getItem(storageKey);
+  const stored = localStorage.getItem(storageKey);
+  const saved = RENAMED_VIEWS[stored] ?? stored;
   state.editorView[collection] = views.some(([view]) => view === saved) ? saved : fallback;
 }
 
@@ -1113,8 +1116,8 @@ const STRUCTURED_VIEWS = {
       });
     },
   },
-  fields: {
-    module: "/fields.js",
+  form: {
+    module: "/form.js",
     mount: (mod, container) => {
       const ctx = {
         readOnly: openIsArchived(), getText: editorText, setText: setEditorText, loadBlock, showInText,
@@ -1124,10 +1127,10 @@ const STRUCTURED_VIEWS = {
       };
       if (state.open.collection === "blocks") {
         const blockId = state.open.id;
-        return mod.mountFields(container, { ...ctx, locate: () => locateFromWriter({ id: blockId }) });
+        return mod.mountForm(container, { ...ctx, locate: () => locateFromWriter({ id: blockId }) });
       }
       const pageId = state.open.id;
-      return mod.mountPageFields(container, {
+      return mod.mountPageForm(container, {
         ...ctx,
         blockInfo: id => state.blocks.find(b => b.id === id) || null,
         getSelection: () => state.entrySelections.get(pageId) ?? null,

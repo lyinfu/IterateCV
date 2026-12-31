@@ -41,7 +41,9 @@ test('field schema: kinds come from the shape of each field', () => {
     const common = { $id: 'c', $defs: { when: { type: 'string', format: 'partial-date' } } };
     const schema = withFields({
         Name: { type: 'string', title: 'Full name' },
-        Year: { type: 'integer' },
+        Year: { type: 'integer', minimum: 1900, multipleOf: 1 },
+        Rate: { type: ['number', 'null'], exclusiveMaximum: 1 },
+        Label: { type: 'string', minimum: 3 },
         Level: { enum: ['junior', 'senior', null] },
         Remote: { type: 'boolean' },
         Since: { anyOf: [{ $ref: 'c#/$defs/when' }, { type: 'null' }], description: 'beside the ref' },
@@ -59,16 +61,18 @@ test('field schema: kinds come from the shape of each field', () => {
     const by = Object.fromEntries(described.fields.map(d => [d.name, d]));
     assert.equal(described.open, false);
     assert.equal(by.Name.title, 'Full name');
-    assert.deepEqual([by.Year.kind, by.Year.numeric], ['text', true]);
+    assert.deepEqual([by.Year.kind, by.Year.numbers, by.Year.integer, by.Year.minimum, by.Year.multipleOf], ['text', 'only', true, 1900, 1]);
+    assert.deepEqual([by.Rate.numbers, by.Rate.integer, by.Rate.exclusiveMaximum, by.Rate.nullable], ['only', undefined, 1, true]);
+    assert.deepEqual([by.Label.numbers, by.Label.minimum], [undefined, undefined], 'number limits only for fields that take numbers');
     assert.deepEqual([by.Level.kind, by.Level.options, by.Level.nullable], ['choice', ['junior', 'senior'], true]);
     assert.equal(by.Remote.kind, 'toggle');
     assert.deepEqual([by.Since.kind, by.Since.nullable, by.Since.description], ['date', true, 'beside the ref']);
-    assert.deepEqual([by.Tags.kind, by.Tags.numeric], ['list', undefined]);
-    assert.deepEqual([by.Scores.kind, by.Scores.numeric], ['list', true]);
+    assert.deepEqual([by.Tags.kind, by.Tags.numbers], ['list', undefined]);
+    assert.deepEqual([by.Scores.kind, by.Scores.numbers, by.Scores.integer], ['list', 'only', true]);
     assert.deepEqual([by.Rows.kind, by.Bare.kind, by.Tuple.kind], ['raw', 'raw', 'raw']);
-    assert.deepEqual([by.Either.kind, by.Either.numeric], ['text', undefined]);
+    assert.deepEqual([by.Either.kind, by.Either.numbers], ['text', 'also']);
     assert.equal(by.Mixed.kind, 'raw');
     assert.equal(by.Missing.kind, 'raw');
-    assert.equal(by.Anything.kind, 'text');
+    assert.deepEqual([by.Anything.kind, by.Anything.numbers], ['text', 'also']);
     assert.equal(describeFields(null, ajvWith()), null);
 });

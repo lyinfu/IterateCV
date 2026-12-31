@@ -75,13 +75,23 @@ export function placeholderOf(value, kind) {
 export const displayValue = value => (value === undefined || value === null ? '' : String(value));
 
 /**
+ * Whether text is a plain number: written exactly as the number prints (56,
+ * -3, 1.5), so reading it loses nothing. Text the Raw view would also read as
+ * a number but change (007, 1.50, 1e3, 0x10, too many digits) is not.
+ */
+export function isPlainNumber(text) {
+    return /^-?\d+(\.\d+)?$/.test(text) && String(Number(text)) === text;
+}
+
+/**
  * The value to write for what was typed: `original` (the value when the form
- * was laid out) when the text still shows it, so numbers stay numbers; empty
- * is null, written `Name:` as in the Raw view, or undefined (not written) for
- * a field that was not written; a number for a field that takes only numbers.
- * The schema does not change what an empty input writes. Typing only happens
- * in a field being edited, so "" emptied again is null too: "" is kept only
- * while it is not edited.
+ * was laid out) when the text still shows it, so a value left alone stays as
+ * written; empty is null, written `Name:` as in the Raw view, or undefined (not
+ * written) for a field that was not written; a plain number is a number where
+ * the schema takes numbers, as the Raw view reads it; anything else is text,
+ * kept as typed. The schema does not change what an empty input writes.
+ * Typing only happens in a field being edited, so "" emptied again is null
+ * too: "" is kept only while it is not edited.
  */
 export function valueFromInput(text, descriptor, original) {
     if (text !== '' && !isMapping(original) && !Array.isArray(original) && text === displayValue(original) && original !== undefined) {
@@ -90,10 +100,7 @@ export function valueFromInput(text, descriptor, original) {
     if (text === '') {
         return emptyValue(original);
     }
-    if (descriptor.numeric && text.trim() !== '' && Number.isFinite(Number(text))) {
-        return Number(text);
-    }
-    return text;
+    return descriptor.numbers && isPlainNumber(text) ? Number(text) : text;
 }
 
 // ---------- targets: where the fields are kept
@@ -133,7 +140,7 @@ function fieldLine(text, start, name) {
 
 // ---------- the rows of the form
 
-const unlisted = name => ({ name, kind: 'text', required: false, nullable: true });
+const unlisted = name => ({ name, kind: 'text', required: false, nullable: true, numbers: 'also' });
 
 /** Whether a value can be edited as `kind`; one that cannot is left to the Raw view. */
 function fitsKind(value, kind) {
@@ -230,6 +237,10 @@ export function fieldProblems(row) {
     }
     const problems = [];
     const text = String(value);
+    // As in JSON Schema, a number gets only the number checks, and text only the text ones.
+    if (row.kind === 'text' && (typeof value === 'number' || descriptor.numbers === 'only')) {
+        return numberProblems(descriptor, value);
+    }
     if (descriptor.kind === 'date' && !PARTIAL_DATE.test(text)) {
         problems.push('Write a date as yyyy, yyyy-mm or yyyy-mm-dd');
     } else if (descriptor.pattern !== undefined) {
@@ -245,6 +256,27 @@ export function fieldProblems(row) {
         problems.push('Not one of the choices');
     }
     return problems.filter(Boolean);
+}
+
+/** What is wrong with a value of a field that takes numbers, as its schema says. */
+function numberProblems(descriptor, value) {
+    if (typeof value !== 'number') {
+        return [descriptor.integer ? 'Write a whole number' : 'Write a number, such as 12 or 1.5'];
+    }
+    if (descriptor.integer && !Number.isInteger(value)) {
+        return ['Write a whole number'];
+    }
+    const checks = [
+        ['minimum', limit => value < limit, limit => `At least ${limit}`],
+        ['exclusiveMinimum', limit => value <= limit, limit => `More than ${limit}`],
+        ['maximum', limit => value > limit, limit => `At most ${limit}`],
+        ['exclusiveMaximum', limit => value >= limit, limit => `Less than ${limit}`],
+        // As JSON Schema checks it: the quotient is whole, near enough for decimals such as 0.1.
+        ['multipleOf', step => Math.abs(value / step - Math.round(value / step)) > 1e-9, step => `A multiple of ${step}`],
+    ];
+    return checks
+        .filter(([key, fails]) => typeof descriptor[key] === 'number' && fails(descriptor[key]))
+        .map(([key, , message]) => message(descriptor[key]));
 }
 
 /** What the page's Fields view lists for an entry. */
@@ -289,7 +321,7 @@ function describeEmpty(input, value, kind) {
  */
 function listControl({ id, items, editable, descriptor, onChange }) {
     const container = el('div', { className: 'f-list', id, role: 'group' });
-    const itemDescriptor = { kind: 'text', nullable: false, numeric: descriptor.numeric };
+    const itemDescriptor = { kind: 'text', nullable: false, numbers: descriptor.numbers };
     let current = [...items];
 
     function lay(focusAt) {
@@ -489,8 +521,8 @@ export function mountFields(container, ctx, target = blockFields) {
         } else {
             control = el('input', { type: 'text', id, value: displayValue(shown), readOnly: !editable, spellcheck: descriptor.kind === 'text' });
             describeEmpty(control, shown, descriptor.kind);
-            if (descriptor.numeric) {
-                control.inputMode = 'decimal';
+            if (descriptor.numbers === 'only') {
+                control.inputMode = descriptor.integer ? 'numeric' : 'decimal';
             }
             control.addEventListener('input', () => change(valueFromInput(control.value, descriptor, original)));
         }

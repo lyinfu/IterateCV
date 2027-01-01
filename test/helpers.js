@@ -22,6 +22,7 @@ export async function loadAppModules() {
         '/field-schema.js': pathToFileURL(path.join(APP_DIR, 'lib', 'field-schema.js')).href,
         '/section-lines.js': pathToFileURL(path.join(APP_DIR, 'lib', 'section-lines.js')).href,
         '/ui.js': pathToFileURL(path.join(APP_DIR, 'ui.js')).href,
+        '/shortcuts.js': pathToFileURL(path.join(APP_DIR, 'shortcuts.js')).href,
         '/context-menu.js': pathToFileURL(path.join(dir, 'context-menu.mjs')).href,
         '/builder.js': pathToFileURL(path.join(dir, 'builder.mjs')).href,
         '/writer.js': pathToFileURL(path.join(dir, 'writer.mjs')).href,

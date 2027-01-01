@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { parseRecordText, parseYaml } from '../src/app/lib/record.js';
-import { bulletAt, contentToMarkdown, markdownToContent, shownItemCount, writableContent } from '../src/app/lib/content-markdown.js';
+import { bulletAt, contentToMarkdown, markdownToContent, moveBullet, shownItemCount, writableContent } from '../src/app/lib/content-markdown.js';
 import { EXAMPLE_DB } from './helpers.js';
 
 test('content markdown: every example block reads back as written', async () => {
@@ -67,4 +67,56 @@ test('content-markdown: nesting can be written with another level, such as a tab
     const markdown = contentToMarkdown(content, '\t');
     assert.equal(markdown, '- a\n\tmore\n- H\n\t- x');
     assert.deepEqual(markdownToContent(markdown), content);
+});
+
+// Moves the bullet at the caret, marked |, and gives the text back with the caret where it went; null if it stays.
+function moved(marked, step) {
+    const caret = marked.indexOf('|');
+    const text = marked.replace('|', '');
+    const move = moveBullet(text, caret, caret, step);
+    if (!move) {
+        return null;
+    }
+    const after = text.slice(0, move.from) + move.text + text.slice(move.to);
+    assert.equal(move.start, move.end);
+    return after.slice(0, move.start) + '|' + after.slice(move.start);
+}
+
+test('moveBullet: a bullet swaps with the one beside it, the caret going with it', () => {
+    assert.equal(moved('- a\n- b|\n- c', -1), '- b|\n- a\n- c');
+    assert.equal(moved('- a\n- b|\n- c', 1), '- a\n- c\n- b|');
+    assert.equal(moved('- a|\n- b', -1), null, 'the first stays');
+    assert.equal(moved('- a\n- b|', 1), null, 'the last stays');
+});
+
+test('moveBullet: a heading moves with its items; an item stays under its heading', () => {
+    assert.equal(moved('- x\n- H|\n  - i\n  - j', -1), '- H|\n  - i\n  - j\n- x');
+    assert.equal(moved('- H|\n  - i\n- x', 1), '- x\n- H|\n  - i');
+    assert.equal(moved('- H\n  - i\n  - j|\n- x', -1), '- H\n  - j|\n  - i\n- x');
+    assert.equal(moved('- H\n  - i|\n- x', -1), null, 'not out of its heading, upwards');
+    assert.equal(moved('- H\n  - i|\n- x', 1), null, 'nor downwards');
+});
+
+test('moveBullet: blank lines between bullets stay put, and lines under a bullet move with it', () => {
+    assert.equal(moved('- a\n\n- b|', -1), '- b|\n\n- a');
+    assert.equal(moved('- a\n  more of a\n- b|', -1), '- b|\n- a\n  more of a');
+    assert.equal(moved('- a\n  more| of a\n- b', 1), '- b\n- a\n  more| of a');
+    assert.equal(moved('- a\n|\n- b', -1), null, 'a blank line has no bullet');
+});
+
+test('moveBullet: tabs nest as the Write view writes them', () => {
+    assert.equal(moved('- H\n\t- i\n\t- j|', -1), '- H\n\t- j|\n\t- i');
+    assert.equal(moved('- a\n- H|\n\t- i', -1), '- H|\n\t- i\n- a');
+});
+
+test('moveBullet: a selection moves within its bullet, and one across bullets stays', () => {
+    const text = '- a\n- bcd';
+    const move = moveBullet(text, 6, 8, -1);
+    assert.deepEqual([move.start, move.end], [2, 4]);
+    assert.equal(text.slice(0, move.from) + move.text + text.slice(move.to), '- bcd\n- a');
+    assert.equal(moveBullet(text, 1, 7, -1), null);
+});
+
+test('moveBullet: text before the first bullet is not a bullet', () => {
+    assert.equal(moved('intro|\n- a', 1), null);
 });

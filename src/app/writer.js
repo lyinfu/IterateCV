@@ -8,9 +8,11 @@ import { describeEntry, dumpYaml, isWritable, parseLink, parseYaml } from '/buil
 import { locate, replaceEntryLines, spliceEntryKey } from '/section-lines.js';
 import { spliceTopLevelKey } from '/top-level-key.js';
 import {
-    BULLET, bulletAt, contentToMarkdown, markdownToContent, sameContent, shownItemCount, writableContent,
+    BULLET, bulletAt, contentToMarkdown, markdownToContent, moveBullet, sameContent, shownItemCount, writableContent,
 } from '/content-markdown.js';
 import { el } from '/ui.js';
+import { actionRegistry } from '/actions.js';
+import { bindShortcuts, keysLabel } from '/shortcuts.js';
 
 // ---------- editing keys
 
@@ -77,6 +79,22 @@ function onEnter(area, e) {
 }
 
 /** Tab and Shift-Tab nest and un-nest the selected lines. */
+/** Moves the bullet at the caret past the one above (`step` -1) or below (1), as typed, so undo takes it back. */
+function moveBulletIn(area, step) {
+    const move = moveBullet(area.value, area.selectionStart, area.selectionEnd, step);
+    if (!move) {
+        return;
+    }
+    typeText(area, move.text, move.from, move.to);
+    area.setSelectionRange(move.start, move.end);
+}
+
+// What the keyboard does in the bullets (see /actions.js); the target is {area, editable}.
+const BULLET_ACTIONS = actionRegistry([
+    { id: 'moveBulletUp', label: 'Move bullet up', keys: 'Alt+ArrowUp', when: ({ editable }) => editable, run: ({ area }) => moveBulletIn(area, -1) },
+    { id: 'moveBulletDown', label: 'Move bullet down', keys: 'Alt+ArrowDown', when: ({ editable }) => editable, run: ({ area }) => moveBulletIn(area, 1) },
+]);
+
 function shiftLines(area, outdent) {
     const { value, selectionStart: start, selectionEnd: end } = area;
     const from = value.lastIndexOf('\n', start - 1) + 1;
@@ -274,7 +292,8 @@ export function mountWriter(container, ctx, target = blockContent) {
         className: 'w-text', spellcheck: true, ariaLabel: 'Bullets',
         placeholder: '- A bullet, in **Markdown**\n- A heading\n  - An item under it',
     });
-    const help = el('div', { className: 'w-help', id: nextHelpId(), hidden: true, textContent: 'A bullet with indented bullets under it is a heading; start a heading with - to hide it. Tab and Shift-Tab nest and un-nest; Esc then Tab moves on.' });
+    const help = el('div', { className: 'w-help', id: nextHelpId(), hidden: true, textContent: 'A bullet with indented bullets under it is a heading; start a heading with - to hide it. Tab and Shift-Tab nest and un-nest; Esc then Tab moves on.'
+        + ` ${keysLabel(BULLET_ACTIONS.keysOf('moveBulletUp'))} and ${keysLabel(BULLET_ACTIONS.keysOf('moveBulletDown'))} move a bullet, with what is under it.` });
     const helpToggle = el('button', { className: 'small', textContent: '?', title: 'How to write bullets', ariaExpanded: 'false' });
     helpToggle.setAttribute('aria-controls', help.id);
     helpToggle.onclick = () => {
@@ -411,6 +430,7 @@ export function mountWriter(container, ctx, target = blockContent) {
             shiftLines(area, e.shiftKey);
         }
     });
+    bindShortcuts(area, BULLET_ACTIONS, () => ({ area, editable }));
     area.addEventListener('focus', () => {
         if (editable && !area.value) {
             typeText(area, '- ');

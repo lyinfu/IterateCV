@@ -341,7 +341,8 @@ dialog form { display: grid; gap: 10px; }
 dialog label { display: grid; gap: 4px; }
 dialog menu { display: flex; justify-content: flex-end; gap: 8px; margin: 6px 0 0; padding: 0; }
 dialog p { margin: 0; }
-.type-preview { display: grid; gap: 6px; max-width: 420px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); }
+/* Bounded, so a type with many fields leaves the dialog's inputs and buttons in view. */
+.type-preview { display: grid; gap: 6px; align-content: start; max-width: 420px; max-height: min(40vh, 320px); overflow: auto; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); }
 .type-fields { margin: 0; padding-left: 18px; }
 .type-field-kind, .dialog-note { color: var(--muted); }
 .type-field-kind { font-size: 12px; }

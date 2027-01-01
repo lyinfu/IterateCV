@@ -763,19 +763,23 @@ function typeFieldsPreview(type) {
   return [...described, ...extra.map(name => ({ name, kind: "text" }))];
 }
 
+const CHOICES_SHOWN = 4;
+const choicesShown = options => [...options.slice(0, CHOICES_SHOWN), ...(options.length > CHOICES_SHOWN ? ["…"] : [])].join(", ");
+
 const FIELD_KIND_HINTS = { date: "date", list: "list", toggle: "yes / no", raw: "edited in Raw" };
 
 /** What the chosen type is and which fields it has, in the New block dialog. */
 function renderTypePreview(container, type) {
   const fields = typeFieldsPreview(type);
-  const hint = d => d.kind === "choice" ? `one of ${d.options.join(", ")}` : FIELD_KIND_HINTS[d.kind];
+  const hint = d => d.kind === "choice" ? `one of ${choicesShown(d.options)}` : FIELD_KIND_HINTS[d.kind];
+  container.ariaLabel = `About ${type.name}`;
   container.replaceChildren(
     type.description ? el("p", {}, ...withCode(type.description)) : null,
     fields.length
       ? el("ul", { className: "type-fields", ariaLabel: `Fields of ${type.name}` }, ...fields.map(d => el("li", {},
         el("span", { textContent: d.title ?? d.name }),
         d.required ? el("span", { className: "f-required", title: "Required", textContent: " *" }) : null,
-        hint(d) ? el("span", { className: "type-field-kind", textContent: ` ${hint(d)}` }) : null)))
+        hint(d) ? el("span", { className: "type-field-kind", textContent: ` ${hint(d)}`, title: d.kind === "choice" ? d.options.join(", ") : "" }) : null)))
       : el("p", { textContent: "This type lists no fields." }),
   );
 }
@@ -791,7 +795,8 @@ $("#new-block").onclick = async () => {
   if (!await settleUnsaved()) return;
   const typeOf = id => state.definitions.types.find(t => t.id === id);
   const select = el("select", {}, ...state.definitions.types.map(t => el("option", { value: t.id, textContent: t.name })));
-  const preview = el("section", { className: "type-preview", ariaLive: "polite" });
+  // It scrolls when long, so it takes the focus too, for scrolling from the keyboard.
+  const preview = el("section", { className: "type-preview", ariaLive: "polite", tabIndex: 0 });
   select.addEventListener("change", () => renderTypePreview(preview, typeOf(select.value)));
   renderTypePreview(preview, typeOf(select.value));
   const values = await ask("New block", [

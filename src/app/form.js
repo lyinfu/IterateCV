@@ -560,11 +560,18 @@ export function mountForm(container, ctx, target = blockFields) {
     function rowElements(row, inherits) {
         const { name, descriptor } = row;
         const id = nextId();
-        const label = el('label', { className: row.kind === 'list' ? 'f-label f-label--list' : 'f-label', htmlFor: id, title: descriptor.title ? name : '' },
-            descriptor.title ?? name, needsValue(descriptor) ? el('span', { className: 'f-required', title: 'Required', textContent: ' *' }) : null);
-        const problemsLine = el('div', { className: 'f-problem', hidden: true, role: 'status' });
+        // A list or a raw value is a group, named by its label, which has no one input to focus.
+        const isGroup = row.kind === 'list' || row.kind === 'raw';
+        const label = el(isGroup ? 'span' : 'label', {
+            className: row.kind === 'list' ? 'f-label f-label--list' : 'f-label', id: `${id}-label`, title: descriptor.title ? name : '',
+        }, descriptor.title ?? name, needsValue(descriptor) ? el('span', { className: 'f-required', title: 'Required', textContent: ' *' }) : null);
+        if (!isGroup) {
+            label.htmlFor = id;
+        }
+        const problemsLine = el('div', { className: 'f-problem', id: `${id}-problems`, hidden: true, role: 'status' });
         // A date's description is its format, which the placeholder and the problems already say.
-        const hint = descriptor.description && descriptor.kind !== 'date' ? el('div', { className: 'f-hint', textContent: descriptor.description }) : null;
+        const hint = descriptor.description && descriptor.kind !== 'date'
+            ? el('div', { className: 'f-hint', id: `${id}-hint`, textContent: descriptor.description }) : null;
         const actions = el('span', { className: 'f-actions' });
         const original = row.value;
 
@@ -575,6 +582,9 @@ export function mountForm(container, ctx, target = blockFields) {
             const problems = fieldProblems(current);
             problemsLine.textContent = problems.join('; ');
             problemsLine.hidden = !problems.length;
+            if (!isGroup) {
+                control.setAttribute('aria-invalid', String(problems.length > 0));
+            }
         }
 
         /** Writes the field's new value (undefined: not written), without laying the form out again while typing. */
@@ -625,7 +635,7 @@ export function mountForm(container, ctx, target = blockFields) {
         const shown = row.own ? row.value : row.inherited;
         let control;
         if (row.kind === 'raw') {
-            control = el('span', { className: 'f-raw-value' },
+            control = el('span', { className: 'f-raw-value', role: 'group' },
                 el('code', { className: 'f-raw', textContent: isEmpty(shown) ? '' : summary(shown) }),
                 el('button', { className: 'small', textContent: 'Raw', title: 'This value has a shape the form cannot show; edit it in the Raw view',
                     onclick: () => ctx.showInText(fieldLine(ctx.getText(), target.line(ctx.getText()), name)) }));
@@ -633,7 +643,12 @@ export function mountForm(container, ctx, target = blockFields) {
         } else if (row.kind === 'list') {
             control = listControl({ id, items: shown ?? [], editable, descriptor, onChange: change });
         } else if (row.kind === 'toggle') {
-            control = el('input', { type: 'checkbox', id, checked: shown === true, disabled: !editable });
+            control = el('input', { type: 'checkbox', id, checked: shown === true });
+            control.addEventListener('click', e => {
+                if (!editable) {
+                    e.preventDefault();
+                }
+            });
             control.addEventListener('change', () => change(control.checked));
         } else if (row.kind === 'choice') {
             const options = descriptor.options.map(String);
@@ -641,14 +656,22 @@ export function mountForm(container, ctx, target = blockFields) {
             if (!isEmpty(shown) && !descriptor.options.includes(shown)) {
                 values.push(shown);
             }
-            control = el('select', { id, disabled: !editable },
+            control = el('select', { id },
                 el('option', { value: '', textContent: '' }),
                 ...values.map((value, i) => el('option', {
                     value: String(i), textContent: i < options.length ? descriptor.optionLabels?.[i] ?? options[i] : `${value} (not a choice)`,
                 })));
             const at = values.findIndex(value => value === shown);
             control.value = at < 0 ? '' : String(at);
-            control.addEventListener('change', () => change(control.value === '' ? emptyValue(original, descriptor) : values[Number(control.value)]));
+            let chosen = control.value;
+            control.addEventListener('change', () => {
+                if (!editable) {
+                    control.value = chosen;
+                    return;
+                }
+                chosen = control.value;
+                change(control.value === '' ? emptyValue(original, descriptor) : values[Number(control.value)]);
+            });
         } else if (row.kind === 'note') {
             control = el('textarea', { id, value: displayValue(shown), readOnly: !editable, rows: 3 });
             describeEmpty(control, shown, descriptor.kind);
@@ -663,6 +686,14 @@ export function mountForm(container, ctx, target = blockFields) {
         }
         control.dataset.field = name;
         control.classList.add('f-input');
+        if (isGroup) {
+            control.setAttribute('aria-labelledby', label.id);
+        }
+        // Inherited or read-only toggles and choices stay focusable and readable, as inputs do when read-only.
+        if (!editable && (row.kind === 'toggle' || row.kind === 'choice')) {
+            control.setAttribute('aria-disabled', 'true');
+        }
+        control.setAttribute('aria-describedby', [hint?.id, problemsLine.id].filter(Boolean).join(' '));
         if (inheritedShown) {
             control.classList.add('f-inherited');
             control.title = 'Inherited';
@@ -673,16 +704,21 @@ export function mountForm(container, ctx, target = blockFields) {
     }
 
     function addFieldRow(inherits) {
+        const problem = el('span', { className: 'f-problem', id: nextId(), hidden: true, role: 'status' });
         const name = el('input', { type: 'text', className: 'f-new-name', placeholder: 'Field name', ariaLabel: 'New field name', spellcheck: false });
-        const problem = el('span', { className: 'f-problem', hidden: true });
+        name.setAttribute('aria-describedby', problem.id);
+        const setProblem = text => {
+            problem.textContent = text;
+            problem.hidden = !text;
+            name.setAttribute('aria-invalid', String(Boolean(text)));
+        };
         const add = () => {
             const value = name.value.trim();
             if (!value) {
                 return;
             }
             if (Object.hasOwn(own, value) || fieldNames.includes(value)) {
-                problem.textContent = `${value} is already there`;
-                problem.hidden = false;
+                setProblem(`${value} is already there`);
                 return;
             }
             own = withField(own, value, null, order);
@@ -695,7 +731,7 @@ export function mountForm(container, ctx, target = blockFields) {
                 add();
             }
         });
-        name.addEventListener('input', () => { problem.hidden = true; });
+        name.addEventListener('input', () => setProblem(''));
         return el('div', { className: 'f-add' }, name, el('button', { className: 'small', textContent: '+ Field', onclick: add }), problem);
     }
 

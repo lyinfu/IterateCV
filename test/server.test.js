@@ -27,6 +27,9 @@ async function serve(t, settings = {}) {
     return { db, port, call };
 }
 
+// The Pages view of a render gets a new nonce each time; otherwise it is the same document.
+const withoutNonces = body => body.replaceAll(/nonce="[^"]+"/g, '');
+
 test('API: list, read, preview, create, update with conflicts, port, render', async t => {
     const { call } = await serve(t);
 
@@ -133,16 +136,22 @@ test('API: list, read, preview, create, update with conflicts, port, render', as
     assert.match(html.body, /^<!doctype html>/);
     assert.doesNotMatch(html.body, /paged\.polyfill/);
     const pagedRender = await call('/render/default-en-3fr8ws?pages&print');
-    assert.match(pagedRender.body, /<script src="\/paged-preview\.js"><\/script><script src="\/vendor\/paged\.polyfill\.js"><\/script><\/head>/);
-    // The sidebar menu's Pages view: the same document, as paged-preview.js reads `print` in the browser.
-    assert.equal((await call('/render/default-en-3fr8ws?pages')).body, pagedRender.body);
-    // HTML from records runs sandboxed, in an origin of its own, so it cannot reach the API or send data out.
+    const nonce = /<script nonce="([^"]+)" src="\/paged-preview\.js"><\/script><script nonce="\1" src="\/vendor\/paged\.polyfill\.js"><\/script><\/head>/.exec(pagedRender.body)?.[1];
+    assert.ok(nonce);
+    assert.match(pagedRender.headers.get('content-security-policy'), new RegExp(`script-src 'nonce-${nonce.replace(/[+/]/g, '\\$&')}'`));
+    // The sidebar menu's Pages view: the same document, as paged-preview.js reads `print` in the browser, with a nonce of its own.
+    const pagesView = await call('/render/default-en-3fr8ws?pages');
+    assert.equal(withoutNonces(pagesView.body), withoutNonces(pagedRender.body));
+    assert.notEqual(pagesView.body, pagedRender.body);
+    // HTML from records runs sandboxed, in an origin of its own, so it cannot reach the API; none of its scripts run.
     for (const rendered of [html, pagedRender, await call('/render/block/speedwagon-parody-5mz1rk')]) {
         const policy = rendered.headers.get('content-security-policy') ?? '';
         assert.match(policy, /\bsandbox allow-scripts allow-modals\b/);
         assert.doesNotMatch(policy, /allow-same-origin/);
         assert.match(policy, /connect-src 'none'/);
+        assert.match(policy, /script-src '(none|nonce-[^']+)'/);
     }
+    assert.match(html.headers.get('content-security-policy'), /script-src 'none'/, 'a sheet runs no scripts');
     assert.equal((await call('/api/definitions')).headers.get('content-security-policy'), null, 'the app itself is not sandboxed');
 
     assert.equal((await call('/api/data/blocks/..%2Fdb')).status, 404);
@@ -181,8 +190,8 @@ test('API: a block previews with its whole family, the open one marked, drafts i
     assert.doesNotMatch(savedAlone.body, /deployed Hamon techniques/);
     const savedFamily = await call('/render/block/speedwagon-parody-5mz1rk?variants&pages&print');
     assert.match(savedFamily.body, /deployed Hamon techniques/);
-    assert.match(savedFamily.body, /<script src="\/paged-preview\.js"><\/script>/);
-    assert.equal((await call('/render/block/speedwagon-parody-5mz1rk?variants&pages')).body, savedFamily.body);
+    assert.match(savedFamily.body, /<script nonce="[^"]+" src="\/paged-preview\.js"><\/script>/);
+    assert.equal(withoutNonces((await call('/render/block/speedwagon-parody-5mz1rk?variants&pages')).body), withoutNonces(savedFamily.body));
     assert.equal((await call('/render/block/no-such-block')).status, 404);
 
     const gone = await preview('deleted-elsewhere-1abc23', 'title: Gone\nuse: "[[speedwagon-anti-vampire-programme-2hx8c5.icv]]"\ncontent: [Only in the editor]\n');

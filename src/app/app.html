@@ -1879,8 +1879,15 @@ function setBlockScope(scope) {
 // Both modes run /preview-frame.js inside the frame, which talks to the app by messages; Pages also runs Paged.js.
 const PREVIEW_SANDBOX = "allow-scripts";
 
-// Paged.js lays the page out as printed sheets; /paged-preview.js prepares it. The server's PAGED_HEAD matches.
-const PAGED_HEAD = `<script src="/paged-preview.js"><\/script><script src="/vendor/paged.polyfill.js"><\/script>`;
+// Paged.js lays the page out as printed sheets; /paged-preview.js prepares it, as the server's pagedHead does.
+const pagedHead = nonce => `<script nonce="${nonce}" src="/paged-preview.js"><\/script><script nonce="${nonce}" src="/vendor/paged.polyfill.js"><\/script>`;
+
+// As the server's policy for /render: only the app's own scripts run in the frame, by nonce, so a record's
+// HTML cannot read the page and send it out.
+const framePolicy = nonce => `<meta http-equiv="Content-Security-Policy" content="script-src 'nonce-${nonce}'; `
+  + `connect-src 'none'; form-action 'none'; object-src 'none'; base-uri 'none'">`;
+
+const newNonce = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))));
 
 /**
  * What the preview's frame gets in its head: the key it reports its scroll
@@ -1888,17 +1895,21 @@ const PAGED_HEAD = `<script src="/paged-preview.js"><\/script><script src="/vend
  * /preview-frame.js with the overlay it mounts. Sheet mode scrolls back to the
  * remembered place itself; Pages mode is told to, once laid out.
  */
-function frameHead(mode) {
+function frameScripts(mode, nonce) {
   const settings = mode === "sheet" ? { key: previewScrollKey(), restore: rememberedScroll() } : { key: previewScrollKey() };
-  const scripts = `<script>window.previewScroll = ${JSON.stringify(settings).replace(/</g, "\\u003c")};<\/script>`
-    + `<script src="/preview-overlay.js"><\/script><script src="/preview-frame.js"><\/script>`;
-  return mode === "sheet" ? `${scripts}<script>previewFrame.readyWhenLoaded();<\/script>` : scripts + PAGED_HEAD;
+  const scripts = `<script nonce="${nonce}">window.previewScroll = ${JSON.stringify(settings).replace(/</g, "\\u003c")};<\/script>`
+    + `<script nonce="${nonce}" src="/preview-overlay.js"><\/script><script nonce="${nonce}" src="/preview-frame.js"><\/script>`;
+  return mode === "sheet" ? `${scripts}<script nonce="${nonce}">previewFrame.readyWhenLoaded();<\/script>` : scripts + pagedHead(nonce);
 }
 
+/** The page for the frame: its policy first in the head, before anything of the page, and the app's scripts last. */
 function withFrameHead(html, mode) {
-  const head = frameHead(mode);
-  const at = html.search(/<\/head>/i);
-  return at < 0 ? head + html : html.slice(0, at) + head + html.slice(at);
+  const nonce = newNonce();
+  const headStart = /<head\b[^>]*>/i.exec(html);
+  const policyAt = headStart ? headStart.index + headStart[0].length : 0;
+  const headEnd = html.search(/<\/head>/i);
+  const scriptsAt = headEnd < 0 ? policyAt : headEnd;
+  return html.slice(0, policyAt) + framePolicy(nonce) + html.slice(policyAt, scriptsAt) + frameScripts(mode, nonce) + html.slice(scriptsAt);
 }
 
 function createPreviewFrame() {

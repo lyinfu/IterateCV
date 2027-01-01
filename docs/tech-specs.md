@@ -400,8 +400,69 @@ An operation that changes files beyond the open one is planned first, as a chang
 | `GET /render/:page` | the page as an HTML document; `?pages` lays it out with Paged.js, and `&print` then opens the print dialog |
 | `GET /builder.js`, `GET /context-menu.js`, `GET /writer.js`, `GET /form.js`, `GET /field-schema.js`, `GET /content-markdown.js`, `GET /top-level-key.js`, `GET /line-diff.js`, `GET /review.js`, `GET /section-lines.js`, `GET /paged-preview.js`, `GET /preview-overlay.js`, `GET /preview-frame.js`, `GET /record-filter.js`, `GET /vendor/js-yaml.mjs`, `GET /vendor/paged.polyfill.js` | scripts the app loads |
 
+## Planned: format 3
+
+Decided, not built yet. Built-in definitions, the app's option keys, page types and the theme contract change together, so they share one upgrade.
+
+### Names
+
+- **`_` marks a definition the app owns:** page types, block types, themes and schemas. The app ships them in `src/app/definitions`, and a database may not use such names (already enforced by the registry).
+- **`icv` marks the app's space inside a document:** `options.icv`, `--icv-*` custom properties, `.icv.md` files.
+- The page type `cv` becomes `_cv`, in pages (`type`) and themes (`pageType`).
+
+### Page types
+
+A page type is a definition, like a block type, loaded by the registry instead of the fixed `PAGE_TYPES` list. It holds the schema for the page's `fields` and `sections`, the contract its themes follow, its defaults (theme, sort), and which of its option keys stay local (below). `_cv` is the first; page types of your own come later.
+
+### `options.icv`
+
+Every option key the app reads moves under `options.icv`: `theme`, `sort`, `compact`, `class`, and `fit` for shrinking to N pages (in place of the obsolete `options.adjust`). `options.icv` is checked strictly against the page type; every other key under `options` stays free for themes and templates.
+
+```yaml
+options:
+  icv: { theme: _default, compact: true, sort: -endDate }
+sections:
+  - title: PROFILE
+    options: { icv: { sort: false } }       # written order; compact from the page
+  - title: EXPERIENCE                        # compact and -endDate from the page
+  - title: SKILLS
+    options: { icv: { compact: false, class: two-col } }
+```
+
+### Looking up an option
+
+An option is looked up in the current scope, then in each parent's, along:
+
+```
+block → section → page → theme defaults → app defaults
+```
+
+- **A hit is a key that is present**, even `false` or empty (`compact:`); only an absent key goes up a scope. This matches overrides in `use`, where `EndDate:` overrides a value to empty.
+- **By whole key:** a value found replaces the parent's; lists and objects (`sort`, `fit`) are not merged.
+- **Passed down by default:** an option set in a scope reaches every scope below it, unless its definition marks it local: the page type for `icv` keys, the theme for its own. Only `class` is local so far. Keys that nothing reads below their scope (`theme`, `fit`) pass down harmlessly, and the doctor warns when one is set where it has no meaning.
+- **Defaults are the outermost scopes**, so the built-in `sort: date` is data rather than code, and a theme can ship its own defaults.
+- **Templates get the resolved options:** one plain object per scope, the parent's minus its local keys, with this scope's own on top. The same rule covers `icv` keys and theme keys, replacing today's merge of page and section options.
+
+### Theme contract
+
+A theme states the page type it lays out and the contract version it follows. The page type defines the contract; all of them include a base part for paged documents (font size, line height, margins, gaps as `--icv-*` properties, with `options.icv.fit` setting them), so shrinking to N pages works for any page type.
+
+### Built-in block types and field names
+
+- Built-in block types (`_profile`, `_employment`, `_education`, `_award`, `_skill`, …) use [JSON Resume](https://jsonresume.org/schema) field names as written: camelCase, `name`, `position`, `institution`, `area`, `studyType`, `startDate`, `endDate`, `date`, … so import and export round-trip. Dates are partial ISO dates; an empty `endDate` means ongoing. `content` stays IterateCV's own body (`highlights` and `summary` on export).
+- **Field roles:** a block type's `type.yml` says which fields play the roles the app needs (`title`, `start`, `end`, `date`), and the app reads roles instead of names such as `FormalName`, `StartDate` and `EventDate`. Block types of your own keep their names and declare roles; labels give any field a friendlier name in the Fields view.
+- A theme needs built-in block types only for the templates it replaces: blocks bring their own templates, so `_default` renders block types of your own too.
+
+### Order
+
+1. Field roles, with the app reading roles. No data changes.
+2. Page types as definitions, carrying the contract.
+3. The format 3 upgrade: `options.icv` with scoped lookup, `cv` to `_cv`.
+4. Built-in block types and `_default`.
+5. Shrink to N pages again, on `options.icv.fit` (the earlier work is on `dev-v2-bak-shrink-28439`).
+
 ## Not done yet
 
-- **Page types other than `cv`:** pages carry a `type`, but only `cv` has a renderer.
+- **Page types other than `cv`:** pages carry a `type`, but only `cv` has a renderer; see [Planned: format 3](#planned-format-3).
 - **Indexes:** none. Everything is held in memory, which is plenty for a CV-sized database.
 - **Obsidian behaviour, still to verify:** whether Obsidian counts links inside nested frontmatter (`sections[].blocks[].use`) as backlinks, and whether its Properties editor keeps comments and quoting in nested YAML. Editing records in Obsidian's source mode is safe either way.

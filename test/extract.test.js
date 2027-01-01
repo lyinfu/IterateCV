@@ -165,6 +165,12 @@ test('section lines: one key of an entry is replaced, removed or added, every ot
     assert.equal(spliceEntryKey(text, 0, 1, 'content', []), text, 'removing a missing key changes nothing');
 });
 
+test('section lines: in multi-line text, a last line starting with # is text, not a comment after the key', () => {
+    const text = 'sections:\n  - blocks:\n      - use: "[[a]]"\n        fields:\n          Note: |-\n            Notes\n            # shortlisted\n        # about b\n      - use: "[[b]]"\n';
+    const lines = ['fields:', '  Note: |-', '    Notes', '    # shortlisted'];
+    assert.equal(spliceEntryKey(text, 0, 0, 'fields', lines), text);
+});
+
 test('section lines: a missing key goes before the first of the keys named, or at the end', () => {
     const text = 'sections:\n  - blocks:\n      - use: "[[a]]"\n        content:\n          - x\n        remarks: r\n';
     assert.equal(spliceEntryKey(text, 0, 0, 'fields', ['fields:', '  A: 1'], { before: ['content'] }),

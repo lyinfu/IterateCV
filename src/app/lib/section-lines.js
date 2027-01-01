@@ -4,6 +4,22 @@
 
 const indentOf = line => line.length - line.trimStart().length;
 const isBlank = line => !line.trim() || line.trimStart().startsWith('#');
+const hasBlockText = (lines, start, end) => lines.slice(start, end).some(line => /(:|^\s*-)\s+[|>][-+1-9]{0,2}\s*(#.*)?$/.test(line));
+
+/**
+ * Where lines [from, to) end without the blank lines and comments after them;
+ * in multi-line text (| or >), a line deeper than `indent` starting with # is text.
+ */
+function contentEnd(lines, from, to, indent) {
+    const isTrailing = hasBlockText(lines, from, to) ? line => !line.trim() || (isBlank(line) && indentOf(line) <= indent) : isBlank;
+    while (to - 1 > from && isTrailing(lines[to - 1])) {
+        to--;
+    }
+    return to;
+}
+
+/** The indent of the keys of an entry whose first line is `line` ("- key: …"). */
+const keyIndentOf = line => /^\s*-\s+/.exec(line)?.[0].length ?? indentOf(line) + 2;
 
 /**
  * The items of a block-style sequence that is the value of a key at
@@ -77,10 +93,7 @@ export function replaceEntryLines(text, si, bi, replacement) {
     if (!item) {
         return null;
     }
-    let end = item.end;
-    while (end - 1 > item.start && isBlank(lines[end - 1])) {
-        end--;
-    }
+    const end = contentEnd(lines, item.start, item.end, keyIndentOf(lines[item.start]));
     const indent = ' '.repeat(indentOf(lines[item.start]));
     return [...lines.slice(0, item.start), ...replacement.map(line => indent + line), ...lines.slice(end)].join('\n');
 }
@@ -104,10 +117,7 @@ function entryKeyRange(lines, si, bi, key) {
     if (keyLine.test(lines[item.start].slice(keyIndent))) {
         return null;
     }
-    let end = item.end;
-    while (end - 1 > item.start && isBlank(lines[end - 1])) {
-        end--;
-    }
+    const end = contentEnd(lines, item.start, item.end, keyIndent);
     const isKeyAt = i => indentOf(lines[i]) === keyIndent && keyLine.test(lines[i].trimStart());
     let start = item.start + 1;
     while (start < end && !isKeyAt(start)) {
@@ -119,10 +129,7 @@ function entryKeyRange(lines, si, bi, key) {
     while (keyEnd < end && belongsToKey(lines[keyEnd])) {
         keyEnd++;
     }
-    while (keyEnd - 1 > start && isBlank(lines[keyEnd - 1])) {
-        keyEnd--;
-    }
-    return { item, end, keyIndent, start, keyEnd };
+    return { item, end, keyIndent, start, keyEnd: contentEnd(lines, start, keyEnd, keyIndent) };
 }
 
 /** The lines of `key` of `sections[si].blocks[bi]`, at no indent, as written; none when it is not there or cannot be found line by line. */

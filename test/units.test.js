@@ -99,6 +99,10 @@ test('top-level key: no replacement lines remove the key', () => {
     const src = 'title: T\ncontent:\n  - a\n# about fields\nfields: {}\n';
     assert.equal(spliceTopLevelKey(src, 'content', []), 'title: T\n# about fields\nfields: {}\n');
     assert.equal(spliceTopLevelKey('title: T\n', 'content', []), 'title: T\n');
+    const remarks = 'remarks: |-\n  Notes\n  # shortlisted firms\nsections: []\n';
+    assert.equal(spliceTopLevelKey(remarks, 'remarks', ['remarks: |-', '  Notes', '  # shortlisted firms']), remarks,
+        'in multi-line text, a last line starting with # is text, not a comment after the key');
+    assert.equal(spliceTopLevelKey('fields:\n  A: 1\n  # about B\nB: 2\n', 'fields', ['fields:', '  A: 3']), 'fields:\n  A: 3\n  # about B\nB: 2\n');
 });
 
 test('top-level key: comments after the last key are kept', () => {

@@ -200,6 +200,11 @@ test('form: a page\'s details are rewritten key by key, other keys and comments 
     assert.equal(form.pageDetails.write('type: cv\noptions:\n  theme: default\nsections: []\n', {}), 'type: cv\nsections: []\n', 'options left empty are taken out');
     assert.equal(form.pageDetails.write('type: cv\nsections: []\n', { remarks: 'Two\nlines', lang: 'fr' }), 'type: cv\nlang: fr\nremarks: |-\n  Two\n  lines\nsections: []\n',
         'new keys go in the page\'s key order');
+    let edited = 'type: cv\nsections: []\n';
+    for (const remarks of ['Notes\n# shortlisted firms', 'Notes!\n# shortlisted firms', 'Notes!!\n# shortlisted firms']) {
+        edited = form.pageDetails.write(edited, { remarks });
+    }
+    assert.equal(edited, 'type: cv\nremarks: |-\n  Notes!!\n  # shortlisted firms\nsections: []\n', 'a last line starting with # is not left behind');
     assert.equal(form.pageDetails.write('type: cv\nsections: []\n', { theme: 'parody' }), 'type: cv\noptions:\n  theme: parody\nsections: []\n');
 });
 

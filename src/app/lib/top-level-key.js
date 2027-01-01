@@ -2,6 +2,7 @@
 
 const isTopKey = line => /^[^\s#-][^:]*:/.test(line);
 const isBlankOrComment = line => /^\s*(#.*)?$/.test(line);
+const hasBlockText = (lines, start, end) => lines.slice(start, end).some(line => /(:|^\s*-)\s+[|>][-+1-9]{0,2}\s*(#.*)?$/.test(line));
 
 /** The lines of a top-level key, [start, end), without the comments after it; null when it is not there. */
 function keyRange(lines, key) {
@@ -14,8 +15,10 @@ function keyRange(lines, key) {
     while (end < lines.length && !isTopKey(lines[end])) {
         end++;
     }
-    // Comments right before the next key belong to it, and those at the end to no key.
-    while (end - 1 > start && isBlankOrComment(lines[end - 1])) {
+    // Comments right before the next key belong to it, and those at the end to no key; in multi-line text
+    // (| or >), an indented line starting with # is text.
+    const isTrailing = hasBlockText(lines, start, end) ? line => /^(#.*)?\s*$/.test(line) : isBlankOrComment;
+    while (end - 1 > start && isTrailing(lines[end - 1])) {
         end--;
     }
     return { start, end };

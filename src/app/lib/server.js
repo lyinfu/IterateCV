@@ -30,8 +30,9 @@ const APP_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const APP_HTML = path.join(APP_DIR, 'app.html');
 // Paged.js's `exports` hide its dist files, so they are found from its entry point.
 const PAGEDJS_DIST = path.join(path.dirname(fileURLToPath(import.meta.resolve('pagedjs'))), '..', 'dist');
-// Scripts app.html loads.
+// The scripts and styles app.html loads.
 const APP_FILES = {
+    '/app.css': path.join(APP_DIR, 'app.css'),
     '/builder.js': path.join(APP_DIR, 'builder.js'),
     '/context-menu.js': path.join(APP_DIR, 'context-menu.js'),
     '/content-markdown.js': path.join(APP_DIR, 'lib', 'content-markdown.js'),
@@ -76,7 +77,7 @@ const PLANNERS = {
 // The server is for this machine only: there is no setting to listen elsewhere.
 const LISTEN_HOST = '127.0.0.1';
 const MIME = {
-    '.css': 'text/css', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png',
+    '.css': 'text/css', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.png': 'image/png',
     '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.svg': 'image/svg+xml', '.woff2': 'font/woff2',
     '.woff': 'font/woff', '.ttf': 'font/ttf', '.otf': 'font/otf', '.pdf': 'application/pdf',
 };
@@ -225,7 +226,7 @@ export async function handle(app, req, res) {
     }
 
     if (method === 'GET' && Object.hasOwn(APP_FILES, url.pathname)) {
-        return send(res, 200, await fsp.readFile(APP_FILES[url.pathname], 'utf8'), 'text/javascript; charset=utf-8');
+        return send(res, 200, await fsp.readFile(APP_FILES[url.pathname], 'utf8'), `${MIME[path.extname(url.pathname)]}; charset=utf-8`);
     }
 
     if (method === 'GET' && parts[0] === 'blob') {

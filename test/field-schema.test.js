@@ -56,6 +56,8 @@ test('field schema: kinds come from the shape of each field', () => {
         Mixed: { anyOf: [{ type: 'string' }, { type: 'object' }] },
         Missing: { $ref: 'nowhere#/x' },
         Anything: {},
+        NumberOrAnything: { anyOf: [{ type: 'number' }, {}] },
+        NullOrAnything: { oneOf: [{ type: 'null' }, { description: 'any' }] },
     }, { additionalProperties: false });
     const described = describeFields(schema, ajvWith(common));
     const by = Object.fromEntries(described.fields.map(d => [d.name, d]));
@@ -74,6 +76,8 @@ test('field schema: kinds come from the shape of each field', () => {
     assert.equal(by.Mixed.kind, 'raw');
     assert.equal(by.Missing.kind, 'raw');
     assert.deepEqual([by.Anything.kind, by.Anything.numbers], ['text', 'also']);
+    assert.deepEqual([by.NumberOrAnything.kind, by.NumberOrAnything.numbers], ['text', 'also'], 'a branch that takes anything is not narrowed by the others');
+    assert.deepEqual([by.NullOrAnything.kind, by.NullOrAnything.numbers, by.NullOrAnything.nullable], ['text', 'also', true]);
     assert.equal(describeFields(null, ajvWith()), null);
 });
 
@@ -102,6 +106,9 @@ test('field schema: values are read as the schema types them, empty ones as writ
     assert.deepEqual(typedFields({ Year: '007', Position: true, Start: null, Level: '3' }, described),
         { Year: '007', Position: 'true', Start: null, Level: 3 }, 'text that is not a plain number stays text, to be flagged');
     assert.deepEqual(typedFields({ Position: '' }, described), { Position: '' }, '"" stays "", null stays null');
+    assert.deepEqual(typedFields({ Level: ['2020'] }, described), { Level: ['2020'] }, 'a list is not read as the option it prints as');
+    assert.deepEqual(typedFields({ Level: { a: 1 } }, { fields: [{ name: 'Level', kind: 'choice', options: [{ b: 2 }] }] }),
+        { Level: { a: 1 } }, 'nor a mapping as another mapping');
     const same = { A: 1 };
     assert.equal(typedFields(same, { fields: [] }), same);
     assert.deepEqual(typedContent([2020, 'x', { Modules: [1, 'y'] }, true]), ['2020', 'x', { Modules: ['1', 'y'] }, 'true']);

@@ -31,6 +31,14 @@ test('form: what is typed keeps the value as written while it shows it, and empt
     assert.equal(form.valueFromInput('2020', text, undefined), '2020');
 });
 
+test('form: an emptied list item is empty text, whether it was written or just added', () => {
+    const numbers = { numbers: 'also' };
+    assert.equal(form.itemFromInput('', numbers, 'was'), '');
+    assert.equal(form.itemFromInput('', numbers, undefined), '');
+    assert.equal(form.itemFromInput('7', numbers, undefined), 7);
+    assert.equal(form.itemFromInput('007', numbers, '007'), '007');
+});
+
 test('form: a plain number is a number where the schema takes numbers, and anything else is kept as typed', () => {
     const textOnly = { kind: 'text', nullable: true };
     const also = { ...textOnly, numbers: 'also' };

@@ -95,7 +95,7 @@ The schema of `fields` also lays out the [Fields view](tech-specs.md#the-app), e
 
 - `properties` gives the fields and their order, and `required` marks them; `"additionalProperties": false` leaves out **+ Field**.
 - `title` is shown in place of the field's name, and `description` under it.
-- `"type": "string"`, `"number"` (or `"integer"`) or both is a text input: where it takes numbers, a plain number (`56`, `1.5`, but not `007` or `1e3`) is written as a number, and anything else as text; `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum` and `multipleOf` are checked as you type; `"format": "partial-date"` a date; `enum` (or `const`) a choice; `"type": "boolean"` a checkbox; `"type": "array"` with `items` of text a list. `null` in a type, an `enum` or an `anyOf` lets a field be emptied to nothing (`Field:`). Any other shape is left to the Raw view.
+- `"type": "string"`, `"number"` (or `"integer"`) or both is a text input: where it takes numbers, a plain number (`56`, `1.5`, but not `007` or `1e3`) is written as a number, and anything else as text; `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum` and `multipleOf` are checked as you type; `"format": "partial-date"` a date; `enum` (or `const`) a choice; `"type": "boolean"` a checkbox; `"type": "array"` with `items` of text a list. `null` in a type, an `enum` or an `anyOf` lets a field be emptied to nothing (`Field:`); an `anyOf` branch with no type (`{}`) takes anything, so it makes a text input that also takes numbers. Any other shape is left to the Raw view.
 
 A database from before the Fields view checks dates with a `pattern`: they still work, and are edited as text. Change the `date` of its `common.json` to the format to edit them as dates.
 

@@ -1,0 +1,7 @@
+name: CV
+description: A CV, as sections of blocks.
+# The data a new page of this type starts with, in the app, under its title, language and theme
+skeleton:
+  sections:
+    - title: EXPERIENCE
+      blocks: []

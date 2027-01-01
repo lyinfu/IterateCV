@@ -28,6 +28,7 @@
 │   ├── text-editor.js    the editor for source text, such as the Raw view's
 │   ├── state.js          what the app shows and has chosen, shared by app.html and its modules
 │   ├── cli.js            serve | doctor | render | port | migrate | upgrade
+│   ├── definitions/      the app's own definitions, named "_…", laid out as a database's: pages/_cv/
 │   └── lib/              the server and the database code
 ├── test/                 the test suites (npm test)
 ├── docs/                 documentation; v1's is in docs/v1
@@ -41,6 +42,7 @@
     │   └── pages/        <id>.icv.md; what kind of page each is, is its `type`
     └── definitions/
         ├── blocks/<type>/ template.njk, schema.json, type.yml: a block type
+        ├── pages/<type>/ type.yml, schema.json: a page type (none in the example)
         ├── themes/<theme>/ theme.yml, naming a layout and a style
         ├── schemas/      shared JSON Schemas, referenced by $id (e.g. "common#/$defs/date")
         ├── locale.yml    per-language labels for templates ("Present", date format, …)
@@ -111,11 +113,11 @@ In the app, **New variant** creates one, and the sidebar lists variants under th
 
 ## Pages
 
-A page has a `type`, which says what the page is and how it is rendered. Only `cv` exists so far; a page of another type is listed but cannot be rendered yet. These keys are shared by every page type, and each type adds its own (`cv` adds `sections`); the doctor reports any other:
+A page has a `type`, which names its **page type**: what the page is and how it is rendered. Page types are definitions, see [page-types.md](page-types.md). The app's own is `_cv`, which pages still name by its earlier name `cv` until format 3; a page of a type that no definition has is listed but cannot be rendered. These keys are shared by every page type, and each type adds its own (`_cv` adds `sections`); the doctor reports any other:
 
 | Key | |
 | --- | --- |
-| `type` | the page type: `cv` |
+| `type` | the page type: `_cv` (or `cv`) |
 | `title` | a human-readable name |
 | `lang` | language code (`en`, `zh`, …), for labels, month names and `<html lang>`; defaults to `general.defaultLang` in `config.yaml` |
 | `remarks` | your notes |
@@ -197,10 +199,11 @@ A page usually only references blocks, but it can also carry a copy of each bloc
 
 ## Block types and themes
 
-A block's `type` names its **block type**, a directory in `definitions/blocks/` with a Nunjucks template, an optional JSON Schema and an optional `type.yml` (name, labels, the data new blocks start with). A page's `options.theme` names its **theme**, a directory in `definitions/themes/` with a layout and a style; a theme can replace some block types' templates, and `extends` another theme. Names starting with `_` are kept for definitions the app will publish later.
+A block's `type` names its **block type**, a directory in `definitions/blocks/` with a Nunjucks template, an optional JSON Schema and an optional `type.yml` (name, labels, the data new blocks start with). A page's `options.theme` names its **theme**, a directory in `definitions/themes/` with a layout and a style; a theme lays out one page type, can replace some block types' templates, and `extends` another theme. A page's `type` names its **page type**, a directory in `definitions/pages/`. Names starting with `_` are kept for the app's own definitions, in `src/app/definitions/`.
 
 - [block-types.md](block-types.md): the `definitions/` folder, writing a block type, labels, filters, macros, and the HTML classes themes rely on
 - [themes.md](themes.md): `theme.yml`, `extends`, the layout and styling
+- [page-types.md](page-types.md): `type.yml` and `schema.json` of a page type
 
 ## Upgrading the database
 
@@ -384,7 +387,7 @@ An operation that changes files beyond the open one is planned first, as a chang
 
 | Method and path | |
 | --- | --- |
-| `GET /api/definitions` | block types (with schemas, skeletons and the `fields` the Fields view lays out), themes (with their page type), each with `builtIn` (whether it is the app's), collections |
+| `GET /api/definitions` | block types (with schemas, skeletons, roles and the `fields` the Fields view lays out), page types (with skeletons) and the legacy names they go by, themes (with their page type), each with `builtIn` (whether it is the app's), collections |
 | `GET /api/data/:collection` | list records: `id`, `rev`, `title`, `type`, `use`, `lang`, `fields` (a block's resolved through `use`), `uses` (the ids of the blocks it uses), `archived` (when, or null), `error` |
 | `GET/PUT/DELETE /api/data/:collection/:id` | read; write `{yaml \| data, rev}`; delete `?rev=` |
 | `POST /api/data/:collection` | create `{yaml \| data, idHint}` |
@@ -412,7 +415,7 @@ Decided, not built yet. Built-in definitions, the app's option keys, page types 
 
 ### Page types
 
-A page type is a definition, like a block type, loaded by the registry instead of the fixed `PAGE_TYPES` list. It holds the schema for the page's `fields` and `sections`, the contract its themes follow, its defaults (theme, sort), and which of its option keys stay local (below). `_cv` is the first; page types of your own come later.
+A page type is a definition, like a block type (done, see [page-types.md](page-types.md)). It holds the schema for the page's `fields` and `sections`, the contract its themes follow, its defaults (theme, sort), and which of its option keys stay local (below). `_cv` is the first; page types of your own come later.
 
 ### `options.icv`
 
@@ -456,13 +459,13 @@ A theme states the page type it lays out and the contract version it follows. Th
 ### Order
 
 1. ~~Field roles, with the app reading roles. No data changes.~~ Done; format 3 writes `roles` into each type that has none.
-2. Page types as definitions, carrying the contract.
+2. ~~Page types as definitions.~~ Done; `cv` is a legacy name for `_cv` until format 3. The contract, defaults and local keys join them in the steps that first read them.
 3. The format 3 upgrade: `options.icv` with scoped lookup, `cv` to `_cv`.
 4. Built-in block types and `_default`.
 5. Shrink to N pages again, on `options.icv.fit` (the earlier work is on `dev-v2-bak-shrink-28439`).
 
 ## Not done yet
 
-- **Page types other than `cv`:** pages carry a `type`, but only `cv` has a renderer; see [Planned: format 3](#planned-format-3).
+- **Page types of your own:** a database can define them, but the app's views (the builder, the Write and Fields views) are made for a CV's `sections`; see [Planned: format 3](#planned-format-3).
 - **Indexes:** none. Everything is held in memory, which is plenty for a CV-sized database.
 - **Obsidian behaviour, still to verify:** whether Obsidian counts links inside nested frontmatter (`sections[].blocks[].use`) as backlinks, and whether its Properties editor keeps comments and quoting in nested YAML. Editing records in Obsidian's source mode is safe either way.

@@ -6,7 +6,7 @@ import { parseSort, sortEntries } from './sort.js';
 import { roleValue } from './roles.js';
 import { BLOCKS, PAGES, Resolver, toLink } from './resolve.js';
 import { AppError } from './errors.js';
-import { PAGE_TYPES, checkCvPage } from './pages.js';
+import { DEFAULT_PAGE_TYPE } from './pages.js';
 import { DEFAULTS } from './config.js';
 import { archivedAt } from './record.js';
 
@@ -86,15 +86,16 @@ export function renderPage({ store, registry, config = {} }, pageId, { overlay =
 }
 
 export function renderPageData({ registry, config = {}, resolver }, pageId, data, { markEntries = false } = {}) {
-    if (data.type !== undefined && !PAGE_TYPES.includes(data.type)) {
-        throw new AppError(`page "${pageId}" is of type "${data.type}", which cannot be rendered; known types: ${PAGE_TYPES.join(', ')}`);
+    const pageType = registry.pageTypeOf(data.type);
+    if (!pageType) {
+        throw new AppError(`page "${pageId}" is of type "${data.type}", which cannot be rendered; known types: ${[...registry.pageTypes.keys()].join(', ')}`);
     }
     if (data.sections !== undefined && !Array.isArray(data.sections)) {
         throw new AppError('"sections" must be a list');
     }
     const warnings = [
         ...registry.errors.map(e => `definitions: ${e}`),
-        ...checkCvPage(data).map(e => `page ${e}`),
+        ...pageType.check(data).map(e => `page ${e}`),
     ];
     const pageOptions = data.options && typeof data.options === 'object' ? data.options : {};
     const defaultLang = config.general?.defaultLang ?? 'en';
@@ -245,7 +246,7 @@ function resolverWithBlock(store, overlay, blockId) {
 
 function previewPageData(resolver, config, blockId, sections, { theme, lang }) {
     return {
-        type: 'cv',
+        type: DEFAULT_PAGE_TYPE,
         title: blockId,
         lang: lang ?? resolver.record(BLOCKS, blockId).data?.lang ?? config.general?.defaultLang ?? 'en',
         options: { theme: theme ?? config.general?.defaultTheme ?? DEFAULTS.general.defaultTheme },

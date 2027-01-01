@@ -4,7 +4,7 @@
 import { $, el, api, banner } from "/ui.js";
 import { link, linkedId, sameRecord } from "/records.js";
 import { state } from "/state.js";
-import { preview, renderPinControl, renderUrl, setPinned, setShowingPinned } from "/preview.js";
+import { renderPinControl, renderUrl, setPinned, setShowingPinned } from "/preview.js";
 
 let app;
 

@@ -13,6 +13,7 @@
 │   ├── context-menu.js   the sidebar's context menu and the menus of Tools ▾ and Save ▾, loaded by app.html
 │   ├── diff-view.js      line diffs, side by side or inline, for the review and Compare
 │   ├── form.js           the Fields view (form in the code): fields as a form laid out from the type's schema
+│   ├── panels.js         the dividers between the sidebar, the editor and the preview
 │   ├── paged-preview.js  sets up Paged.js, for the preview's Pages mode and Print pages…
 │   ├── preview.js        the preview: its bar, frame, zoom, pin and locating a block
 │   ├── preview-frame.js  runs inside the preview's frame and talks to the app, in both modes

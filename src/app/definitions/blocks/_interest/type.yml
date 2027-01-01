@@ -1,0 +1,9 @@
+name: Interest
+description: "An interest, on one line: its name and keywords."
+roles:
+  title: name
+skeleton:
+  fields:
+    name: ""
+    keywords: []
+  content: []

@@ -1,0 +1,9 @@
+name: Language
+description: "A language you speak, and how fluently."
+roles:
+  title: language
+skeleton:
+  fields:
+    language: ""
+    fluency: ""
+  content: []

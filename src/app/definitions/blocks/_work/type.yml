@@ -1,0 +1,15 @@
+name: Work
+description: "A job: the organisation, your position and what you did, as bullets."
+roles:
+  title: name
+  start: startDate
+  end: endDate
+skeleton:
+  fields:
+    name: ""
+    position: ""
+    location: ""
+    startDate: ""
+    endDate: ""
+  content:
+    - ""

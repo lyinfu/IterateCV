@@ -1,0 +1,63 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { tempDb } from './helpers.js';
+import { renderPageData } from '../src/app/lib/render.js';
+import { Resolver } from '../src/app/lib/resolve.js';
+
+const BLOCKS = [
+    { type: '_basics', fields: { name: 'Joseph Joestar', label: 'Hamon user', email: 'jojo@example.com', phone: '+44 1', linkedin: 'in/jojo', mastodon: '@jojo', address: '1 Road', postalCode: 'NW1', city: 'London', countryCode: 'GB' } },
+    { type: '_paragraph', content: ['First paragraph.', 'Second **one**.'] },
+    { type: '_work', fields: { name: 'Speedwagon Foundation', position: 'Agent', location: 'New York', url: 'https://example.com', startDate: '1938-03', endDate: null }, content: ['Did things'] },
+    { type: '_volunteer', fields: { organization: 'Red Stone Watch', position: 'Lookout', startDate: '1937', endDate: '1938' } },
+    { type: '_education', fields: { institution: 'Hamon Academy', studyType: 'Diploma', area: 'Breathing', startDate: '1938', endDate: '1939', score: 'Distinction', courses: ['Ripple', 'Clackers'] } },
+    { type: '_award', fields: { title: 'Ripple Hero', date: '1939-05', awarder: 'Lisa Lisa', summary: 'For bravery' } },
+    { type: '_certificate', fields: { name: 'Hamon Level 3', date: '1939', issuer: 'Academy' } },
+    { type: '_publication', fields: { name: 'On Pillar Men', publisher: 'SPW Press', releaseDate: '1940' } },
+    { type: '_skill', fields: { name: 'Tricks', level: 'Master', keywords: ['bluffing', 'prediction'] } },
+    { type: '_language', fields: { language: 'English', fluency: 'Native' } },
+    { type: '_interest', fields: { name: 'Comedy', keywords: ['stand-up'] } },
+    { type: '_reference', fields: { name: 'Lisa Lisa', reference: 'A fine student.' } },
+    { type: '_project', fields: { name: 'Stardust Crusade', entity: 'SPW', type: 'expedition', startDate: '1987', roles: ['Leader'], keywords: ['travel'] }, content: ['Reached Cairo'] },
+];
+
+test('built-in block types render with the built-in theme, each matching its schema', async t => {
+    const db = await tempDb();
+    t.after(db.cleanup);
+    const page = { type: '_cv', options: { icv: { theme: '_default', sort: false } }, sections: [{ blocks: BLOCKS }] };
+    const { html, warnings } = renderPageData({ ...db.ctx, resolver: new Resolver(db.store) }, 'p', page);
+    assert.deepEqual(warnings, []);
+    for (const part of [
+        '<h1 class="cv-profile__name">Joseph Joestar</h1>',
+        '<span class="cv-profile__profile cv-profile__profile--linkedin">in/jojo</span><span class="cv-profile__profile cv-profile__profile--mastodon">@jojo</span>',
+        '<p class="cv-profile__address">1 Road, NW1 London, GB</p>',
+        '<p class="cv-content">Second <strong>one</strong>.</p>',
+        '<h3 class="cv-entry__title"><a href="https://example.com">Speedwagon Foundation</a></h3>',
+        '<span class="cv-entry__dates">Mar. 1938 – Present</span>',
+        '<p class="cv-entry__subtitle">Agent<span class="cv-entry__location">New York</span></p>',
+        '<p class="cv-entry__degree">Diploma, Breathing</p>',
+        '<p class="cv-entry__detail"><strong>Courses</strong>: Ripple, Clackers</p>',
+        '<span class="cv-entry__dates">May. 1939</span>',
+        '<p class="cv-entry__detail"><strong>Tricks</strong> (Master): bluffing, prediction</p>',
+        '<p class="cv-entry__detail"><strong>English</strong>: Native</p>',
+        '<blockquote class="cv-entry__summary">A fine student.</blockquote>',
+        '<p class="cv-entry__detail"><strong>Roles</strong>: Leader</p>',
+    ]) {
+        assert.ok(html.includes(part), part);
+    }
+    assert.match(html, /<body class="cv theme-_default">/);
+});
+
+test('built-in block types: roles, labels in Chinese, and fields the Fields view edits', async t => {
+    const db = await tempDb();
+    t.after(db.cleanup);
+    const { registry } = db;
+    assert.deepEqual(registry.rolesOf('_education'), { title: 'institution', start: 'startDate', end: 'endDate' });
+    assert.deepEqual(registry.rolesOf('_publication'), { title: 'name', date: 'releaseDate' });
+    assert.equal(registry.labels('_education', 'zh').courses, '课程');
+    const kinds = Object.fromEntries(registry.types.get('_project').fields.fields.map(f => [f.name, f.kind]));
+    assert.deepEqual([kinds.name, kinds.startDate, kinds.roles], ['text', 'date', 'list']);
+    for (const type of [...registry.types.values()].filter(t => t.builtIn)) {
+        const block = { type: type.id, ...structuredClone(type.skeleton) };
+        assert.ok(Array.isArray(block.content), `${type.id}: a skeleton with content`);
+    }
+});

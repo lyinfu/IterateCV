@@ -1,0 +1,6 @@
+name: Paragraph
+description: "Text as paragraphs: each content item is one, under its heading when it has one. For a personal statement, say."
+skeleton:
+  fields: {}
+  content:
+    - ""

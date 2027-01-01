@@ -1,0 +1,12 @@
+name: Basics
+description: "Who you are and how to reach you, at the top of a CV. Any field besides these is a profile elsewhere, named after its network (github, mastodon), shown with the contacts."
+roles:
+  title: name
+skeleton:
+  fields:
+    name: ""
+    label: ""
+    email: ""
+    phone: ""
+    city: ""
+  content: []

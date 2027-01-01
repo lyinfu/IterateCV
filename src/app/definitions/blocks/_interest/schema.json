@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["fields"],
+  "properties": {
+    "fields": {
+      "type": "object",
+      "required": ["name"],
+      "properties": {
+        "name": { "$ref": "_common#/$defs/name" },
+        "keywords": { "$ref": "_common#/$defs/textList" }
+      }
+    },
+    "content": { "$ref": "_common#/$defs/content" }
+  }
+}

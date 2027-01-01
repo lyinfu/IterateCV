@@ -1,0 +1,29 @@
+{#-
+  The layout: the page's HTML around its sections. It gets:
+    page      the page's data, plus its id
+    options   the page's options; lang and theme are also given on their own
+    sections  each with title, options, classes, and blocks already rendered to html
+    baseCss   the app's own styles (error boxes)
+    style     the theme's CSS
+-#}
+<!doctype html>
+<html lang="{{ lang }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ page.title or page.id }}</title>
+<style>{{ baseCss | safe }}</style>
+<style>{{ style | safe }}</style>
+</head>
+<body class="cv theme-{{ theme.id }}">
+<main class="cv-page">
+{% for section in sections %}
+<section class="{{ section.classes }}">
+{% if section.title %}<h2 class="cv-section__title">{{ section.title }}</h2>{% endif %}
+{% for block in section.blocks %}{{ block.html | safe }}
+{% endfor %}
+</section>
+{% endfor %}
+</main>
+</body>
+</html>

@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["fields"],
+  "properties": {
+    "fields": {
+      "type": "object",
+      "required": ["institution"],
+      "properties": {
+        "institution": { "$ref": "_common#/$defs/name" },
+        "studyType": { "$ref": "_common#/$defs/optionalText" },
+        "area": { "$ref": "_common#/$defs/optionalText" },
+        "url": { "$ref": "_common#/$defs/optionalText" },
+        "startDate": { "$ref": "_common#/$defs/optionalDate" },
+        "endDate": { "$ref": "_common#/$defs/optionalDate" },
+        "score": { "$ref": "_common#/$defs/optionalText" },
+        "courses": { "$ref": "_common#/$defs/textList" }
+      }
+    },
+    "content": { "$ref": "_common#/$defs/content" }
+  }
+}

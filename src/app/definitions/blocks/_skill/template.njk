@@ -1,0 +1,4 @@
+{% import "_macros.njk" as icv %}
+{% set f = block.fields %}
+<p class="cv-entry__detail"><strong>{{ f.name | mdi }}</strong>{% if f.level %} ({{ f.level | mdi }}){% endif %}{% if f.keywords | compact | length %}: {{ f.keywords | compact | join(labels.listSeparator) | mdi }}{% endif %}</p>
+{{ icv.content(block.groups) }}

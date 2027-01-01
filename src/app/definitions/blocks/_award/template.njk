@@ -1,0 +1,6 @@
+{% import "_macros.njk" as icv %}
+{% set f = block.fields %}
+{{ icv.header(f.title, icv.day(f.date, labels)) }}
+{{ icv.subtitle(f.awarder) }}
+{{ icv.summary(f.summary) }}
+{{ icv.content(block.groups) }}

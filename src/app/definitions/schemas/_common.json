@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "_common",
+  "$defs": {
+    "date": {
+      "description": "yyyy, yyyy-mm or yyyy-mm-dd",
+      "type": "string",
+      "format": "partial-date"
+    },
+    "optionalDate": {
+      "anyOf": [{ "$ref": "#/$defs/date" }, { "type": "null" }]
+    },
+    "name": { "type": "string", "minLength": 1 },
+    "optionalText": { "type": ["string", "null"] },
+    "textList": { "type": "array", "items": { "type": "string" } },
+    "content": {
+      "description": "Items, or {Heading: [items]}. Headings starting with \"-\" are hidden.",
+      "type": "array",
+      "items": {
+        "anyOf": [
+          { "type": "string" },
+          {
+            "type": "object",
+            "minProperties": 1,
+            "additionalProperties": { "type": "array", "items": { "type": "string" } }
+          }
+        ]
+      }
+    }
+  }
+}

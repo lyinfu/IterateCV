@@ -1,0 +1,11 @@
+name: Certificate
+description: "A certificate: its name, date and issuer."
+roles:
+  title: name
+  date: date
+skeleton:
+  fields:
+    name: ""
+    date: ""
+    issuer: ""
+  content: []

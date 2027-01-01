@@ -1,0 +1,11 @@
+name: Award
+description: "An award: its title, date, who gave it, and what it was for."
+roles:
+  title: title
+  date: date
+skeleton:
+  fields:
+    title: ""
+    date: ""
+    awarder: ""
+  content: []

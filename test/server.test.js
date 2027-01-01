@@ -52,7 +52,8 @@ test('API: list, read, preview, create, update with conflicts, port, render', as
     assert.match((await call('/preview-overlay.js')).body, /globalThis\.previewOverlay = /);
     assert.match((await call('/preview-frame.js')).body, /globalThis\.previewFrame = /);
     const definitions = (await call('/api/definitions')).body;
-    assert.deepEqual(definitions.types.map(x => x.id), ['award', 'education', 'employment', 'profile', 'skill', 'statement']);
+    assert.deepEqual(definitions.types.filter(x => !x.builtIn).map(x => x.id), ['award', 'education', 'employment', 'profile', 'skill', 'statement']);
+    assert.ok(definitions.types.some(x => x.id === '_work' && x.builtIn), 'and the app\'s own');
     assert.equal(definitions.defaultLang, 'fr');
 
     const blocks = (await call('/api/data/blocks')).body;

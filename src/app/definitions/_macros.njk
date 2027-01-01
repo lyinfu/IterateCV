@@ -1,0 +1,42 @@
+{#- Helpers for the app's block types. In a template: {% import "_macros.njk" as icv %} -#}
+
+{#- From start to end, "Present" while there is no end; the end alone when there is no start. -#}
+{% macro period(start, end, labels) -%}
+{%- if start -%}{{ start | date(labels.dateFormat, labels.undated) }} – {{ end | date(labels.dateFormat, labels.present) }}
+{%- elif end -%}{{ end | date(labels.dateFormat, labels.undated) }}{%- endif -%}
+{%- endmacro %}
+
+{% macro day(value, labels) -%}
+{%- if value -%}{{ value | date(labels.dateFormat, labels.undated) }}{%- endif -%}
+{%- endmacro %}
+
+{#- The line with the entry's name, linked when it has a url, and its dates. -#}
+{% macro header(title, when, url) -%}
+<header class="cv-entry__header">
+  <h3 class="cv-entry__title">{% if url %}<a href="{{ url }}">{{ title | mdi }}</a>{% else %}{{ title | mdi }}{% endif %}</h3>
+  {% if when | trim %}<span class="cv-entry__dates">{{ when }}</span>{% endif %}
+</header>
+{%- endmacro %}
+
+{% macro subtitle(text, location) -%}
+{% if text or location %}<p class="cv-entry__subtitle">{{ text | mdi }}{% if location %}<span class="cv-entry__location">{{ location | mdi }}</span>{% endif %}</p>{% endif %}
+{%- endmacro %}
+
+{#- A line of details: "Label: value", a list joined by the language's separator. -#}
+{% macro detail(label, value, labels) -%}
+{% set text = value and ((value | compact | join(labels.listSeparator)) if value is iterable and value is not string else value) %}
+{% if text %}<p class="cv-entry__detail">{% if label %}<strong>{{ label }}</strong>: {% endif %}{{ text | mdi }}</p>{% endif %}
+{%- endmacro %}
+
+{% macro summary(text) -%}
+{% if text %}<p class="cv-entry__summary">{{ text | mdi }}</p>{% endif %}
+{%- endmacro %}
+
+{#- Content as lists: an untitled group as a plain list, a titled one under its heading; or as paragraphs. -#}
+{% macro content(groups, asList=true) -%}
+{% for g in groups %}
+{% if g.heading %}<h4 class="cv-content__heading">{{ g.heading | mdi }}</h4>{% endif %}
+{% if asList %}<ul class="cv-content">{% for item in g.items %}<li>{{ item | mdi }}</li>{% endfor %}</ul>
+{% else %}{% for item in g.items %}<p class="cv-content">{{ item | mdi }}</p>{% endfor %}{% endif %}
+{% endfor %}
+{%- endmacro %}

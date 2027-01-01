@@ -1,0 +1,9 @@
+{% import "_macros.njk" as icv %}
+{% set f = block.fields %}
+{{ icv.header(f.name, icv.period(f.startDate, f.endDate, labels), f.url) }}
+{% set about = [f.entity, f.type] | compact %}
+{% if about | length %}<p class="cv-entry__subtitle">{{ about | join(labels.listSeparator) | mdi }}</p>{% endif %}
+{{ icv.detail(null, f.description, labels) }}
+{{ icv.detail(labels.roles, f.roles, labels) }}
+{{ icv.detail(labels.keywords, f.keywords, labels) }}
+{{ icv.content(block.groups) }}

@@ -167,6 +167,7 @@ Reuse a block's content with the `use` keyword. Entries in `fields` can be parti
 
 ### Other Features
 
+- [Built-in block types](docs/built-in-types.md), named as in JSON Resume
 - [Custom block types](docs/block-types.md)
 - [Custom themes](docs/themes.md)
 - [Sorting options](docs/tech-specs.md#sorting)

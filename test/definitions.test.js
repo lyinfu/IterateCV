@@ -50,7 +50,8 @@ test('names starting with "_" are kept for the app: a database\'s are reported a
     assert.match(errors, /^themes\/_default: names starting with "_"/m);
     assert.match(errors, /^schemas\/mine\.json: \$id "_common" starts with "_"/m);
     assert.match(errors, /^definitions\/_macros\.njk: names starting with "_"/m);
-    assert.ok(!registry.types.has('_employment') && !registry.themes.has('_default'));
+    assert.ok(!registry.types.has('_employment'));
+    assert.equal(registry.themes.get('_default').builtIn, true, 'the app\'s own stays, not the database\'s');
 });
 
 test('page types: the app\'s own CV, with the options it checks, defaults and keeps local', async t => {
@@ -160,7 +161,7 @@ test('extends: unknown, circular and mismatched themes are reported', async t =>
     assert.match(errors, /^themes\/letter: it lays out "letter" pages, but "default" lays out "_cv" pages$/m);
     assert.match(errors, /^themes\/memo: "pageType" names unknown page type "memo"$/m);
     assert.match(errors, /^themes\/child: "extends": theme "lost" has a problem/m);
-    assert.deepEqual([...registry.themes.keys()].sort(), ['default', 'modern']);
+    assert.deepEqual([...registry.themes.values()].filter(theme => !theme.builtIn).map(theme => theme.id).sort(), ['default', 'modern']);
 });
 
 test('the app\'s own files not named "_…" are reported, so they cannot hide the database\'s', async t => {

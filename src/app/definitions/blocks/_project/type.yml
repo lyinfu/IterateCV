@@ -1,0 +1,22 @@
+name: Project
+description: "A project: what it is, your roles in it, and what you did, as bullets."
+labels:
+  en:
+    roles: "Roles"
+    keywords: "Keywords"
+  zh:
+    roles: "角色"
+    keywords: "关键词"
+roles:
+  title: name
+  start: startDate
+  end: endDate
+skeleton:
+  fields:
+    name: ""
+    startDate: ""
+    endDate: ""
+    roles: []
+    keywords: []
+  content:
+    - ""

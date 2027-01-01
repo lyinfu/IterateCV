@@ -23,6 +23,7 @@
 │   ├── preview-overlay.js the preview's hover box, Write button, double-click and locating
 │   ├── records.js        record helpers: wikilinks and {collection, id}
 │   ├── review.js         the review of a change set, loaded by app.html
+│   ├── shortcuts.js      keyboard shortcuts: an action names its keys, and they run it
 │   ├── sidebar.js        the sidebar: lists, filter, visits and each file's context menu
 │   ├── text-editor.js    the editor for source text, such as the Raw view's
 │   ├── state.js          what the app shows and has chosen, shared by app.html and its modules
@@ -373,7 +374,7 @@ An operation that changes files beyond the open one is planned first, as a chang
 
 `app.html` holds the markup and the core: opening, editing and saving a file, the actions on it, and the tools. Everything else is a browser module with no build step:
 
-- **Shared:** `ui.js` (DOM and server helpers), `state.js` (the one `state` object), `records.js` (wikilinks, record identity), `actions.js` (the action registry), `text-editor.js` (the editor for source text: the app reaches it only through what `mountTextEditor` returns, so it can change, say to highlight syntax). They import nothing of the app.
+- **Shared:** `ui.js` (DOM and server helpers), `state.js` (the one `state` object), `records.js` (wikilinks, record identity), `actions.js` (the action registry), `shortcuts.js` (an action's `keys`, such as `Mod+S`: ⌘ on a Mac, Ctrl elsewhere; letters by where they are on the keyboard, whatever its layout), `text-editor.js` (the editor for source text: the app reaches it only through what `mountTextEditor` returns, so it can change, say to highlight syntax). They import nothing of the app.
 - **Features:** `preview.js`, `sidebar.js`, `panels.js`, `compare.js`, `cleanup.js`. A feature imports shared modules and, where it builds on one, a feature listed before it; it never imports one listed after it, so there are no cycles. What it needs from the core it is given once, through its `connect…(ctx)`, called in `app.html`.
 - **Views:** `builder.js`, `writer.js`, `form.js` mount on a container with `mount…(container, ctx)`, and edit the editor's text through `ctx`. Their logic is in exported pure functions, tested in `test/`.
 - **Actions:** an action is declared once, in a registry: `app.html`'s `fileActions` (what can be done to a file) or `sidebar.js`'s `listedFileActions` (opening, pinning, opening in a new tab and comparing a listed file). It has its label, title, `run`, `when` (whether it applies to a file) and `unavailable` (why it cannot run now: it shows disabled, the reason as its tooltip). The toolbar, its Links menu and the sidebar's menu each list theirs by id, so where an action shows is the choice of the place, and adding one to another place is one id.

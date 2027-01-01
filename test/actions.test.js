@@ -5,7 +5,7 @@ import { loadAppModules } from './helpers.js';
 const { actions } = await loadAppModules();
 const ran = [];
 const registry = actions.actionRegistry([
-    { id: 'copy', label: 'Copy', title: 'Copy it', run: file => ran.push(['copy', file.id]) },
+    { id: 'copy', label: 'Copy', title: 'Copy it', keys: 'Mod+C', run: file => ran.push(['copy', file.id]) },
     { id: 'variant', label: 'New variant', title: 'A variant', when: file => file.collection === 'blocks', run: () => ran.push(['variant']) },
     { id: 'push', label: 'Push', title: 'Push it', unavailable: file => !file.used && 'Nothing uses it', run: () => ran.push(['push']) },
     { id: 'refs', label: file => (file.refs ? 'Refresh' : 'Add'), title: file => `${file.id}: references`, run: () => {} },
@@ -34,4 +34,11 @@ test('actions: labels and titles may follow the target, and run gets it', () => 
 test('actions: an unknown id is an error, not a silent gap', () => {
     assert.throws(() => registry.items(['nope'], {}), /No action "nope"/);
     assert.deepEqual(registry.ids(), ['copy', 'variant', 'push', 'refs']);
+});
+
+test('actions: their keys are listed and carried on each item', () => {
+    assert.deepEqual(registry.withKeys(), [{ id: 'copy', keys: 'Mod+C' }]);
+    assert.equal(registry.keysOf('copy'), 'Mod+C');
+    assert.equal(registry.keysOf('push'), null);
+    assert.equal(registry.items(['copy'], { id: 'x' })[0].keys, 'Mod+C');
 });

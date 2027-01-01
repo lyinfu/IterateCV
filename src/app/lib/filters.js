@@ -45,7 +45,17 @@ export function formatDate(value, format = 'MMM yyyy', fallback = '', lang = 'en
         dd: () => (d.day ? String(d.day).padStart(2, '0') : ''),
         d: () => (d.day ? String(d.day) : ''),
     };
-    return format.replace(/yyyy|MMMM|MMM|MM|M|dd|d/g, t => tokens[t]());
+    // A part the date does not have is left out, with the text between it and the next part.
+    const parts = format.split(/(yyyy|MMMM|MMM|MM|M|dd|d)/);
+    const values = parts.map((part, i) => (i % 2 ? tokens[part]() : part));
+    const lastToken = values.length - 2;
+    return values.filter((value, i) => {
+        if (i % 2) {
+            return value !== '';
+        }
+        const between = i > 0 && i <= lastToken;
+        return !between || (values[i - 1] !== '' && values[i + 1] !== '');
+    }).join('');
 }
 
 /**

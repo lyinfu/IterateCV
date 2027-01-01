@@ -363,10 +363,11 @@ button.link { border: 0; background: none; padding: 0; color: var(--accent); tex
 .context-menu__heading { padding: 4px 10px 2px; color: var(--muted); font-size: 11px; }
 .context-menu__separator { height: 1px; margin: 4px 6px; background: var(--line); }
 /* Change review */
-/* The file list scrolls within a height of its own: WebKit collapses a flexible one in a dialog with only a max-height. */
 dialog.review { width: min(1100px, 94vw); min-width: 0; padding: 14px 16px; }
 .review-title { font-size: inherit; margin: 0; outline: none; }
-dialog.review form { display: grid; gap: 10px; }
+/* The files take the height the heading, notes and buttons leave, and scroll in it: the dialog itself never does (checked in Safari too). */
+dialog.review[open] { display: flex; flex-direction: column; }
+dialog.review form { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
 .review-head { display: flex; gap: 10px; align-items: baseline; }
 .review-summary { color: var(--muted); }
 .review-head .diff-layout-switch { margin-left: auto; }
@@ -382,7 +383,7 @@ dialog.review form { display: grid; gap: 10px; }
 .diff-layout-switch button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .diff-notes, .review-warnings { margin: 0; padding-left: 18px; }
 .review-warnings { color: var(--warn); }
-.review-files { overflow: auto; max-height: calc(88vh - 120px); display: grid; gap: 8px; align-content: start; }
+.review-files { overflow: auto; min-height: 0; display: grid; gap: 8px; align-content: start; }
 .review-file { border: 1px solid var(--line); border-radius: 6px; }
 .review-file summary { display: flex; gap: 8px; align-items: baseline; padding: 5px 8px; cursor: pointer; background: var(--bg); border-radius: 6px; }
 .review-file[open] summary { border-bottom: 1px solid var(--line); border-radius: 6px 6px 0 0; }
@@ -394,7 +395,8 @@ dialog.review form { display: grid; gap: 10px; }
 .review-archived { font-size: 11px; color: var(--warn); background: var(--warn-bg); border-radius: 8px; padding: 0 6px; }
 .review-counts { color: var(--muted); font: 11px var(--mono); }
 /* Line diffs, in the change review and in Compare. Long lines wrap, so each row is as tall as its longest side. */
-.diff { font: 12px/1.5 var(--mono); }
+/* Positioned, so the hidden words read out with each line stay in the diff, not stretching a dialog it scrolls in. */
+.diff { position: relative; font: 12px/1.5 var(--mono); }
 .diff-row { display: grid; grid-template-columns: 4ch 2ch minmax(0, 1fr); }
 .diff--split .diff-row { grid-template-columns: 4ch 2ch minmax(0, 1fr) 4ch 2ch minmax(0, 1fr); }
 .diff--inline .diff-row { grid-template-columns: 4ch 4ch 2ch minmax(0, 1fr); }

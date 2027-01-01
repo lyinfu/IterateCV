@@ -6,6 +6,7 @@
 // disabled with that reason as its title. `label` and `title` may be functions of the target.
 // `keys` is its shortcut, such as "Mod+S" (see /shortcuts.js).
 import { el } from '/ui.js';
+import { keysLabel } from '/shortcuts.js';
 
 const textOf = (value, target) => (typeof value === 'function' ? value(target) : value);
 
@@ -34,10 +35,11 @@ export function actionRegistry(actions) {
         });
     }
 
-    /** The same, as buttons: one that cannot run stays focusable, and its title says why. */
+    /** The same, as buttons: one that cannot run stays focusable, and its title says why; one that can names its keys. */
     function buttons(ids, target) {
-        return items(ids, target).map(({ label, title, disabled, run }) => {
-            const button = el('button', { textContent: label, title, onclick: () => { if (!disabled) run(); } });
+        return items(ids, target).map(({ label, title, disabled, keys, run }) => {
+            const shownTitle = keys && !disabled ? `${title} (${keysLabel(keys)})` : title;
+            const button = el('button', { textContent: label, title: shownTitle, onclick: () => { if (!disabled) run(); } });
             if (disabled) {
                 button.setAttribute('aria-disabled', 'true');
             }

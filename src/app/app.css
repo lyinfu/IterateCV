@@ -341,6 +341,11 @@ dialog form { display: grid; gap: 10px; }
 dialog label { display: grid; gap: 4px; }
 dialog menu { display: flex; justify-content: flex-end; gap: 8px; margin: 6px 0 0; padding: 0; }
 dialog p { margin: 0; }
+.type-preview { display: grid; gap: 6px; max-width: 420px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); }
+.type-fields { margin: 0; padding-left: 18px; }
+.type-field-kind, .dialog-note { color: var(--muted); }
+.type-field-kind { font-size: 12px; }
+.dialog-note { max-width: 420px; font-size: 12px; }
 button.danger { color: var(--err); }
 /* Opens a file: looks like a link, and is a button, so Tab reaches it and Enter or Space opens it. */
 button.file-link { border: 0; background: none; padding: 0; border-radius: 0; color: var(--accent); text-align: left; }

@@ -171,10 +171,12 @@ function siblingOf(lines, at, step) {
  * Moves the bullet the selection is in, with the lines and bullets under it, past the one
  * above it (`step` -1) or below it (1), under the same heading. The result is the text to
  * put in place of from..to, and where the selection goes; null when it cannot move, or the
- * selection spans more than one bullet.
+ * selection spans more than one bullet. A selection ending just after a newline, as a whole
+ * line selected from its start does, ends on the line before.
  */
 export function moveBullet(markdown, start, end, step) {
     const lines = markdown.split('\n');
+    const lastSelected = end > start && markdown[end - 1] === '\n' ? end - 1 : end;
     const lineOf = offset => markdown.slice(0, offset).split('\n').length - 1;
     const offsetOf = line => lines.slice(0, line).reduce((n, l) => n + l.length + 1, 0);
     let at = lineOf(start);
@@ -184,7 +186,7 @@ export function moveBullet(markdown, start, end, step) {
     while (at >= 0 && !BULLET.test(lines[at])) {
         at--;
     }
-    if (at < 0 || lineOf(end) >= bulletEnd(lines, at)) {
+    if (at < 0 || lineOf(lastSelected) >= bulletEnd(lines, at)) {
         return null;
     }
     const sibling = siblingOf(lines, at, step);

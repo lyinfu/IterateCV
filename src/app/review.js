@@ -6,17 +6,12 @@
 // uses the full width.
 import { diffLines } from '/line-diff.js';
 import { chosenLayout, diffCounts, diffView, layoutSwitch } from '/diff-view.js';
+import { el } from '/ui.js';
 
 const OPS = {
     create: { label: 'New', noun: 'new' },
     update: { label: 'Changed', noun: 'changed' },
     delete: { label: 'Deleted', noun: 'deleted' },
-};
-
-const el = (tag, props = {}, ...children) => {
-    const node = Object.assign(document.createElement(tag), props);
-    node.append(...children);
-    return node;
 };
 
 /** "1 new, 2 changed" */

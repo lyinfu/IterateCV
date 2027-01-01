@@ -4,6 +4,7 @@
 import { $, el, api, banner } from "/ui.js";
 import { link, linkedId, sameRecord } from "/records.js";
 import { state } from "/state.js";
+import { actionRegistry } from "/actions.js";
 import { renderPinControl, renderUrl, setPinned, setShowingPinned } from "/preview.js";
 
 let app;
@@ -303,34 +304,38 @@ function openInNewTab(target, options) {
   window.open(renderUrl(target, options), "_blank");
 }
 
+const isBlock = file => file.collection === "blocks";
+const isPinned = file => !!state.pinned && sameRecord(state.pinned, file);
+
+// What the sidebar's menu does to a listed file itself (see /actions.js); the file actions of app.html join them.
+const listedFileActions = actionRegistry([
+  { id: "open", label: "Open", run: file => sidebarItemOf(file)?.click() },
+  { id: "pin", label: "Pin in preview", title: "Keep the preview on this file while you open others",
+    when: file => !isPinned(file), unavailable: () => !state.open && "Open a file first: the preview shows beside it", run: file => setPinned(file) },
+  { id: "unpin", label: "Unpin from preview", when: file => isPinned(file) && state.showingPinned, run: () => setPinned(null) },
+  { id: "showPinned", label: "Show pinned in preview", when: file => isPinned(file) && !state.showingPinned, run: () => setShowingPinned(true) },
+  { id: "sheetTab", label: "Sheet view", run: file => openInNewTab(file) },
+  { id: "sheetVariantsTab", label: "Sheet view (all variants)", when: isBlock, run: file => openInNewTab(file, { variants: true }) },
+  { id: "pagesTab", label: "Pages view", run: file => openInNewTab(file, { pages: true }) },
+  { id: "pagesVariantsTab", label: "Pages view (all variants)", when: isBlock, run: file => openInNewTab(file, { pages: true, variants: true }) },
+  { id: "compareWith", label: "Compare with…", title: "Open Compare with this file on the left", when: () => !app.compareShown(), run: file => app.compareWith(file) },
+  { id: "compareLeft", label: "Set as left", when: () => app.compareShown() && !app.replacingBlock(), run: file => app.setCompareSide("left", file) },
+  { id: "compareRight", label: "Set as right", when: () => app.compareShown(), run: file => app.setCompareSide("right", file) },
+]);
+
+/** A group of actions under a label, left out when none applies. */
+function actionGroup(label, ids, file) {
+  const items = listedFileActions.items(ids, file);
+  return items.length ? [{ label, items }] : [];
+}
+
 function sidebarMenu(item) {
-  const target = { collection: item.dataset.collection, id: item.dataset.id };
-  const isBlock = target.collection === "blocks";
-  const pinned = state.pinned && sameRecord(state.pinned, target);
-  const pinItem = !pinned
-    ? { label: "Pin in preview", run: () => setPinned(target), disabled: !state.open,
-        title: state.open ? "Keep the preview on this file while you open others" : "Open a file first: the preview shows beside it" }
-    : state.showingPinned
-      ? { label: "Unpin from preview", run: () => setPinned(null) }
-      : { label: "Show pinned in preview", run: () => setShowingPinned(true) };
-  const views = [
-    { label: "Sheet view", run: () => openInNewTab(target) },
-    isBlock && { label: "Sheet view (all variants)", run: () => openInNewTab(target, { variants: true }) },
-    { label: "Pages view", run: () => openInNewTab(target, { pages: true }) },
-    isBlock && { label: "Pages view (all variants)", run: () => openInNewTab(target, { pages: true, variants: true }) },
-  ].filter(Boolean);
+  const file = { collection: item.dataset.collection, id: item.dataset.id };
   return [
-    [
-      { label: "Open", run: () => item.click() },
-      pinItem,
-    ],
-    [{ label: "Open in new tab", items: views }],
-    app.compareShown()
-      ? [{ label: "Compare", items: [
-          ...(app.replacingBlock() ? [] : [{ label: "Set as left", run: () => app.setCompareSide("left", target) }]),
-          { label: "Set as right", run: () => app.setCompareSide("right", target) }] }]
-      : [{ label: "Compare with…", title: "Open Compare with this file on the left", run: () => app.compareWith(target) }],
-    ...app.sidebarFileActions(target),
+    listedFileActions.items(["open", "pin", "unpin", "showPinned"], file),
+    actionGroup("Open in new tab", ["sheetTab", "sheetVariantsTab", "pagesTab", "pagesVariantsTab"], file),
+    [...actionGroup("Compare", ["compareLeft", "compareRight"], file), ...listedFileActions.items(["compareWith"], file)],
+    ...app.sidebarFileActions(file),
   ];
 }
 

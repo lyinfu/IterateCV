@@ -12,7 +12,7 @@ import { isPlainNumber, PARTIAL_DATE } from '/field-schema.js';
 import { entryKeyLines, locate } from '/section-lines.js';
 import { spliceTopLevelKey, topLevelKeyLines } from '/top-level-key.js';
 import { mountEntryPicker, readEntry, readYaml, withEntryKey } from '/writer.js';
-import { el } from '/ui.js';
+import { el, markUnavailable } from '/ui.js';
 
 // A page's keys, in the order its schema lists them, so a key written anew goes where it would be expected.
 const PAGE_KEY_ORDER = ['type', 'title', 'lang', 'remarks', 'options', 'sections', 'references', 'fields', 'metadata'];
@@ -622,6 +622,12 @@ export function mountForm(container, ctx, target = blockFields) {
                     write(own);
                     rebuild(name);
                 })];
+            }
+            if (row.own && descriptor.required && !inherits) {
+                const reason = 'Required, and this block inherits from no block that could set it instead';
+                const unavailable = button('Remove', reason, () => {});
+                markUnavailable(unavailable, reason);
+                return [unavailable];
             }
             if (row.own && !descriptor.unsetWhenEmpty) {
                 return [button('Remove', 'Take this field out of the file, so it is not written at all', () => {

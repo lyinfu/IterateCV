@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { keysLabel, matchesKeys, parseKeys } from '../src/app/shortcuts.js';
+import { loadAppModules } from './helpers.js';
+
+const { shortcuts: { keysLabel, matchesKeys, parseKeys } } = await loadAppModules();
 
 const press = (key, props = {}) => ({ key, code: /^[a-z]$/i.test(key) ? `Key${key.toUpperCase()}` : key, metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, ...props });
 const mac = { mac: true };

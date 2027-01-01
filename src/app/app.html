@@ -69,6 +69,7 @@ import { link, sameRecord } from "/records.js";
 import { state } from "/state.js";
 import { actionRegistry } from "/actions.js";
 import { mountTextEditor } from "/text-editor.js";
+import { bindShortcuts, keysLabel } from "/shortcuts.js";
 import {
   connectSidebar, copyLink, listedItem, loadLists, locateInSidebar, recordVisit, renderLists,
 } from "/sidebar.js";
@@ -91,6 +92,12 @@ connectSidebar({
 });
 
 // ---------- opening and editing
+
+// What the keyboard does anywhere in the app (see /shortcuts.js).
+const appActions = actionRegistry([
+  { id: "save", label: "Save", keys: "Mod+S", when: () => !!state.open, unavailable: () => !state.dirty && "Nothing to save", run: () => save() },
+]);
+bindShortcuts(document, appActions);
 
 // Pages can be edited in the builder, both pages and blocks in the Write and the Fields views, and both as text.
 const EDITOR_VIEWS = {
@@ -347,7 +354,7 @@ function renderToolbar() {
   }
   const saveMenu = btn("▾", () => showSplitMenu(saveMenu, [[{ label: "Review…", title: "See the unsaved changes before saving them", run: reviewAndSettle }]]),
     { className: "primary split-arrow", id: "save-menu", disabled: !state.dirty, title: "More ways to save", ariaLabel: "More ways to save", ariaHasPopup: "menu" });
-  bar.append(el("span", { className: "split-button" }, btn("Save", save, { className: "primary", id: "save", disabled: !state.dirty, title: "⌘S" }), saveMenu));
+  bar.append(el("span", { className: "split-button" }, btn("Save", save, { className: "primary", id: "save", disabled: !state.dirty, title: keysLabel(appActions.keysOf("save")) }), saveMenu));
   bar.append(btn("Revert", () => openRecord(o.collection, o.id, { force: true })));
   const openFile = { ...o, archived };
   bar.append(...fileActions.buttons(["duplicate", "newVariant"], openFile));
@@ -1003,9 +1010,6 @@ connectCompare({
 
 // ---------- live updates
 
-document.addEventListener("keydown", e => {
-  if ((e.metaKey || e.ctrlKey) && e.key === "s" && state.open) { e.preventDefault(); if (state.dirty) save(); }
-});
 window.addEventListener("beforeunload", e => { if (state.dirty) e.preventDefault(); });
 
 let listTimer;

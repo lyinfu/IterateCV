@@ -1,9 +1,10 @@
 // Actions, declared once: what each does and when it applies. Where one shows is the
 // choice of each place that lists actions (the toolbar, a menu), which names them by id.
 //
-// An action is {id, label, title, run(target), when?(target), unavailable?(target)}:
+// An action is {id, label, title, run(target), when?(target), unavailable?(target), keys?}:
 // `when` false leaves it out; `unavailable` says why it cannot run now, and it is shown
 // disabled with that reason as its title. `label` and `title` may be functions of the target.
+// `keys` is its shortcut, such as "Mod+S" (see /shortcuts.js).
 import { el } from '/ui.js';
 
 const textOf = (value, target) => (typeof value === 'function' ? value(target) : value);
@@ -11,7 +12,7 @@ const textOf = (value, target) => (typeof value === 'function' ? value(target) :
 export function actionRegistry(actions) {
     const byId = new Map(actions.map(action => [action.id, action]));
 
-    /** The actions `ids` names that apply to `target`, as menu items ({label, title, disabled, run}). */
+    /** The actions `ids` names that apply to `target`, as menu items ({label, title, disabled, keys, run}). */
     function items(ids, target) {
         return ids.flatMap(id => {
             const action = byId.get(id);
@@ -27,6 +28,7 @@ export function actionRegistry(actions) {
                 label: textOf(action.label, target),
                 title: reason || textOf(action.title, target),
                 disabled: !!reason,
+                keys: action.keys ?? null,
                 run: () => action.run(target),
             }];
         });
@@ -43,5 +45,7 @@ export function actionRegistry(actions) {
         });
     }
 
-    return { items, buttons, ids: () => [...byId.keys()] };
+    const withKeys = () => actions.filter(action => action.keys).map(({ id, keys }) => ({ id, keys }));
+    const keysOf = id => byId.get(id)?.keys ?? null;
+    return { items, buttons, withKeys, keysOf, ids: () => [...byId.keys()] };
 }

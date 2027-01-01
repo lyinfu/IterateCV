@@ -16,7 +16,9 @@
 │   ├── paged-preview.js  sets up Paged.js, for the preview's Pages mode and Print pages…
 │   ├── preview-frame.js  runs inside the preview's frame and talks to the app, in both modes
 │   ├── preview-overlay.js the preview's hover box, Write button, double-click and locating
+│   ├── records.js        record helpers: wikilinks and {collection, id}
 │   ├── review.js         the review of a change set, loaded by app.html
+│   ├── state.js          what the app shows and has chosen, shared by app.html and its modules
 │   ├── cli.js            serve | doctor | render | port | migrate | upgrade
 │   └── lib/              the server and the database code
 ├── test/                 the test suites (npm test)

@@ -23,6 +23,19 @@ export function markUnavailable(control, reason) {
     control.setAttribute('aria-describedby', note.id);
 }
 
+// How long a spoken message waits after the region is cleared, so the same words are read again.
+const ANNOUNCE_DELAY = 100;
+
+/** Reads `text` out to screen readers, politely, in app.html's status region for them. */
+export function announce(text) {
+    const region = $('#announcer');
+    if (!region || !text) {
+        return;
+    }
+    region.textContent = '';
+    setTimeout(() => { region.textContent = text; }, ANNOUNCE_DELAY);
+}
+
 export async function api(path, { method = 'GET', body } = {}) {
     const res = await fetch(path, {
         method,

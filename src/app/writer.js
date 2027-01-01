@@ -8,7 +8,7 @@ import { describeEntry, dumpYaml, isWritable, parseLink, parseYaml } from '/buil
 import { locate, replaceEntryLines, spliceEntryKey } from '/section-lines.js';
 import { spliceTopLevelKey } from '/top-level-key.js';
 import {
-    BULLET, bulletAt, contentToMarkdown, markdownToContent, moveBullet, sameContent, shownItemCount, writableContent,
+    BULLET, bulletAt, bulletStays, contentToMarkdown, markdownToContent, moveBullet, sameContent, shownItemCount, writableContent,
 } from '/content-markdown.js';
 import { el } from '/ui.js';
 import { actionRegistry } from '/actions.js';
@@ -88,10 +88,24 @@ function moveBulletIn(area, step) {
     area.setSelectionRange(move.start, move.end);
 }
 
+// Why a bullet stays where it is (see bulletStays), as the keys that would move it say.
+const STAYS = {
+    noBullet: 'There is no bullet here to move.',
+    severalBullets: 'Select within one bullet to move it.',
+    first: 'This is the first bullet.',
+    last: 'This is the last bullet.',
+    firstUnderHeading: 'This is the first bullet under its heading.',
+    lastUnderHeading: 'This is the last bullet under its heading.',
+};
+
+const staysReason = (area, step) => STAYS[bulletStays(area.value, area.selectionStart, area.selectionEnd, step)] ?? '';
+
 // What the keyboard does in the bullets (see /actions.js); the target is {area, editable}.
 const BULLET_ACTIONS = actionRegistry([
-    { id: 'moveBulletUp', label: 'Move bullet up', keys: 'Alt+ArrowUp', when: ({ editable }) => editable, run: ({ area }) => moveBulletIn(area, -1) },
-    { id: 'moveBulletDown', label: 'Move bullet down', keys: 'Alt+ArrowDown', when: ({ editable }) => editable, run: ({ area }) => moveBulletIn(area, 1) },
+    { id: 'moveBulletUp', label: 'Move bullet up', keys: 'Alt+ArrowUp', when: ({ editable }) => editable,
+        unavailable: ({ area }) => staysReason(area, -1), run: ({ area }) => moveBulletIn(area, -1) },
+    { id: 'moveBulletDown', label: 'Move bullet down', keys: 'Alt+ArrowDown', when: ({ editable }) => editable,
+        unavailable: ({ area }) => staysReason(area, 1), run: ({ area }) => moveBulletIn(area, 1) },
 ]);
 
 /** Tab and Shift-Tab nest and un-nest the selected lines. */

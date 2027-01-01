@@ -22,7 +22,7 @@ export async function loadAppModules() {
         '/field-schema.js': pathToFileURL(path.join(APP_DIR, 'lib', 'field-schema.js')).href,
         '/section-lines.js': pathToFileURL(path.join(APP_DIR, 'lib', 'section-lines.js')).href,
         '/ui.js': pathToFileURL(path.join(APP_DIR, 'ui.js')).href,
-        '/shortcuts.js': pathToFileURL(path.join(APP_DIR, 'shortcuts.js')).href,
+        '/shortcuts.js': pathToFileURL(path.join(dir, 'shortcuts.mjs')).href,
         '/context-menu.js': pathToFileURL(path.join(dir, 'context-menu.mjs')).href,
         '/builder.js': pathToFileURL(path.join(dir, 'builder.mjs')).href,
         '/writer.js': pathToFileURL(path.join(dir, 'writer.mjs')).href,
@@ -31,7 +31,7 @@ export async function loadAppModules() {
         '/form.js': pathToFileURL(path.join(dir, 'form.mjs')).href,
         '/actions.js': pathToFileURL(path.join(dir, 'actions.mjs')).href,
     };
-    for (const name of ['context-menu', 'builder', 'writer', 'review', 'diff-view', 'form', 'actions']) {
+    for (const name of ['context-menu', 'shortcuts', 'builder', 'writer', 'review', 'diff-view', 'form', 'actions']) {
         const source = await fsp.readFile(path.join(APP_DIR, `${name}.js`), 'utf8');
         const linked = source.replace(/from '(\/[^']+)'/g, (match, url) => `from ${JSON.stringify(urls[url] ?? url)}`);
         await fsp.writeFile(path.join(dir, `${name}.mjs`), linked);
@@ -42,6 +42,7 @@ export async function loadAppModules() {
         review: await import(urls['/review.js']),
         form: await import(urls['/form.js']),
         actions: await import(urls['/actions.js']),
+        shortcuts: await import(urls['/shortcuts.js']),
     };
 }
 

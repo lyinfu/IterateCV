@@ -5,6 +5,8 @@
 // in Cyrillic, say, or with ⌥ on a Mac. Punctuation is matched as input methods type it too,
 // and with or without Shift, which some layouts need to type it.
 
+import { announce } from '/ui.js';
+
 export const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 
 const MODIFIERS = ['Mod', 'Ctrl', 'Alt', 'Shift'];
@@ -72,7 +74,8 @@ export function keysLabel(keys, { mac = IS_MAC } = {}) {
 /**
  * Runs the action of `registry` whose keys a keydown on `element` presses, for the target
  * `getTarget(event)` gives. One that does not apply lets the key through; one that cannot run now
- * still takes it, so the browser's own use of the keys (saving the page, say) does not happen.
+ * still takes it, so the browser's own use of the keys (saving the page, say) does not happen, and
+ * says why to screen readers, as nothing else shows it.
  */
 export function bindShortcuts(element, registry, getTarget = () => null) {
     element.addEventListener('keydown', e => {
@@ -88,7 +91,9 @@ export function bindShortcuts(element, registry, getTarget = () => null) {
             return;
         }
         e.preventDefault();
-        if (!item.disabled) {
+        if (item.disabled) {
+            announce(item.title);
+        } else {
             item.run();
         }
     });

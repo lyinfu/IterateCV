@@ -147,7 +147,10 @@ function bulletEnd(lines, at) {
     return end;
 }
 
-/** The line of the bullet beside the one at `at`, under the same heading, `step` -1 above or 1 below; -1 for none. */
+/**
+ * The bullet beside the one at `at`, under the same heading, `step` -1 above or 1 below:
+ * {line}, or {edge: 'heading'} at the end of its heading's items, {edge: 'list'} at the end of the list.
+ */
 function siblingOf(lines, at, step) {
     const width = indentWidth(BULLET.exec(lines[at])[1]);
     const from = step < 0 ? at - 1 : bulletEnd(lines, at);
@@ -158,42 +161,41 @@ function siblingOf(lines, at, step) {
         }
         const w = indentWidth(bullet[1]);
         if (w < width) {
-            return -1;
+            return { edge: 'heading' };
         }
         if (w === width) {
-            return i;
+            return { line: i };
         }
     }
-    return -1;
+    return { edge: 'list' };
 }
 
-/**
- * Moves the bullet the selection is in, with the lines and bullets under it, past the one
- * above it (`step` -1) or below it (1), under the same heading. The result is the text to
- * put in place of from..to, and where the selection goes; null when it cannot move, or the
- * selection spans more than one bullet. A selection ending just after a newline, as a whole
- * line selected from its start does, ends on the line before.
- */
-export function moveBullet(markdown, start, end, step) {
+const EDGES = { '-1': { heading: 'firstUnderHeading', list: 'first' }, 1: { heading: 'lastUnderHeading', list: 'last' } };
+
+/** What moving the bullet the selection is in would do: {move}, or {stays}, why it cannot move. */
+function planBulletMove(markdown, start, end, step) {
     const lines = markdown.split('\n');
     const lastSelected = end > start && markdown[end - 1] === '\n' ? end - 1 : end;
     const lineOf = offset => markdown.slice(0, offset).split('\n').length - 1;
     const offsetOf = line => lines.slice(0, line).reduce((n, l) => n + l.length + 1, 0);
     let at = lineOf(start);
     if (!lines[at].trim()) {
-        return null;
+        return { stays: 'noBullet' };
     }
     while (at >= 0 && !BULLET.test(lines[at])) {
         at--;
     }
-    if (at < 0 || lineOf(lastSelected) >= bulletEnd(lines, at)) {
-        return null;
+    if (at < 0) {
+        return { stays: 'noBullet' };
+    }
+    if (lineOf(lastSelected) >= bulletEnd(lines, at)) {
+        return { stays: 'severalBullets' };
     }
     const sibling = siblingOf(lines, at, step);
-    if (sibling < 0) {
-        return null;
+    if (sibling.edge) {
+        return { stays: EDGES[step][sibling.edge] };
     }
-    const [first, second] = step < 0 ? [sibling, at] : [at, sibling];
+    const [first, second] = step < 0 ? [sibling.line, at] : [at, sibling.line];
     const firstEnd = bulletEnd(lines, first);
     const secondEnd = bulletEnd(lines, second);
     const text = [...lines.slice(second, secondEnd), ...lines.slice(firstEnd, second), ...lines.slice(first, firstEnd)].join('\n');
@@ -203,7 +205,27 @@ export function moveBullet(markdown, start, end, step) {
     const movedTo = step < 0
         ? from
         : from + lines.slice(second, secondEnd).join('\n').length + 1 + lines.slice(firstEnd, second).reduce((n, l) => n + l.length + 1, 0);
-    return { from, to, text, start: start - movedFrom + movedTo, end: end - movedFrom + movedTo };
+    return { move: { from, to, text, start: start - movedFrom + movedTo, end: end - movedFrom + movedTo } };
+}
+
+/**
+ * Moves the bullet the selection is in, with the lines and bullets under it, past the one
+ * above it (`step` -1) or below it (1), under the same heading. The result is the text to
+ * put in place of from..to, and where the selection goes; null when it cannot move (see
+ * bulletStays). A selection ending just after a newline, as a whole line selected from its
+ * start does, ends on the line before.
+ */
+export function moveBullet(markdown, start, end, step) {
+    return planBulletMove(markdown, start, end, step).move ?? null;
+}
+
+/**
+ * Why moveBullet leaves the bullet where it is, or null when it moves it: 'noBullet' at none,
+ * 'severalBullets' for a selection across bullets, 'first' or 'last' at an end of the list,
+ * 'firstUnderHeading' or 'lastUnderHeading' at an end of its heading's items.
+ */
+export function bulletStays(markdown, start, end, step) {
+    return planBulletMove(markdown, start, end, step).stays ?? null;
 }
 
 /** How many items `content` shows in the CV: hidden headings and their items don't count. */

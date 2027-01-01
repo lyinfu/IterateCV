@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { parseRecordText, parseYaml } from '../src/app/lib/record.js';
-import { bulletAt, contentToMarkdown, markdownToContent, moveBullet, shownItemCount, writableContent } from '../src/app/lib/content-markdown.js';
+import { bulletAt, bulletStays, contentToMarkdown, markdownToContent, moveBullet, shownItemCount, writableContent } from '../src/app/lib/content-markdown.js';
 import { EXAMPLE_DB } from './helpers.js';
 
 test('content markdown: every example block reads back as written', async () => {
@@ -128,4 +128,16 @@ test('moveBullet: a whole line selected with its newline moves, the selection wi
 
 test('moveBullet: text before the first bullet is not a bullet', () => {
     assert.equal(moved('intro|\n- a', 1), null);
+});
+
+test('bulletStays: says why a bullet cannot move, and nothing when it can', () => {
+    const at = (marked, step) => bulletStays(marked.replace('|', ''), marked.indexOf('|'), marked.indexOf('|'), step);
+    assert.equal(at('- a|\n- b', -1), 'first');
+    assert.equal(at('- a\n- b|', 1), 'last');
+    assert.equal(at('- H\n  - i|\n- x', -1), 'firstUnderHeading');
+    assert.equal(at('- H\n  - i|\n- x', 1), 'lastUnderHeading');
+    assert.equal(at('- a\n|\n- b', 1), 'noBullet');
+    assert.equal(at('intro|\n- a', 1), 'noBullet');
+    assert.equal(bulletStays('- a\n- b', 1, 6, 1), 'severalBullets');
+    assert.equal(at('- a\n- b|', -1), null);
 });

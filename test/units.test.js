@@ -81,6 +81,9 @@ test('filters: dates and content groups', () => {
     assert.equal(formatDate('2026-01', 'yyyy.MM'), '2026.01');
     assert.equal(formatDate(null, 'yyyy', 'Present'), 'Present');
     assert.equal(formatDate('summer', 'yyyy'), 'summer');
+    assert.equal(formatDate('1937', 'MMM. yyyy'), '1937', 'a part the date lacks goes, with the text before the next part');
+    assert.equal(formatDate('1937-05', 'd MMM yyyy'), 'May 1937');
+    assert.equal(formatDate('1937', '(yyyy)'), '(1937)', 'text around the whole date stays');
     assert.deepEqual(groupContent(['a', 'b', { H: ['c'] }, { '-Hidden': ['d'] }, 'e']), [
         { heading: null, items: ['a', 'b'] },
         { heading: 'H', items: ['c'] },

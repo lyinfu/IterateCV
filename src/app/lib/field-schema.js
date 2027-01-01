@@ -94,13 +94,21 @@ function reduce(schema, base, ajv, depth = 0) {
     return result;
 }
 
-/** Branches of anyOf or oneOf: null branches make it nullable; one other branch is taken as it is, several only when they are plain scalars. */
+/**
+ * Branches of anyOf or oneOf: null branches make it nullable; one other branch
+ * is taken as it is, several only when they are plain scalars; a branch that
+ * takes anything makes the union take anything.
+ */
 function union(branches) {
     const nullOnly = branch => !branch.unknown && branch.nullable && !branch.types.size && !branch.options?.length;
+    const takesAnything = branch => !branch.unknown && !branch.types.size && !branch.options && !branch.format;
     const nullable = branches.some(branch => branch.nullable);
     const others = branches.filter(branch => !nullOnly(branch));
     if (others.length === 1) {
         return { ...others[0], nullable };
+    }
+    if (others.some(takesAnything)) {
+        return { types: new Set(), nullable, unknown: false };
     }
     const plain = others.every(branch => !branch.unknown && !branch.options && !branch.format && [...branch.types].every(type => SCALAR_TYPES.has(type)));
     return plain
@@ -224,7 +232,10 @@ function typedValue(value, descriptor) {
         case 'date':
             return typeof value === 'number' ? String(value) : value;
         case 'choice':
-            return descriptor.options.includes(value) ? value : descriptor.options.find(option => String(option) === String(value)) ?? value;
+            if (descriptor.options.includes(value) || !(isText(value) || isScalar(value))) {
+                return value;
+            }
+            return descriptor.options.find(option => String(option) === String(value)) ?? value;
         case 'list':
             return Array.isArray(value) ? value.map(item => typedValue(item, { kind: 'text', numbers: descriptor.numbers })) : value;
         default:

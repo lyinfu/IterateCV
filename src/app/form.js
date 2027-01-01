@@ -100,6 +100,9 @@ export function valueFromInput(text, descriptor, original) {
     return descriptor.numbers && isPlainNumber(text) ? Number(text) : text;
 }
 
+/** The value to write for what was typed in a list item: as valueFromInput, but an item is always there, so empty is "". */
+export const itemFromInput = (text, descriptor, original) => (text === '' ? '' : valueFromInput(text, descriptor, original));
+
 // ---------- targets: where the fields are kept
 //
 // As in the Write view, a target reads the editor's text as {data} (the
@@ -398,14 +401,14 @@ function describeEmpty(input, value, kind) {
  */
 function listControl({ id, items, editable, descriptor, onChange }) {
     const container = el('div', { className: 'f-list', id, role: 'group' });
-    const itemDescriptor = { kind: 'text', nullable: false, numbers: descriptor.numbers };
+    const itemDescriptor = { kind: 'text', numbers: descriptor.numbers };
     let current = [...items];
 
     function lay(focusAt) {
         const rows = current.map((item, i) => {
             const input = el('input', { type: 'text', value: displayValue(item), readOnly: !editable, ariaLabel: `${descriptor.title ?? descriptor.name}, item ${i + 1}` });
             input.addEventListener('input', () => {
-                current = current.with(i, valueFromInput(input.value, itemDescriptor, items[i]));
+                current = current.with(i, itemFromInput(input.value, itemDescriptor, items[i]));
                 onChange(current);
             });
             const remove = editable ? el('button', {

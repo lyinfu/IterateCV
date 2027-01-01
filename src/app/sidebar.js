@@ -5,6 +5,7 @@ import { $, el, api, banner } from "/ui.js";
 import { link, linkedId, sameRecord } from "/records.js";
 import { state } from "/state.js";
 import { actionRegistry } from "/actions.js";
+import { bindShortcuts, keysLabel } from "/shortcuts.js";
 import { renderPinControl, renderUrl, setPinned, setShowingPinned } from "/preview.js";
 
 let app;
@@ -220,19 +221,6 @@ document.addEventListener("mousedown", e => {
 });
 $("#clear-filter").onclick = () => { setFilter(""); $("#filter").focus(); };
 
-// Comma and period, as typed with any input method: full-width, or the ideographic marks of Chinese and Japanese.
-const BACK_KEYS = [",", "，", "、"];
-const FORWARD_KEYS = [".", "．", "。"];
-
-/** -1 for a key that goes back, 1 for one that goes forward, 0 otherwise. */
-function historyStepOf(e) {
-  // While an input method composes, the key is "Process", and only the physical key tells which it was.
-  const key = e.key === "Process" ? { Comma: ",", Period: "." }[e.code] : e.key;
-  if (BACK_KEYS.includes(key)) return -1;
-  if (FORWARD_KEYS.includes(key)) return 1;
-  return 0;
-}
-
 function sidebarItemOf({ collection, id }) {
   return sidebarItems().find(b => b.dataset.collection === collection && b.dataset.id === id);
 }
@@ -265,21 +253,27 @@ function openNeighbouringType(item, step) {
   types[types.indexOf(item.closest("ul")) + step]?.querySelector("li button").click();
 }
 
-// On an item: left and right open the first item of the previous or next type; comma and period go back and forward.
+// On an item: left and right open the first item of the previous or next type.
 $("aside").addEventListener("keydown", e => {
   if (e.altKey || e.ctrlKey || e.metaKey || !sidebarItems().includes(e.target)) return;
   if (["ArrowLeft", "ArrowRight"].includes(e.key) && !e.shiftKey) {
     e.preventDefault();
     openNeighbouringType(e.target, e.key === "ArrowRight" ? 1 : -1);
-    return;
-  }
-  const step = historyStepOf(e);
-  if (step) {
-    e.preventDefault();
-    // The focus follows, so the keys go on from the item opened.
-    goVisit(step).then(opened => opened && focusSidebarItem(state.open));
   }
 });
+
+/** Goes back (-1) or forward (1) through the files visited; the focus follows, so the keys go on from the item opened. */
+function visitFromSidebar(step) {
+  goVisit(step).then(opened => opened && focusSidebarItem(state.open));
+}
+
+// What the keys do on a sidebar item (see /shortcuts.js): comma and period go back and forward,
+// as typed with any input method. The target is the item, or null elsewhere in the sidebar.
+const VISIT_ACTIONS = actionRegistry([
+  { id: "back", label: "Back", keys: ",", when: item => !!item, run: () => visitFromSidebar(-1) },
+  { id: "forward", label: "Forward", keys: ".", when: item => !!item, run: () => visitFromSidebar(1) },
+]);
+bindShortcuts($("aside"), VISIT_ACTIONS, e => (sidebarItems().includes(e.target) ? e.target : null));
 
 // Up and down move to the neighbouring item and open it; up from the first item returns to the filter.
 $("aside").addEventListener("keydown", e => {
@@ -403,11 +397,12 @@ function visitTarget(step) {
 }
 
 function renderVisitButtons() {
-  for (const [button, step, word] of [[$("#back"), -1, "Back"], [$("#forward"), 1, "Forward"]]) {
+  for (const [button, step, id] of [[$("#back"), -1, "back"], [$("#forward"), 1, "forward"]]) {
     const at = visitTarget(step);
     const item = at >= 0 && listedItem(state.visits[at]);
+    const [{ label }] = VISIT_ACTIONS.items([id], true);
     button.disabled = !item;
-    button.title = item ? `${word} to ${item.title || item.id}` : word;
+    button.title = item ? `${label} to ${item.title || item.id} (${keysLabel(VISIT_ACTIONS.keysOf(id))})` : label;
   }
 }
 

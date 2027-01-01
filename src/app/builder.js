@@ -7,6 +7,8 @@ import * as yaml from '/vendor/js-yaml.mjs';
 import { showContextMenu } from '/context-menu.js';
 import { locate } from '/section-lines.js';
 import { el } from '/ui.js';
+import { actionRegistry } from '/actions.js';
+import { bindShortcuts } from '/shortcuts.js';
 
 export { locate };
 
@@ -58,6 +60,13 @@ export function isExtractable(entry) {
 export const isWritable = entry => isMapping(entry) && !('raw' in entry);
 
 // ---------- the view
+
+// What the builder's bar and keys do (see /actions.js). The target is {inInput, canUndo, undo}:
+// in a text field, such as a section's heading, the field's own undo comes first.
+const BUILDER_ACTIONS = actionRegistry([
+    { id: 'undo', label: 'Undo', title: 'Undo the last builder change', keys: 'Mod+Z',
+        when: ({ inInput }) => !inInput, unavailable: ({ canUndo }) => !canUndo && 'Nothing to undo yet', run: ({ undo }) => undo() },
+]);
 
 const short = (text, n = 70) => {
     const s = String(text ?? '').replace(/\s+/g, ' ').trim();
@@ -163,6 +172,10 @@ export function mountBuilder(container, ctx) {
         }
         hint = message;
         render();
+    }
+
+    function undoTarget(focused = null) {
+        return { inInput: focused?.tagName === 'INPUT', canUndo: history.length > 0, undo };
     }
 
     function undo() {
@@ -481,7 +494,7 @@ export function mountBuilder(container, ctx) {
         const bar = ctx.readOnly
             ? el('div', { className: 'b-bar' }, el('span', { className: 'b-hint', textContent: 'Archived, so read-only. Unarchive it to change it.' }))
             : el('div', { className: 'b-bar' },
-                el('button', { textContent: 'Undo', disabled: !history.length, onclick: undo, title: 'Undo the last builder change' }),
+                ...BUILDER_ACTIONS.buttons(['undo'], undoTarget()),
                 el('span', { className: hint ? 'b-hint b-hint--on' : 'b-hint', textContent: hint || 'Drag blocks from the left into a section; drag ⋮⋮ to reorder.' }));
         const list = el('ol', { className: 'b-sections' });
         sections.forEach((s, si) => list.append(sectionView(s, si)));
@@ -526,12 +539,7 @@ export function mountBuilder(container, ctx) {
         container.append(bar, list, ctx.readOnly ? '' : add);
     }
 
-    container.addEventListener('keydown', e => {
-        if ((e.metaKey || e.ctrlKey) && e.key === 'z' && !e.shiftKey && e.target.tagName !== 'INPUT') {
-            e.preventDefault();
-            undo();
-        }
-    });
+    bindShortcuts(container, BUILDER_ACTIONS, e => undoTarget(e.target));
     container.addEventListener('dragleave', e => {
         if (!container.contains(e.relatedTarget)) {
             marker.remove();

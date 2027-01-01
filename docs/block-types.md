@@ -49,7 +49,8 @@ labels:
     position: Position
   zh:
     position: 职位
-# The data a new block of this type starts with, in the app
+# The data a new block of this type starts with, in the app, under a `title`;
+# an empty date ("") is written empty (null), since "" is no date
 skeleton:
   fields:
     FormalName: ""

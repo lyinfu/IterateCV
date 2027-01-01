@@ -131,7 +131,7 @@ const STRUCTURED_VIEWS = {
   write: {
     module: "/writer.js",
     mount: (mod, container) => {
-      const ctx = { readOnly: openIsArchived(), getText: editorText, setText: setEditorText, loadBlock, showInText, openBlock: id => openRecord("blocks", id) };
+      const ctx = { readOnly: openIsArchived(), getText: editorText, setText: setEditorText, loadBlock, showInText, openBlock: id => openRecord("blocks", id, { view: "write" }) };
       if (state.open.collection === "blocks") {
         const blockId = state.open.id;
         return mod.mountWriter(container, { ...ctx, locate: () => locateFromWriter({ id: blockId }) });
@@ -152,7 +152,7 @@ const STRUCTURED_VIEWS = {
     mount: (mod, container) => {
       const ctx = {
         readOnly: openIsArchived(), getText: editorText, setText: setEditorText, loadBlock, showInText,
-        openBlock: id => openRecord("blocks", id),
+        openBlock: id => openRecord("blocks", id, { view: "form" }),
         typeFields: id => state.definitions.types.find(t => t.id === id)?.fields ?? null,
         typeName: id => state.definitions.types.find(t => t.id === id)?.name || id,
       };
@@ -269,7 +269,8 @@ function askToSave() {
 let openSeq = 0;
 
 /** Opens a record; true once it is shown. With remember, it is added to the visits, as a new page is to a browser's history. */
-async function openRecord(collection, id, { force = false, remember = true } = {}) {
+/** Opens a record, in `view` when it names one of the collection's views, otherwise in the one last shown. */
+async function openRecord(collection, id, { force = false, remember = true, view } = {}) {
   if (!force && !await settleUnsaved()) return false;
   // When records are opened quickly one after another, as with the arrow keys, only the last one is shown.
   const seq = ++openSeq;
@@ -285,6 +286,7 @@ async function openRecord(collection, id, { force = false, remember = true } = {
   const caret = state.open?.collection === collection && state.open.id === id ? editorCaret() : null;
   state.open = { collection, id, rev: record.rev, yaml: record.yaml, record };
   state.dirty = false;
+  if (EDITOR_VIEWS[collection].views.some(([name]) => name === view)) state.editorView[collection] = view;
   stopReplacing();
   banner(record.error ? `This file cannot be read: ${record.error}` : "", { error: !!record.error });
   renderToolbar();
@@ -726,11 +728,12 @@ function dialogTitle(text) {
   return el("h2", { className: "dialog-title", id: "dialog-title", textContent: text });
 }
 
-function ask(title, fields, { confirmLabel = "Create" } = {}) {
+/** Asks for `fields` in #dialog; `details` are shown under them, before the buttons. */
+function ask(title, fields, { confirmLabel = "Create", details = [] } = {}) {
   return new Promise(resolve => {
     const dialog = $("#dialog");
     const form = $("#dialog-form");
-    form.replaceChildren(dialogTitle(title), ...fields.map(f => el("label", {}, f.label, f.input)),
+    form.replaceChildren(dialogTitle(title), ...fields.map(f => el("label", {}, f.label, f.input)), ...details,
       el("menu", {}, el("button", { value: "cancel", textContent: "Cancel" }), el("button", { value: "ok", className: "primary", textContent: confirmLabel })));
     dialog.onclose = () => resolve(dialog.returnValue === "ok" ? Object.fromEntries(fields.map(f => [f.name, f.input.value.trim()])) : null);
     dialog.showModal();
@@ -738,30 +741,70 @@ function ask(title, fields, { confirmLabel = "Create" } = {}) {
   });
 }
 
-async function createAndOpen(collection, data, idHint) {
+async function createAndOpen(collection, data, idHint, { view } = {}) {
   try {
     const record = await api(`/api/data/${collection}`, { method: "POST", body: { data, idHint } });
     await loadLists();
-    await openRecord(collection, record.id, { force: true });
+    await openRecord(collection, record.id, { force: true, view });
   } catch (e) {
     banner(e.message, { error: true });
   }
 }
 
+/** Text with `code` spans, as a type's description is written. */
+function withCode(text) {
+  return text.split(/`([^`]*)`/).map((part, i) => (i % 2 ? el("code", { textContent: part }) : part));
+}
+
+/** The fields a new block of `type` starts with: those its schema describes, then others its skeleton has. */
+function typeFieldsPreview(type) {
+  const described = type.fields?.fields ?? [];
+  const extra = Object.keys(type.skeleton?.fields ?? {}).filter(name => !described.some(d => d.name === name));
+  return [...described, ...extra.map(name => ({ name, kind: "text" }))];
+}
+
+const FIELD_KIND_HINTS = { date: "date", list: "list", toggle: "yes / no", raw: "edited in Raw" };
+
+/** What the chosen type is and which fields it has, in the New block dialog. */
+function renderTypePreview(container, type) {
+  const fields = typeFieldsPreview(type);
+  const hint = d => d.kind === "choice" ? `one of ${d.options.join(", ")}` : FIELD_KIND_HINTS[d.kind];
+  container.replaceChildren(
+    type.description ? el("p", {}, ...withCode(type.description)) : null,
+    fields.length
+      ? el("ul", { className: "type-fields", ariaLabel: `Fields of ${type.name}` }, ...fields.map(d => el("li", {},
+        el("span", { textContent: d.title ?? d.name }),
+        d.required ? el("span", { className: "f-required", title: "Required", textContent: " *" }) : null,
+        hint(d) ? el("span", { className: "type-field-kind", textContent: ` ${hint(d)}` }) : null)))
+      : el("p", { textContent: "This type lists no fields." }),
+  );
+}
+
+/** A skeleton's fields with empty text in date fields written empty (null), as the Fields view writes an emptied field: "" is no date. */
+function skeletonFields(fields, type) {
+  if (!fields) return fields;
+  const isDate = name => type.fields?.fields.some(d => d.name === name && d.kind === "date");
+  return Object.fromEntries(Object.entries(fields).map(([name, value]) => [name, value === "" && isDate(name) ? null : value]));
+}
+
 $("#new-block").onclick = async () => {
   if (!await settleUnsaved()) return;
+  const typeOf = id => state.definitions.types.find(t => t.id === id);
   const select = el("select", {}, ...state.definitions.types.map(t => el("option", { value: t.id, textContent: t.name })));
+  const preview = el("section", { className: "type-preview", ariaLive: "polite" });
+  select.addEventListener("change", () => renderTypePreview(preview, typeOf(select.value)));
+  renderTypePreview(preview, typeOf(select.value));
   const values = await ask("New block", [
     { name: "type", label: "Type", input: select },
     { name: "name", label: "Name (used for the file name)", input: el("input", { placeholder: "e.g. Speedwagon Foundation" }) },
     { name: "lang", label: "Language", input: el("input", { value: state.definitions.defaultLang }) },
-  ]);
+  ], { details: [preview, el("p", { className: "dialog-note", textContent: "You can change all of this after creating it: the block opens in the Fields view for its details, and its bullets are written in the Write view." })] });
   if (!values) return;
   const type = state.definitions.types.find(t => t.id === values.type);
-  const data = { type: type.id, lang: values.lang || undefined, ...structuredClone(type.skeleton) };
+  const skeleton = structuredClone(type.skeleton);
+  const data = { title: values.name || "Untitled", type: type.id, lang: values.lang || undefined, ...skeleton, fields: skeletonFields(skeleton.fields, type) };
   if (values.name && data.fields && "FormalName" in data.fields) data.fields.FormalName = values.name;
-  if (values.name && !(data.fields && "FormalName" in data.fields)) data.title = values.name;
-  createAndOpen("blocks", data, values.name || undefined);
+  createAndOpen("blocks", data, values.name || type.id, { view: "form" });
 };
 
 $("#new-page").onclick = async () => {

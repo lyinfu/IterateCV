@@ -78,7 +78,6 @@ function onEnter(area, e) {
     }
 }
 
-/** Tab and Shift-Tab nest and un-nest the selected lines. */
 /** Moves the bullet at the caret past the one above (`step` -1) or below (1), as typed, so undo takes it back. */
 function moveBulletIn(area, step) {
     const move = moveBullet(area.value, area.selectionStart, area.selectionEnd, step);
@@ -95,6 +94,7 @@ const BULLET_ACTIONS = actionRegistry([
     { id: 'moveBulletDown', label: 'Move bullet down', keys: 'Alt+ArrowDown', when: ({ editable }) => editable, run: ({ area }) => moveBulletIn(area, 1) },
 ]);
 
+/** Tab and Shift-Tab nest and un-nest the selected lines. */
 function shiftLines(area, outdent) {
     const { value, selectionStart: start, selectionEnd: end } = area;
     const from = value.lastIndexOf('\n', start - 1) + 1;

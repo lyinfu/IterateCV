@@ -117,6 +117,15 @@ test('moveBullet: a selection moves within its bullet, and one across bullets st
     assert.equal(moveBullet(text, 1, 7, -1), null);
 });
 
+test('moveBullet: a whole line selected with its newline moves, the selection with it', () => {
+    const text = '- a\n- b\n- c';
+    const move = moveBullet(text, 4, 8, -1);
+    const after = text.slice(0, move.from) + move.text + text.slice(move.to);
+    assert.equal(after, '- b\n- a\n- c');
+    assert.equal(after.slice(move.start, move.end), '- b\n');
+    assert.equal(moveBullet(text, 0, 8, 1), null, 'two whole lines are two bullets');
+});
+
 test('moveBullet: text before the first bullet is not a bullet', () => {
     assert.equal(moved('intro|\n- a', 1), null);
 });

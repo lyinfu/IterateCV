@@ -335,6 +335,17 @@ test('blob: SVGs are served with a policy that blocks scripts', async t => {
     assert.match(svg.headers.get('content-security-policy'), /default-src 'none'/);
     const png = await fetch(`http://127.0.0.1:${port}/blob/x.png`);
     assert.equal(png.headers.get('content-security-policy'), null);
+    assert.equal(png.headers.get('access-control-allow-origin'), null);
+});
+
+test('blob: fonts may be loaded from any origin, as a sandboxed rendered page has one of its own', async t => {
+    const { db, port } = await serve(t);
+    await fsp.mkdir(path.join(db.dir, 'blob', 'fonts'), { recursive: true });
+    for (const name of ['x.woff', 'x.woff2', 'x.ttf', 'x.OTF']) {
+        await db.write(`blob/fonts/${name}`, 'font');
+        const font = await fetch(`http://127.0.0.1:${port}/blob/fonts/${name}`);
+        assert.equal(font.headers.get('access-control-allow-origin'), '*', name);
+    }
 });
 
 test('API: the preview marks a page\'s entries; a block\'s preview and saved pages have none', async t => {

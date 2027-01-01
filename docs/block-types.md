@@ -18,7 +18,7 @@ The app reloads definitions when a file in this folder changes, and shows their 
 
 ### Names starting with `_`
 
-Names starting with `_` are kept for the app's own definitions, in `src/app/definitions/` (so far, the page type `_cv`). Here, a block type, page type, theme, schema `$id` or top-level template file whose name starts with `_` is reported and left out, so the app's own can never clash with yours. The app's load first and yours sit next to them: your templates can import theirs, and your `locale.yml` overrides their labels.
+Names starting with `_` are kept for the app's own definitions, in `src/app/definitions/`: the page type `_cv`, the [built-in block types](built-in-types.md), the theme `_default`, the schema `_common` and `_macros.njk`. Here, a block type, page type, theme, schema `$id` or top-level template file whose name starts with `_` is reported and left out, so the app's own can never clash with yours. The app's load first and yours sit next to them: your templates can import theirs, and your `locale.yml` overrides their labels.
 
 ## A block type
 
@@ -164,8 +164,10 @@ Themes style blocks by class names, not by what is inside a template, so a block
 | `cv-entry__aside` | what goes beside the title, such as the dates and the location |
 | `cv-entry__subtitle` | the role, the degree, the line below the title |
 | `cv-entry__degree`, `cv-entry__location` | details below the title |
+| `cv-entry__detail` | a line of details, such as "Courses: …" |
+| `cv-entry__summary` | a short paragraph about the entry |
 | `cv-content` | the content: a `<ul>`, or a `<p>` per item |
 | `cv-content__heading` | a content heading |
-| `cv-profile__name`, `cv-profile__contacts`, `cv-profile__address`, `cv-profile__avatar` | a profile's parts |
+| `cv-profile__name`, `cv-profile__label`, `cv-profile__contacts`, `cv-profile__profile`, `cv-profile__address`, `cv-profile__avatar` | a profile's parts |
 
 The layout of the page adds `cv-page`, `cv-section` and `cv-section__title` around the blocks; see [themes.md](themes.md).

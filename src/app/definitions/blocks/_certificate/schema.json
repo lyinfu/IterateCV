@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["fields"],
+  "properties": {
+    "fields": {
+      "type": "object",
+      "required": ["name"],
+      "properties": {
+        "name": { "$ref": "_common#/$defs/name" },
+        "date": { "$ref": "_common#/$defs/optionalDate" },
+        "issuer": { "$ref": "_common#/$defs/optionalText" },
+        "url": { "$ref": "_common#/$defs/optionalText" }
+      }
+    },
+    "content": { "$ref": "_common#/$defs/content" }
+  }
+}

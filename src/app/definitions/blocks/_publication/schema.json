@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["fields"],
+  "properties": {
+    "fields": {
+      "type": "object",
+      "required": ["name"],
+      "properties": {
+        "name": { "$ref": "_common#/$defs/name" },
+        "publisher": { "$ref": "_common#/$defs/optionalText" },
+        "releaseDate": { "$ref": "_common#/$defs/optionalDate" },
+        "url": { "$ref": "_common#/$defs/optionalText" },
+        "summary": { "$ref": "_common#/$defs/optionalText" }
+      }
+    },
+    "content": { "$ref": "_common#/$defs/content" }
+  }
+}

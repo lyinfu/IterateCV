@@ -1,0 +1,2 @@
+{% set f = block.fields %}
+<p class="cv-entry__detail"><strong>{{ f.language | mdi }}</strong>{% if f.fluency %}: {{ f.fluency | mdi }}{% endif %}</p>

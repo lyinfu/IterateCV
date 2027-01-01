@@ -1,6 +1,6 @@
 # Themes
 
-A theme lays out a page: it turns the page's sections, whose blocks are already rendered by their block types (see [block-types.md](block-types.md)), into one HTML file. A page picks its theme with `options.icv.theme`; without one, it gets its page type's default, else `general.defaultTheme` from `config.yaml`.
+A theme lays out a page: it turns the page's sections, whose blocks are already rendered by their block types (see [block-types.md](block-types.md)), into one HTML file. A page picks its theme with `options.icv.theme`; without one, it gets its page type's default, else `general.defaultTheme` from `config.yaml` (`_default`, the app's own, when that is not set either).
 
 A theme is a directory in the database's `definitions/themes/`, named after the theme, with a `theme.yml`.
 

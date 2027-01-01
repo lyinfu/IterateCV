@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["fields"],
+  "properties": {
+    "fields": {
+      "type": "object",
+      "required": ["name"],
+      "properties": {
+        "name": { "$ref": "_common#/$defs/name" },
+        "label": { "$ref": "_common#/$defs/optionalText" },
+        "image": { "$ref": "_common#/$defs/optionalText" },
+        "email": { "$ref": "_common#/$defs/optionalText" },
+        "phone": { "$ref": "_common#/$defs/optionalText" },
+        "url": { "$ref": "_common#/$defs/optionalText" },
+        "linkedin": { "$ref": "_common#/$defs/optionalText" },
+        "github": { "$ref": "_common#/$defs/optionalText" },
+        "address": { "$ref": "_common#/$defs/optionalText" },
+        "postalCode": { "$ref": "_common#/$defs/optionalText" },
+        "city": { "$ref": "_common#/$defs/optionalText" },
+        "region": { "$ref": "_common#/$defs/optionalText" },
+        "countryCode": { "$ref": "_common#/$defs/optionalText" },
+        "summary": { "$ref": "_common#/$defs/optionalText" }
+      }
+    },
+    "content": { "$ref": "_common#/$defs/content" }
+  }
+}

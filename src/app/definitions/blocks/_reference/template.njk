@@ -1,0 +1,4 @@
+{% import "_macros.njk" as icv %}
+{% set f = block.fields %}
+{% if f.reference %}<blockquote class="cv-entry__summary">{{ f.reference | mdi }}</blockquote>{% endif %}
+<p class="cv-entry__subtitle">{{ f.name | mdi }}</p>

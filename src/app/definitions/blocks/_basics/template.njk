@@ -1,0 +1,12 @@
+{% import "_macros.njk" as icv %}
+{% set f = block.fields %}
+{% set own = ["name", "label", "image", "email", "phone", "url", "summary", "address", "postalCode", "city", "region", "countryCode"] %}
+{% if f.image %}<img class="cv-profile__avatar" src="{{ f.image }}" alt="">{% endif %}
+<h1 class="cv-profile__name">{{ f.name | mdi }}</h1>
+{% if f.label %}<p class="cv-profile__label">{{ f.label | mdi }}</p>{% endif %}
+{% set contacts = [f.email, f.phone, f.url] | compact %}
+<p class="cv-profile__contacts">{% for c in contacts %}<span>{{ c | mdi }}</span>{% endfor %}{% for network, value in f %}{% if network not in own and value %}<span class="cv-profile__profile cv-profile__profile--{{ network }}">{{ value | mdi }}</span>{% endif %}{% endfor %}</p>
+{% set place = [f.address, [f.postalCode, f.city] | compact | join(" "), f.region, f.countryCode] | compact %}
+{% if place | length %}<p class="cv-profile__address">{{ place | join(", ") | mdi }}</p>{% endif %}
+{{ icv.summary(f.summary) }}
+{{ icv.content(block.groups) }}

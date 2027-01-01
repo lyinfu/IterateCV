@@ -1,0 +1,14 @@
+name: Volunteer
+description: "Volunteering: the organisation, your position and what you did, as bullets."
+roles:
+  title: organization
+  start: startDate
+  end: endDate
+skeleton:
+  fields:
+    organization: ""
+    position: ""
+    startDate: ""
+    endDate: ""
+  content:
+    - ""

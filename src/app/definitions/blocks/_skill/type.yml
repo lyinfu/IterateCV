@@ -1,0 +1,10 @@
+name: Skill
+description: "A skill, on one line: its name, level and keywords; content below it, as bullets."
+roles:
+  title: name
+skeleton:
+  fields:
+    name: ""
+    level: ""
+    keywords: []
+  content: []

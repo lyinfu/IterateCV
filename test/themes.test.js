@@ -42,7 +42,7 @@ test('theme.yml problems are reported, and the page still renders', async t => {
     assert.match(errors, /themes\/escape: "layout": .* is outside the database/);
     assert.match(errors, /themes\/nofile: theme\.yml is missing/);
     assert.match(errors, /themes\/bad-syntax: /);
-    assert.deepEqual([...registry.themes.keys()].sort(), ['default', 'modern']);
+    assert.deepEqual([...registry.themes.values()].filter(theme => !theme.builtIn).map(theme => theme.id).sort(), ['default', 'modern']);
 
     const page = await db.store.create('pages', { data: { type: '_cv', options: { icv: { theme: 'broken' } }, sections: [] } });
     const { html, warnings } = renderPage({ ...db.ctx, registry }, page.id);

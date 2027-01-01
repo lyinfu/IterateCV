@@ -206,6 +206,7 @@ A block's `type` names its **block type**, a directory in `definitions/blocks/` 
 - [block-types.md](block-types.md): the `definitions/` folder, writing a block type, labels, filters, macros, and the HTML classes themes rely on
 - [themes.md](themes.md): `theme.yml`, `extends`, the layout and styling
 - [page-types.md](page-types.md): `type.yml` and `schema.json` of a page type
+- [built-in-types.md](built-in-types.md): the app's own block types, named as in JSON Resume
 
 ## Upgrading the database
 
@@ -441,18 +442,20 @@ The next steps, decided but not built yet.
 
 A theme states the page type it lays out and the contract version it follows. The page type defines the contract; all of them include a base part for paged documents (font size, line height, margins, gaps as `--icv-*` properties, with `options.icv.fit` setting them), so shrinking to N pages works for any page type. `fit` is an option under `icv` of the page, in place of the obsolete `options.adjust`.
 
-### Built-in block types and field names
+### Converting block types
 
-- Built-in block types (`_profile`, `_employment`, `_education`, `_award`, `_skill`, …) use [JSON Resume](https://jsonresume.org/schema) field names as written: camelCase, `name`, `position`, `institution`, `area`, `studyType`, `startDate`, `endDate`, `date`, … so import and export round-trip. Dates are partial ISO dates; an empty `endDate` means ongoing. `content` stays IterateCV's own body (`highlights` and `summary` on export).
-- They declare [roles](block-types.md#roles), as block types of your own do; labels give any field a friendlier name in the Fields view.
-- A theme needs built-in block types only for the templates it replaces: blocks bring their own templates, so `_default` renders block types of your own too.
+The [built-in block types](built-in-types.md) are there; moving blocks onto them (the example database's, or yours) needs a **Convert block type** action: from one type to another with a map of fields, rewriting blocks, page overrides, `hiddenFields` and sort rules as one change set for review. The v1 migrator could then target them too.
+
+### Documents
+
+A block type whose record body is its content, rendered as Markdown (`_document`), to attach a whole document to a CV; with a section option to start it on a new page. A record's body is reserved for this kind of use.
 
 ### Order
 
 1. ~~Field roles.~~ Done.
 2. ~~Page types as definitions.~~ Done.
 3. ~~Format 3: `options.icv` with scoped lookup, `cv` to `_cv`, roles written into each block type.~~ Done.
-4. Built-in block types and `_default`.
+4. ~~Built-in block types and `_default`.~~ Done; converting to them comes later.
 5. Shrink to N pages again, on `options.icv.fit`, with the theme contract (the earlier work is on `dev-v2-bak-shrink-28439`).
 
 ## Not done yet

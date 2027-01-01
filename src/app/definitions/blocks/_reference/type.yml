@@ -1,0 +1,9 @@
+name: Reference
+description: "A reference: what someone says about you, and who they are."
+roles:
+  title: name
+skeleton:
+  fields:
+    name: ""
+    reference: ""
+  content: []

@@ -1,0 +1,11 @@
+name: Publication
+description: "A publication: its name, publisher, release date, and what it is about."
+roles:
+  title: name
+  date: releaseDate
+skeleton:
+  fields:
+    name: ""
+    publisher: ""
+    releaseDate: ""
+  content: []

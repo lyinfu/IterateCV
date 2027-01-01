@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["fields"],
+  "properties": {
+    "fields": {
+      "type": "object",
+      "required": ["organization"],
+      "properties": {
+        "organization": { "$ref": "_common#/$defs/name" },
+        "position": { "$ref": "_common#/$defs/optionalText" },
+        "url": { "$ref": "_common#/$defs/optionalText" },
+        "startDate": { "$ref": "_common#/$defs/optionalDate" },
+        "endDate": { "$ref": "_common#/$defs/optionalDate" },
+        "summary": { "$ref": "_common#/$defs/optionalText" }
+      }
+    },
+    "content": { "$ref": "_common#/$defs/content" }
+  }
+}

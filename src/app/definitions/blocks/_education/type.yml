@@ -1,0 +1,23 @@
+name: Education
+description: "A school: what you studied (studyType, such as Bachelor; area, such as Physics), your score and courses."
+labels:
+  en:
+    score: "Score"
+    courses: "Courses"
+  zh:
+    score: "成绩"
+    courses: "课程"
+roles:
+  title: institution
+  start: startDate
+  end: endDate
+skeleton:
+  fields:
+    institution: ""
+    studyType: ""
+    area: ""
+    startDate: ""
+    endDate: ""
+    score: ""
+    courses: []
+  content: []

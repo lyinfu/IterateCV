@@ -4,7 +4,7 @@ import { parseYaml } from './record.js';
 
 /** The settings groups of config.yaml, each with its defaults. A new group is a new key here. */
 export const DEFAULTS = {
-    general: { dataDir: './db', port: 4828, defaultTheme: 'default', defaultLang: 'en', trash: true },
+    general: { dataDir: './db', port: 4828, defaultTheme: '_default', defaultLang: 'en', trash: true },
     preview: { otherVariantsOpacity: 0.65 },
     ui: { theme: 'auto' },
     writer: {

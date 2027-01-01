@@ -24,7 +24,7 @@ test('config: settings are read and kept in their groups', async t => {
     const { dir, load } = await configFrom(t, 'general:\n  dataDir: ./mydb\n  port: "5000"\n  defaultLang: zh\n');
     const config = await load();
     assert.deepEqual(config, {
-        general: { dataDir: path.join(dir, 'mydb'), port: 5000, defaultTheme: 'default', defaultLang: 'zh', trash: true },
+        general: { dataDir: path.join(dir, 'mydb'), port: 5000, defaultTheme: '_default', defaultLang: 'zh', trash: true },
         preview: { otherVariantsOpacity: 0.65 },
         ui: { theme: 'auto' },
         writer: DEFAULTS.writer,
@@ -60,7 +60,7 @@ test('config: an empty file or group gives the defaults', async t => {
     for (const text of ['', 'general:\n']) {
         const { dir, load } = await configFrom(t, text);
         const config = await load();
-        assert.deepEqual(config.general, { dataDir: path.join(dir, 'db'), port: 4828, defaultTheme: 'default', defaultLang: 'en', trash: true });
+        assert.deepEqual(config.general, { dataDir: path.join(dir, 'db'), port: 4828, defaultTheme: '_default', defaultLang: 'en', trash: true });
     }
 });
 

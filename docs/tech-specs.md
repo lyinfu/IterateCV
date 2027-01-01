@@ -367,6 +367,14 @@ An operation that changes files beyond the open one is planned first, as a chang
 - An empty `content` or `type` in an entry or variant showed the block's, so the block's is filled in.
 - A block nothing uses is refused: **Delete** removes it. So is a block that does not resolve from the database alone, as for **Make block**.
 
+### Modules
+
+`app.html` holds the markup and the core: opening, editing and saving a file, the actions on it, and the tools. Everything else is a browser module with no build step:
+
+- **Shared:** `ui.js` (DOM and server helpers), `state.js` (the one `state` object), `records.js` (wikilinks, record identity). They import nothing of the app.
+- **Features:** `preview.js`, `sidebar.js`, `panels.js`, `compare.js`, `cleanup.js`. A feature imports shared modules and, where it builds on one, a feature listed before it; it never imports one listed after it, so there are no cycles. What it needs from the core it is given once, through its `connect…(ctx)`, called in `app.html`.
+- **Views:** `builder.js`, `writer.js`, `form.js` mount on a container with `mount…(container, ctx)`, and edit the editor's text through `ctx`. Their logic is in exported pure functions, tested in `test/`.
+
 ### API
 
 | Method and path | |

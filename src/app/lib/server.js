@@ -35,6 +35,7 @@ const APP_FILES = {
     '/app.css': path.join(APP_DIR, 'app.css'),
     '/builder.js': path.join(APP_DIR, 'builder.js'),
     '/context-menu.js': path.join(APP_DIR, 'context-menu.js'),
+    '/cleanup.js': path.join(APP_DIR, 'cleanup.js'),
     '/content-markdown.js': path.join(APP_DIR, 'lib', 'content-markdown.js'),
     '/diff-view.js': path.join(APP_DIR, 'diff-view.js'),
     '/form.js': path.join(APP_DIR, 'form.js'),

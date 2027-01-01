@@ -10,6 +10,7 @@
 │   ├── app.css           its styles
 │   ├── ui.js             the DOM and server helpers app.html and its modules share
 │   ├── builder.js        the page builder, loaded by app.html
+│   ├── cleanup.js        the Retire and Trash tools
 │   ├── context-menu.js   the sidebar's context menu and the menus of Tools ▾ and Save ▾, loaded by app.html
 │   ├── diff-view.js      line diffs, side by side or inline, for the review and Compare
 │   ├── form.js           the Fields view (form in the code): fields as a form laid out from the type's schema

@@ -1,6 +1,7 @@
 // The local server: serves app.html, a JSON API over the database, rendered
 // pages, and a stream of change events. It listens on localhost only.
 import http from 'node:http';
+import { randomBytes } from 'node:crypto';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -80,15 +81,16 @@ const MIME = {
     '.woff': 'font/woff', '.ttf': 'font/ttf', '.otf': 'font/otf', '.pdf': 'application/pdf',
 };
 // Lays a rendered page out as printed sheets, as the preview's Pages mode does (see paged-preview.js).
-const PAGED_HEAD = '<script src="/paged-preview.js"></script><script src="/vendor/paged.polyfill.js"></script>';
+const pagedHead = nonce => `<script nonce="${nonce}" src="/paged-preview.js"></script><script nonce="${nonce}" src="/vendor/paged.polyfill.js"></script>`;
 // An SVG opened as a page could run scripts in the app's origin; this policy blocks them.
 const SVG_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox";
 // A rendered page holds HTML from its records, which may come from elsewhere (a portable page, say): Markdown
-// lets it through. Sandboxed, the page has an origin of its own, so its scripts cannot reach the app's API;
-// they still run (Paged.js does), may open the print dialog, and links open outside the sandbox. They cannot
-// send data out with requests either; images, from the database or the web, still load.
-const RENDER_CSP = "sandbox allow-scripts allow-modals allow-popups allow-popups-to-escape-sandbox; "
-    + "connect-src 'none'; form-action 'none'; object-src 'none'; base-uri 'none'";
+// lets it through. Sandboxed, the page has an origin of its own, so nothing in it can reach the app's API; only
+// the app's own scripts run (Paged.js), by nonce, so a record's cannot read the page. Images and links in
+// records still load and open (outside the sandbox), so they can make requests, but without a script they
+// cannot read the page.
+const renderPolicy = nonce => "sandbox allow-scripts allow-modals allow-popups allow-popups-to-escape-sandbox; "
+    + `script-src ${nonce ? `'nonce-${nonce}'` : "'none'"}; connect-src 'none'; form-action 'none'; object-src 'none'; base-uri 'none'`;
 
 export async function createApp(config) {
     const store = await new Store(config.general.dataDir, { trash: config.general.trash }).load();
@@ -203,9 +205,9 @@ function renderSavedBlock(ctx, blockId, params) {
     return render(ctx, blockId, { theme: params.get('theme') ?? undefined, lang: params.get('lang') ?? undefined });
 }
 
-function withPagedHead(html) {
+function withPagedHead(html, nonce) {
     const at = html.search(/<\/head>/i);
-    return at < 0 ? PAGED_HEAD + html : html.slice(0, at) + PAGED_HEAD + html.slice(at);
+    return at < 0 ? pagedHead(nonce) + html : html.slice(0, at) + pagedHead(nonce) + html.slice(at);
 }
 
 export async function handle(app, req, res) {
@@ -241,8 +243,9 @@ export async function handle(app, req, res) {
     // A page, or a block's preview, as a standalone HTML document for printing to PDF; `?pages` lays it out with Paged.js.
     if (method === 'GET' && parts[0] === 'render' && (parts.length === 2 || (parts.length === 3 && parts[1] === 'block'))) {
         const { html } = parts.length === 2 ? renderPage(ctx, parts[1]) : renderSavedBlock(ctx, parts[2], url.searchParams);
-        return send(res, 200, url.searchParams.has('pages') ? withPagedHead(html) : html, 'text/html; charset=utf-8',
-            { 'content-security-policy': RENDER_CSP });
+        const nonce = url.searchParams.has('pages') ? randomBytes(16).toString('base64') : null;
+        return send(res, 200, nonce ? withPagedHead(html, nonce) : html, 'text/html; charset=utf-8',
+            { 'content-security-policy': renderPolicy(nonce) });
     }
 
     if (parts[0] !== 'api') {

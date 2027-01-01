@@ -814,7 +814,7 @@ function skeletonFields(fields, type) {
 $("#new-block").onclick = async () => {
   if (!await settleUnsaved()) return;
   const typeOf = id => state.definitions.types.find(t => t.id === id);
-  const select = el("select", {}, ...state.definitions.types.map(t => el("option", { value: t.id, textContent: t.name })));
+  const select = el("select", {}, ...state.definitions.types.map(t => el("option", { value: t.id, textContent: t.builtIn ? `${t.name} (built-in)` : t.name })));
   // It scrolls when long, so it takes the focus too, for scrolling from the keyboard.
   const preview = el("section", { className: "type-preview", ariaLive: "polite", tabIndex: 0 });
   select.addEventListener("change", () => renderTypePreview(preview, typeOf(select.value)));

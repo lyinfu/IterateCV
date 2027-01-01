@@ -7,6 +7,7 @@ import { roleValue } from './roles.js';
 import { BLOCKS, PAGES, Resolver, toLink } from './resolve.js';
 import { AppError } from './errors.js';
 import { DEFAULT_PAGE_TYPE } from './pages.js';
+import { APP_KEY, layered, pageOptions, themeOf } from './options.js';
 import { DEFAULTS } from './config.js';
 import { archivedAt } from './record.js';
 
@@ -16,13 +17,13 @@ const escapeHtml = s => String(s).replace(/[&<>"']/g, c => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
 }[c]));
 
-/** Sorts a section's entries by its `options.sort` (see ./sort.js). A bad rule keeps the written order, with a warning. */
-function sortSection(entries, options, lang, rolesOf, warnings, title) {
+/** Sorts a section's entries by its `sort` in effect (see ./sort.js). A bad rule keeps the written order, with a warning. */
+function sortSection(entries, sort, lang, rolesOf, warnings, title) {
     let keys;
     try {
-        keys = parseSort(options?.sort);
+        keys = parseSort(sort);
     } catch (e) {
-        warnings.push(`section "${title ?? ''}": sort ${JSON.stringify(options.sort)}: ${e.message}; keeping the written order`);
+        warnings.push(`section "${title ?? ''}": sort ${JSON.stringify(sort)}: ${e.message}; keeping the written order`);
         return entries;
     }
     return sortEntries(entries, keys, lang, rolesOf);
@@ -97,21 +98,25 @@ export function renderPageData({ registry, config = {}, resolver }, pageId, data
         ...registry.errors.map(e => `definitions: ${e}`),
         ...pageType.check(data).map(e => `page ${e}`),
     ];
-    const pageOptions = data.options && typeof data.options === 'object' ? data.options : {};
     const defaultLang = config.general?.defaultLang ?? 'en';
     const lang = typeof data.lang === 'string' && data.lang ? data.lang : defaultLang;
-    const page = { ...data, id: pageId, options: pageOptions };
-    const themeId = pageOptions.theme ?? config.general?.defaultTheme ?? DEFAULTS.general.defaultTheme;
+    const page = { ...data, id: pageId };
+    const themeId = themeOf(data, pageType.options) ?? config.general?.defaultTheme ?? DEFAULTS.general.defaultTheme;
     let theme = registry.themes.get(themeId);
     if (!theme) {
         warnings.push(`unknown theme "${themeId}"`);
-        theme = { id: themeId, name: themeId, css: '', layout: registry.fallbackLayout, templates: new Map() };
+        theme = { id: themeId, name: themeId, css: '', layout: registry.fallbackLayout, templates: new Map(), options: {}, localOptions: [] };
     }
+    const options = pageOptions(data, {
+        defaults: layered(pageType.options, theme.options),
+        local: { app: pageType.localOptions, own: theme.localOptions },
+    });
     const context = { page, lang, defaultLang, theme: { id: theme.id, name: theme.name } };
 
     const sections = (data.sections ?? []).map((section, index) => {
         const title = section?.title ?? '';
-        const options = section?.options ?? {};
+        const inSection = options.section(section);
+        const app = inSection[APP_KEY];
         let entries = [];
         if (!section || typeof section !== 'object' || (section.blocks !== undefined && !Array.isArray(section.blocks))) {
             warnings.push(`section ${index + 1}: must be a mapping whose "blocks" is a list`);
@@ -126,9 +131,8 @@ export function renderPageData({ registry, config = {}, resolver }, pageId, data
                 }
             });
         }
-        entries = sortSection(entries, options, lang, registry.rolesOf, warnings, title);
-        // Block templates get `options`: the page's, overridden by the section's.
-        const sectionContext = { ...context, section: { title, options, index }, options: { ...pageOptions, ...options } };
+        entries = sortSection(entries, app.sort, lang, registry.rolesOf, warnings, title);
+        const sectionContext = { ...context, section: { title, options: inSection, index }, options: inSection };
         const blocks = entries.map(entry => {
             const marker = markEntries ? ` data-entry="${entry.place}"` : '';
             if (entry.kind === 'raw') {
@@ -140,18 +144,18 @@ export function renderPageData({ registry, config = {}, resolver }, pageId, data
             return { html: renderBlock(registry, entry.block, sectionContext, warnings, theme, marker) };
         });
         const classes = ['cv-section', `cv-section--${index + 1}`];
-        if (options.compact) {
+        if (app.compact) {
             classes.push('cv-section--compact');
         }
-        if (options.class) {
-            classes.push(String(options.class));
+        if (app.class) {
+            classes.push(String(app.class));
         }
-        return { title, options, classes: classes.join(' '), blocks };
+        return { title, options: inSection, classes: classes.join(' '), blocks };
     });
 
     let html;
     try {
-        html = theme.layout.render({ ...context, options: pageOptions, sections, baseCss: BASE_CSS, style: theme.css });
+        html = theme.layout.render({ ...context, options: options.page, sections, baseCss: BASE_CSS, style: theme.css });
     } catch (e) {
         warnings.push(`theme "${theme.id}" layout: ${e.message}`);
         html = `<!doctype html><meta charset="utf-8">${errorHtml(`theme "${theme.id}" layout: ${e.message}`)}`;
@@ -165,7 +169,7 @@ export function renderPageData({ registry, config = {}, resolver }, pageId, data
  */
 export function renderBlockPreview({ store, registry, config = {} }, blockId, { overlay = null, theme, lang } = {}) {
     const resolver = resolverWithBlock(store, overlay, blockId);
-    const sections = [{ blocks: [{ use: toLink(blockId) }], options: { sort: false } }];
+    const sections = [{ blocks: [{ use: toLink(blockId) }], options: { [APP_KEY]: { sort: false } } }];
     return renderPageData({ registry, config, resolver }, `${blockId} (preview)`, previewPageData(resolver, config, blockId, sections, { theme, lang }));
 }
 
@@ -210,7 +214,7 @@ export function renderVariantsPreview({ store, registry, config = {} }, blockId,
     const marked = variants.some(v => v.id === focus) ? focus : blockId;
     const sections = variants.map(v => ({
         title: `${'↳ '.repeat(v.depth)}${v.title}`,
-        options: { sort: false, class: ['cv-variant', v.id === marked && 'cv-variant--open', v.archived && 'cv-variant--archived'].filter(Boolean).join(' ') },
+        options: { [APP_KEY]: { sort: false, class: ['cv-variant', v.id === marked && 'cv-variant--open', v.archived && 'cv-variant--archived'].filter(Boolean).join(' ') } },
         blocks: [{ use: toLink(v.id) }],
     }));
     const rendered = renderPageData({ registry, config, resolver }, `${blockId} (variants)`, previewPageData(resolver, config, blockId, sections, { theme, lang }));
@@ -249,7 +253,7 @@ function previewPageData(resolver, config, blockId, sections, { theme, lang }) {
         type: DEFAULT_PAGE_TYPE,
         title: blockId,
         lang: lang ?? resolver.record(BLOCKS, blockId).data?.lang ?? config.general?.defaultLang ?? 'en',
-        options: { theme: theme ?? config.general?.defaultTheme ?? DEFAULTS.general.defaultTheme },
+        options: { [APP_KEY]: { theme: theme ?? config.general?.defaultTheme ?? DEFAULTS.general.defaultTheme } },
         sections,
     };
 }

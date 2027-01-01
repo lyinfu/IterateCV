@@ -5,3 +5,9 @@ skeleton:
   sections:
     - title: EXPERIENCE
       blocks: []
+# Defaults, for every page and section that does not set them
+options:
+  icv:
+    sort: date
+# Options under icv that a page or section keeps to itself
+localOptions: [class]

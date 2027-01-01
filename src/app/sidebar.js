@@ -99,10 +99,9 @@ export function typeName(id) {
   return state.definitions.types.find(t => t.id === id)?.name || id;
 }
 
-/** The page type a page's `type` names, legacy names followed (see lib/pages.js), or undefined. */
+/** The page type a page's `type` names, or undefined. */
 export function pageTypeOf(type) {
-  const id = Object.hasOwn(state.definitions.legacyPageTypes, type) ? state.definitions.legacyPageTypes[type] : type;
-  return state.definitions.pageTypes.find(t => t.id === id);
+  return state.definitions.pageTypes.find(t => t.id === type);
 }
 
 function pageTypeName(type) {

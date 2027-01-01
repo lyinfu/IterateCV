@@ -20,6 +20,7 @@ export async function loadAppModules() {
         '/content-markdown.js': pathToFileURL(path.join(APP_DIR, 'lib', 'content-markdown.js')).href,
         '/line-diff.js': pathToFileURL(path.join(APP_DIR, 'lib', 'line-diff.js')).href,
         '/field-schema.js': pathToFileURL(path.join(APP_DIR, 'lib', 'field-schema.js')).href,
+        '/options.js': pathToFileURL(path.join(APP_DIR, 'lib', 'options.js')).href,
         '/section-lines.js': pathToFileURL(path.join(APP_DIR, 'lib', 'section-lines.js')).href,
         '/ui.js': pathToFileURL(path.join(APP_DIR, 'ui.js')).href,
         '/shortcuts.js': pathToFileURL(path.join(dir, 'shortcuts.mjs')).href,

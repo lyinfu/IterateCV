@@ -1,10 +1,11 @@
 ---
-type: cv
+type: _cv
 title: Joseph Joestar — Parody (EN)
 remarks: Uses the parody variant and the Modern theme.
 lang: en
 options:
-  theme: modern
+  icv:
+    theme: modern
 settings:
   hiddenFields:
     - Mobile

@@ -44,8 +44,36 @@ test('theme.yml problems are reported, and the page still renders', async t => {
     assert.match(errors, /themes\/bad-syntax: /);
     assert.deepEqual([...registry.themes.keys()].sort(), ['default', 'modern']);
 
-    const page = await db.store.create('pages', { data: { type: 'cv', options: { theme: 'broken' }, sections: [] } });
+    const page = await db.store.create('pages', { data: { type: '_cv', options: { icv: { theme: 'broken' } }, sections: [] } });
     const { html, warnings } = renderPage({ ...db.ctx, registry }, page.id);
     assert.match(warnings.join(), /unknown theme "broken"/);
     assert.match(html, /^<!doctype html>/);
+});
+
+test('options: sections take the page\'s and the theme\'s, but not local keys; a theme cannot choose the theme', async t => {
+    const db = await tempDb();
+    t.after(db.cleanup);
+    const theme = (name, files) => Promise.all(Object.entries(files).map(async ([file, text]) => {
+        await fsp.mkdir(`${db.dir}/definitions/themes/${name}`, { recursive: true });
+        await fsp.writeFile(`${db.dir}/definitions/themes/${name}/${file}`, text);
+    }));
+    await theme('tight', {
+        'theme.yml': 'extends: default\noptions:\n  icv: { compact: true }\n  band: thin\nlocalOptions: [band]\n',
+    });
+    await theme('chooser', { 'theme.yml': 'extends: default\noptions:\n  icv: { theme: modern }\n' });
+    const registry = await loadRegistry(db.dir);
+    assert.match(registry.errors.join('\n'), /themes\/chooser: "options.icv.theme": a theme cannot choose the theme/);
+
+    const page = await db.store.create('pages', { data: {
+        type: '_cv',
+        options: { icv: { theme: 'tight', class: 'wide' }, band: 'thick' },
+        sections: [
+            { title: 'A', blocks: [] },
+            { title: 'B', options: { icv: { compact: false, class: 'mine' } }, blocks: [] },
+        ],
+    } });
+    const { html, warnings } = renderPage({ ...db.ctx, registry }, page.id);
+    assert.deepEqual(warnings.filter(w => !w.startsWith('definitions:')), ['page /options/icv: unknown key "class"'], 'a CV takes class only in sections');
+    assert.match(html, /class="cv-section cv-section--1 cv-section--compact"/, 'compact from the theme\'s defaults; the page\'s class stays on the page');
+    assert.match(html, /class="cv-section cv-section--2 mine"/, 'the section\'s own win');
 });

@@ -7,12 +7,6 @@
 /** The page type of a page that names none, and of block previews. */
 export const DEFAULT_PAGE_TYPE = '_cv';
 
-/** Page types as pages and themes named them before the app published its own; format 3 renames them. */
-export const LEGACY_PAGE_TYPES = Object.freeze({ cv: '_cv' });
-
-/** The page type a page's `type` (or a theme's `pageType`) names, legacy names followed. */
-export const pageTypeId = type => (Object.hasOwn(LEGACY_PAGE_TYPES, type) ? LEGACY_PAGE_TYPES[type] : type);
-
 const text = { type: ['string', 'null'] };
 
 // Kept by the app on every record; written once when the record is created.
@@ -26,14 +20,13 @@ export const METADATA_SCHEMA = {
 
 /** The schema of the keys every page of type `id` has, and of the names of the keys the type adds. */
 function sharedPageSchema(id, addedKeys) {
-    const names = [id, ...Object.keys(LEGACY_PAGE_TYPES).filter(legacy => LEGACY_PAGE_TYPES[legacy] === id)];
     return {
         type: 'object',
         required: ['type'],
         additionalProperties: false,
         properties: {
             ...Object.fromEntries(addedKeys.map(key => [key, true])),
-            type: { enum: names },
+            type: { const: id },
             title: text,
             lang: { type: 'string', description: 'Language code, e.g. en or zh; defaults to the app\'s defaultLang.' },
             remarks: text,
@@ -42,9 +35,9 @@ function sharedPageSchema(id, addedKeys) {
             metadata: METADATA_SCHEMA,
             options: {
                 type: 'object',
-                description: 'How the page renders: the theme for the app, anything else for templates.',
+                description: 'How the page renders: what the app reads under icv (which the page type checks), anything else for the theme.',
                 properties: {
-                    theme: { type: 'string' },
+                    icv: { type: 'object' },
                 },
             },
             settings: {

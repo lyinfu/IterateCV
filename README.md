@@ -24,7 +24,7 @@ It is designed for scenarios where:
 
 ## Basic Elements and Workflow
 
-The concepts are the same as in [v1](docs/v1/README.md): **blocks** (an experience, a skill, …) are arranged into **sections** of a **page**. Pages have a type; a `cv` page represents one CV.
+The concepts are the same as in [v1](docs/v1/README.md): **blocks** (an experience, a skill, …) are arranged into **sections** of a **page**. Pages have a type; a `_cv` page represents one CV.
 
 Basically, data entries are modelled in YAML and stored in Markdown frontmatter in a flat-file vault:
 
@@ -141,12 +141,12 @@ Other basic elements, such as skills, follow a similar format and can be defined
 
 ### CVs in Pages
 
-A CV is a page with the type indicator `cv`.
+A CV is a page with the type indicator `_cv`.
 
 **Blocks** are grouped into **sections**, and **sections** are grouped into a **page**. A section is needed for a CV to reference a block. You can leave the section title empty to make it implicit.
 
 ```yaml
-type: cv
+type: _cv
 title: Joseph Joestar — Parody (EN)
 remarks: Uses the parody variant and the Modern theme.
 lang: en

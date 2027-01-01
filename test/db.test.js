@@ -52,7 +52,7 @@ test('use chains, cycles and missing bases', async t => {
 test('a link without ".icv" names no record, and says how to write it', async t => {
     const db = await tempDb();
     t.after(db.cleanup);
-    await db.store.create('pages', { data: { type: 'cv', sections: [{ blocks: [{ use: '[[joseph-joestar-4k7m2q]]' }] }] } }, { id: 'bare' });
+    await db.store.create('pages', { data: { type: '_cv', sections: [{ blocks: [{ use: '[[joseph-joestar-4k7m2q]]' }] }] } }, { id: 'bare' });
     await db.store.create('blocks', { data: { use: '[[joseph-joestar-4k7m2q.md]]' } }, { id: 'bare-base' });
     const issues = checkDatabase(db.ctx).map(i => `${i.id}: ${i.message}`).join('\n');
     assert.match(issues, /^bare: .*"use" links to "\[\[joseph-joestar-4k7m2q\]\]", which is not a record: links to records end with "\.icv"/m);
@@ -78,7 +78,7 @@ test('schema problems and broken entries are warnings, not failures', async t =>
     t.after(db.cleanup);
     const page = await db.store.create('pages', {
         data: {
-            type: 'cv',
+            type: '_cv',
             sections: [{
                 title: 'X',
                 blocks: [
@@ -129,7 +129,7 @@ test('refreshing references keeps comments and flags out-of-date copies', async 
     let page = db.store.get('pages', id);
     const { yaml } = refreshReferencesSource(db.store, page);
     page = await db.store.update('pages', id, { yaml }, { rev: page.rev });
-    assert.match(page.yaml, /^type: cv\ntitle: /, 'the part above references is kept as written');
+    assert.match(page.yaml, /^type: _cv\ntitle: /, 'the part above references is kept as written');
     assert.match(page.yaml, /remarks: Written in the page rather than kept as a block\./);
     assert.deepEqual(renderPage(db.ctx, id).warnings, []);
 
@@ -260,7 +260,7 @@ test('pages: type, options and unknown keys', async t => {
 
     // A top-level theme is reported; options.theme picks the theme.
     const old = await db.store.create('pages', {
-        data: { type: 'cv', theme: 'modern', lang: 'en', options: { theme: 'nope' }, sections: [] },
+        data: { type: '_cv', theme: 'modern', lang: 'en', options: { icv: { theme: 'nope' } }, sections: [] },
     }, { id: 'old-style' });
     const w = renderPage(db.ctx, old.id).warnings.join('\n');
     assert.match(w, /unknown key "theme"/);
@@ -313,8 +313,8 @@ test('lang: the page, then the app default, then English', async t => {
     const db = await tempDb();
     t.after(db.cleanup);
     const sections = [{ blocks: [{ use: '[[speedwagon-hamon-focus-7bqd3n.icv]]' }] }];
-    await db.store.create('pages', { data: { type: 'cv', lang: 'zh', sections } }, { id: 'zh-page' });
-    await db.store.create('pages', { data: { type: 'cv', sections } }, { id: 'no-lang' });
+    await db.store.create('pages', { data: { type: '_cv', lang: 'zh', sections } }, { id: 'zh-page' });
+    await db.store.create('pages', { data: { type: '_cv', sections } }, { id: 'no-lang' });
 
     const zh = renderPage(db.ctx, 'zh-page').html;
     assert.match(zh, /<html lang="zh">/);
@@ -346,7 +346,7 @@ test('render: with markEntries, each entry says where it is written, also in a s
 test('render: an entry that cannot be rendered keeps its marker on the error box', async t => {
     const db = await tempDb();
     t.after(db.cleanup);
-    const page = await db.store.create('pages', { data: { type: 'cv', title: 'P', sections: [{ blocks: [{ use: '[[nowhere.icv]]' }, { type: 'no-such-type' }] }] } });
+    const page = await db.store.create('pages', { data: { type: '_cv', title: 'P', sections: [{ blocks: [{ use: '[[nowhere.icv]]' }, { type: 'no-such-type' }] }] } });
     const { html } = renderPage(db.ctx, page.id, { markEntries: true });
     assert.equal([...html.matchAll(/class="cv-error" data-entry="0:(\d)"/g)].length, 2);
 });

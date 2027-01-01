@@ -6,11 +6,12 @@
 //   blocks/<type>/template.njk     required: renders one block to HTML
 //   blocks/<type>/schema.json      optional: JSON Schema for a resolved block; its fields shape the Fields view
 //   blocks/<type>/type.yml         optional: name, description, labels, skeleton, roles (see ./roles.js)
-//   pages/<type>/type.yml          required: a page type's name, description, skeleton
+//   pages/<type>/type.yml          required: a page type's name, description, skeleton, options, localOptions
 //   pages/<type>/schema.json       optional: JSON Schema for the keys its pages add (see ./pages.js)
 //   themes/<theme>/theme.yml       required: name, description, and the files below
 //     extends: <theme>             optional: take what is left out from that theme
 //     pageType: _cv                the type of page it lays out; _cv when left out
+//     options, localOptions        optional: its default options, and its own keys a scope keeps (see ./options.js)
 //     layout: layout.njk           the page's HTML (Nunjucks)
 //     style: style.css             the page's CSS, after the CSS of the theme it extends
 //     templates: {<type>: file.njk}  optional: this theme's own template for a block type
@@ -29,7 +30,8 @@ import { isSafeName } from './ids.js';
 import { installFilters } from './filters.js';
 import { describeFields, PARTIAL_DATE, PARTIAL_DATE_FORMAT, typedContent, typedFields } from './field-schema.js';
 import { parseRoles, rolesLookup } from './roles.js';
-import { DEFAULT_PAGE_TYPE, pageCheck, pageTypeId } from './pages.js';
+import { DEFAULT_PAGE_TYPE, pageCheck } from './pages.js';
+import { APP_KEY, layered } from './options.js';
 
 export const DEFINITIONS_DIR = 'definitions';
 export const BUILT_IN_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', DEFINITIONS_DIR);
@@ -191,6 +193,30 @@ async function loadTypes(sources, env, ajv, errors) {
     return types;
 }
 
+const isMapping = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+
+/** type.yml's or theme.yml's default `options`, checked: a mapping, whose `icv` is one too. Throws with a message. */
+function parseDefaultOptions(options) {
+    if (options === undefined) {
+        return {};
+    }
+    if (!isMapping(options) || (options[APP_KEY] !== undefined && !isMapping(options[APP_KEY]))) {
+        throw new Error(`"options" must be a mapping, as a page's are, with "${APP_KEY}" a mapping too`);
+    }
+    return options;
+}
+
+/** `localOptions`, checked: a list of option keys. Throws with a message. */
+function parseLocalOptions(keys) {
+    if (keys === undefined) {
+        return [];
+    }
+    if (!Array.isArray(keys) || !keys.every(key => typeof key === 'string' && key)) {
+        throw new Error('"localOptions" must be a list of option keys');
+    }
+    return keys;
+}
+
 async function loadPageTypes(sources, ajv, errors) {
     const pageTypes = new Map();
     for (const source of sources) {
@@ -211,6 +237,8 @@ async function loadPageTypes(sources, ajv, errors) {
                     description: info.description ?? '',
                     builtIn: source.builtIn,
                     skeleton: info.skeleton ?? {},
+                    options: parseDefaultOptions(info.options),
+                    localOptions: parseLocalOptions(info.localOptions),
                     schema: schema ?? null,
                     check: pageCheck(ajv, id, schema ?? null),
                 });
@@ -281,7 +309,7 @@ async function buildThemes(infos, types, pageTypes, env, errors) {
                 throw e.circle || chain.length ? e : new Error(`"extends": theme "${info.extends}" has a problem (${e.message})`);
             }
         }
-        const pageType = info.pageType === undefined ? parent?.pageType ?? DEFAULT_PAGE_TYPE : pageTypeId(info.pageType);
+        const pageType = info.pageType ?? parent?.pageType ?? DEFAULT_PAGE_TYPE;
         if (typeof pageType !== 'string' || !pageType) {
             throw new Error(`"pageType" must name a page type, e.g. ${DEFAULT_PAGE_TYPE}`);
         }
@@ -290,6 +318,10 @@ async function buildThemes(infos, types, pageTypes, env, errors) {
         }
         if (parent && parent.pageType !== pageType) {
             throw new Error(`it lays out "${pageType}" pages, but "${info.extends}" lays out "${parent.pageType}" pages`);
+        }
+        const options = parseDefaultOptions(info.options);
+        if (options[APP_KEY] && Object.hasOwn(options[APP_KEY], 'theme')) {
+            throw new Error(`"options.${APP_KEY}.theme": a theme cannot choose the theme`);
         }
         const layout = info.layout !== undefined || !parent ? await read('layout', info.layout) : null;
         const style = info.style !== undefined || !parent ? await read('style', info.style) : null;
@@ -308,6 +340,8 @@ async function buildThemes(infos, types, pageTypes, env, errors) {
             builtIn: source.builtIn,
             extends: parent?.id ?? null,
             pageType,
+            options: layered(parent?.options, options),
+            localOptions: [...new Set([...(parent?.localOptions ?? []), ...parseLocalOptions(info.localOptions)])],
             layout: layout ? compile(layout.text, env, layout.full) : parent.layout,
             css: [parent?.css, style?.text].filter(css => css !== undefined).join('\n'),
             templates,
@@ -356,9 +390,9 @@ export async function loadRegistry(root, { builtIn = BUILT_IN_DIR } = {}) {
         themes,
         fallbackLayout,
         errors,
-        /** The page type a page's `type` names (legacy names followed; none names the default), or undefined. */
+        /** The page type a page's `type` names (none names the default), or undefined. */
         pageTypeOf(type) {
-            return pageTypes.get(type === undefined ? DEFAULT_PAGE_TYPE : pageTypeId(type));
+            return pageTypes.get(type ?? DEFAULT_PAGE_TYPE);
         },
         /** A type's field roles; see ./roles.js. */
         rolesOf: rolesLookup(types),

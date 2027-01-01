@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { compileFilter, indexRecords } from '../src/app/lib/record-filter.js';
 
 const pages = [
-    { collection: 'pages', id: 'default-en-3fr8ws', title: 'Default (EN)', type: 'cv', lang: 'en', fields: null, uses: ['speedwagon-2hx8c5'] },
-    { collection: 'pages', id: 'zh-7xn4dq', title: '简历', type: 'cv', lang: 'zh', fields: null, uses: [] },
+    { collection: 'pages', id: 'default-en-3fr8ws', title: 'Default (EN)', type: '_cv', lang: 'en', fields: null, uses: ['speedwagon-2hx8c5'] },
+    { collection: 'pages', id: 'zh-7xn4dq', title: '简历', type: '_cv', lang: 'zh', fields: null, uses: [] },
 ];
 const blocks = [
     { collection: 'blocks', id: 'speedwagon-2hx8c5', title: 'Speedwagon', type: 'employment', lang: 'en',

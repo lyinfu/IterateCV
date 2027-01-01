@@ -7,7 +7,8 @@ import { tempDb } from './helpers.js';
 
 const block = (name, fields) => ({ kind: 'block', block: { type: 'employment', fields: { FormalName: name, ...fields } } });
 const names = entries => entries.map(e => (e.kind === 'block' ? e.block.fields.FormalName : e.kind));
-const sorted = (entries, sort, lang) => names(sortEntries(entries, parseSort(sort), lang));
+const rolesOf = () => ({ title: 'FormalName', start: 'StartDate', end: 'EndDate', date: 'EventDate' });
+const sorted = (entries, sort, lang) => names(sortEntries(entries, parseSort(sort), lang, rolesOf));
 
 const jobs = [
     block('A', { StartDate: '2019-05', EndDate: '2021' }),
@@ -19,8 +20,10 @@ const jobs = [
 ];
 
 test('the built-in sorts', () => {
-    assert.deepEqual(sorted(jobs, undefined), ['C', 'B', 'A', 'E', 'raw', 'D'], 'newest first; ties and undated keep the written order');
+    assert.deepEqual(sorted(jobs, 'date'), ['C', 'B', 'A', 'E', 'raw', 'D'], 'newest first; ties and undated keep the written order');
     assert.deepEqual(sorted(jobs, true), sorted(jobs, 'date'));
+    assert.deepEqual(sorted(jobs, undefined), sorted(jobs, false), 'a default is the page type\'s to give');
+    assert.deepEqual(sorted(jobs, null), sorted(jobs, false));
     assert.deepEqual(sorted(jobs, 'oldest'), ['A', 'E', 'B', 'C', 'raw', 'D']);
     assert.deepEqual(sorted(jobs, false), ['A', 'B', 'raw', 'C', 'D', 'E']);
     assert.deepEqual(sorted(jobs, 'none'), sorted(jobs, false));
@@ -78,9 +81,9 @@ test('a page sorted by a rule, and a page with a bad rule', async t => {
     const ctx = { ...db.ctx, resolver: new Resolver(db.store) };
     const render = data => renderPageData(ctx, 'test', data);
     const page = sort => ({
-        type: 'cv',
+        type: '_cv',
         sections: [{
-            options: { sort },
+            options: { icv: { sort } },
             blocks: [
                 { type: 'employment', fields: { FormalName: 'Ongoing Corp', StartDate: '1990' } }, // ongoing: no EndDate
                 { type: 'employment', fields: { FormalName: 'Ended Corp', StartDate: '2020', EndDate: '2021' } },

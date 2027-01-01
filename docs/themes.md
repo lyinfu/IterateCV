@@ -1,6 +1,6 @@
 # Themes
 
-A theme lays out a page: it turns the page's sections, whose blocks are already rendered by their block types (see [block-types.md](block-types.md)), into one HTML file. A page picks its theme with `options.theme`; without one, it gets `general.defaultTheme` from `config.yaml`.
+A theme lays out a page: it turns the page's sections, whose blocks are already rendered by their block types (see [block-types.md](block-types.md)), into one HTML file. A page picks its theme with `options.icv.theme`; without one, it gets its page type's default, else `general.defaultTheme` from `config.yaml`.
 
 A theme is a directory in the database's `definitions/themes/`, named after the theme, with a `theme.yml`.
 
@@ -9,7 +9,7 @@ A theme is a directory in the database's `definitions/themes/`, named after the 
 ```yaml
 name: Modern
 description: Sans-serif with an accent colour.
-# The type of page it lays out; cv when left out. The app offers a theme only for pages of its type.
+# The type of page it lays out; _cv when left out. The app offers a theme only for pages of its type.
 pageType: _cv
 # Paths are relative to the theme's directory
 layout: ../default/layout.njk
@@ -17,15 +17,22 @@ style: style.css
 # Optional: this theme's own HTML for some block types
 templates:
   employment: templates/employment.njk
+# Optional: default options, and the theme's own keys that a page keeps from its sections
+options:
+  icv: { compact: true }
+  accent: teal
+localOptions: [band]
 ```
 
 | Key | |
 | --- | --- |
 | `name`, `description` | shown in the app |
-| `pageType` | the [page type](page-types.md) it lays out, `_cv` when left out; `cv` is its earlier name |
+| `pageType` | the [page type](page-types.md) it lays out, `_cv` when left out |
 | `layout` | the Nunjucks template that produces the page's HTML |
 | `style` | the theme's CSS |
 | `templates` | replaces the template of a block type, for pages in this theme |
+| `options` | default options, for every page and section in this theme that does not set them; under `icv`, any the app reads but `theme` (see [Options](tech-specs.md#options)) |
+| `localOptions` | the theme's own option keys that a page does not pass down to its sections |
 | `extends` | another theme, to take what this file leaves out from, see below |
 
 **Paths** can point anywhere inside the database, so themes can share a layout or a stylesheet, or take one from `blob/`. The example `modern` theme reuses `default`'s layout, has its own style, and shows employment locations with its own template.
@@ -40,7 +47,7 @@ extends: modern
 style: style.css
 ```
 
-It takes the other theme's layout, templates and page type, unless it gives its own: its `layout` replaces the other's, its `templates` replace the other's one type at a time, and its `style` comes after the other's CSS. So a theme that changes a few things only holds those: here, a stylesheet that sets a different accent colour. The other theme can extend another in turn. A theme cannot extend one for another page type, and a circle of themes is reported.
+It takes the other theme's layout, templates, options and page type, unless it gives its own: its `layout` replaces the other's, its `templates` and `options` replace the other's one at a time, its `localOptions` add to the other's, and its `style` comes after the other's CSS. So a theme that changes a few things only holds those: here, a stylesheet that sets a different accent colour. The other theme can extend another in turn. A theme cannot extend one for another page type, and a circle of themes is reported.
 
 ## The layout
 
@@ -49,9 +56,9 @@ The layout gets:
 | Variable | |
 | --- | --- |
 | `page` | the page's data, with its `id` |
-| `options` | the page's `options` |
+| `options` | the page's options in effect, with the defaults |
 | `lang`, `theme` | the page's language, and the theme (`id`, `name`) |
-| `sections` | each with `title`, `options`, `classes`, and `blocks`, each already rendered to `html` |
+| `sections` | each with `title`, `options` (in effect), `classes`, and `blocks`, each already rendered to `html` |
 | `baseCss` | the app's own styles, for the boxes that show a block that cannot be rendered |
 | `style` | the theme's CSS, with that of the themes it extends |
 
@@ -71,7 +78,7 @@ The style is inlined into the page, so a rendered page is a single file. The exa
 </body>
 ```
 
-`section.classes` holds `cv-section`, `cv-section--<n>` (its place, from 1), `cv-section--compact` when the section's `options.compact` is set, and the section's `options.class`.
+`section.classes` holds `cv-section`, `cv-section--<n>` (its place, from 1), `cv-section--compact` when the section's `options.icv.compact` is in effect, and the section's `options.icv.class`.
 
 ## Styling
 

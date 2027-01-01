@@ -1,11 +1,12 @@
 ---
-type: cv
+type: _cv
 title: Joseph Joestar — Default (EN)
 remarks: >-
   The everyday CV. Entries use blocks, and may override them for this CV only.
 lang: en
 options:
-  theme: default
+  icv:
+    theme: default
 sections:
   - remarks: Contact details; the phone number is left out on purpose.
     blocks:
@@ -36,13 +37,15 @@ sections:
       - use: "[[university-of-bizarre-adventures-0rk5zm.icv]]"
   - title: ACTIVITIES & ACHIEVEMENTS
     options:
-      compact: true
+      icv:
+        compact: true
     blocks:
       - use: "[[ripple-hero-award-4sb7en.icv]]"
       - use: "[[stand-up-comedian-medal-8kc5rv.icv]]"
   - title: SKILLS & PROFICIENCY
     options:
-      compact: true
+      icv:
+        compact: true
     blocks:
       - use: "[[creative-problem-solving-2vy8kd.icv]]"
       - use: "[[relationship-building-9hm3wf.icv]]"

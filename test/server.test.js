@@ -99,15 +99,15 @@ test('API: list, read, preview, create, update with conflicts, port, render', as
     assert.match(withCopies.changes[0].yaml, /references:/);
     assert.equal((await call('/api/plans/remove-references', { method: 'POST', body: { page: 'default-en-3fr8ws' } })).status, 400, 'none to remove');
 
-    const cv = await call('/api/data/pages', { method: 'POST', body: { data: { type: 'cv', title: 'New CV', sections: [] } } });
+    const cv = await call('/api/data/pages', { method: 'POST', body: { data: { type: '_cv', title: 'New CV', sections: [] } } });
     assert.equal(cv.status, 201);
 
     // Ids from titles in any script, else from the record's type.
-    const zh = await call('/api/data/pages', { method: 'POST', body: { data: { type: 'cv', title: '约瑟夫·乔斯达 简历', sections: [] } } });
+    const zh = await call('/api/data/pages', { method: 'POST', body: { data: { type: '_cv', title: '约瑟夫·乔斯达 简历', sections: [] } } });
     assert.match(zh.body.id, /^约瑟夫-乔斯达-简历-[0-9a-z]{6}$/);
     assert.match((await call(`/api/data/pages/${encodeURIComponent(zh.body.id)}`)).body.data.title, /简历/);
     assert.match((await call(`/render/${encodeURIComponent(zh.body.id)}`)).body, /<title>约瑟夫·乔斯达 简历<\/title>/);
-    const untitledPage = await call('/api/data/pages', { method: 'POST', body: { data: { type: 'cv', sections: [] } } });
+    const untitledPage = await call('/api/data/pages', { method: 'POST', body: { data: { type: '_cv', sections: [] } } });
     assert.match(untitledPage.body.id, /^cv-[0-9a-z]{6}$/);
     const skill = await call('/api/data/blocks', { method: 'POST', body: { yaml: 'type: skill\ncontent: ["🚀"]' } });
     assert.match(skill.body.id, /^skill-[0-9a-z]{6}$/);

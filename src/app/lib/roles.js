@@ -11,15 +11,14 @@
 
 export const ROLES = ['title', 'start', 'end', 'date'];
 
-/** The roles of a type that declares none, or of a block whose type is unknown. */
-export const LEGACY_ROLES = Object.freeze({ title: 'FormalName', start: 'StartDate', end: 'EndDate', date: 'EventDate' });
+const NO_ROLES = Object.freeze({});
 
 const isMapping = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 
-/** type.yml's `roles`, checked: LEGACY_ROLES when left out. Throws with a message. */
+/** type.yml's `roles`, checked; none when left out. Throws with a message. */
 export function parseRoles(roles) {
     if (roles === undefined) {
-        return LEGACY_ROLES;
+        return NO_ROLES;
     }
     if (!isMapping(roles)) {
         throw new Error(`"roles" must map roles (${ROLES.join(', ')}) to field names`);
@@ -35,10 +34,10 @@ export function parseRoles(roles) {
     return Object.freeze(Object.fromEntries(Object.entries(roles).map(([role, field]) => [role, field.trim()])));
 }
 
-/** Each type's roles by its id, from `types` (a Map or a list of {id, roles}); an unknown type has LEGACY_ROLES. */
+/** Each type's roles by its id, from `types` (a Map or a list of {id, roles}); an unknown type has none. */
 export function rolesLookup(types) {
     const byId = new Map([...types.values()].map(t => [t.id, t.roles]));
-    return typeId => byId.get(typeId) ?? LEGACY_ROLES;
+    return typeId => byId.get(typeId) ?? NO_ROLES;
 }
 
 /** The value of the field that plays `role` in `block` ({type, fields}), or undefined. */

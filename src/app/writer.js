@@ -528,7 +528,7 @@ export function followSelection(outline, selection) {
 /**
  * Mounts the Write view of a page in `container`: one entry's bullets at a
  * time, picked by section. `ctx` is as for mountWriter, with:
- *   blockInfo(id), typeName(typeId)   for naming entries, as in the builder
+ *   blockInfo(id), typeName(typeId), blockTitle(block)   for naming entries, as in the builder
  *   getSelection(), setSelection(s)   the entry shown, {si, bi, key}, kept by the app
  *   locate(marker)                    optional: shows the entry in the preview, as {entry: "si:bi"}
  */

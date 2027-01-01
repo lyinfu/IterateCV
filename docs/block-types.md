@@ -49,6 +49,11 @@ labels:
     position: Position
   zh:
     position: 职位
+# Which fields the app reads, and for what; see Roles
+roles:
+  title: FormalName
+  start: StartDate
+  end: EndDate
 # The data a new block of this type starts with, in the app, under a `title`;
 # an empty date ("") is written empty (null), since "" is no date
 skeleton:
@@ -58,6 +63,19 @@ skeleton:
   content:
     - ""
 ```
+
+#### Roles
+
+`roles` tells the app which of the type's fields it reads, so the app works whatever you call them:
+
+| Role | The app uses it for |
+| --- | --- |
+| `title` | the block's name in lists and labels, when it has no `title`; a new block's name fills it in |
+| `start` | the built-in sorts (`date`, `oldest`): newest first by `start`, or `date` for a block without one |
+| `end` | when it ended; empty while ongoing |
+| `date` | the date of a one-off, such as an award |
+
+A type without `roles` reads `FormalName`, `StartDate`, `EndDate` and `EventDate`, as before roles existed; once it declares `roles`, it has only the ones it lists. Rules you write for `sort` still name fields.
 
 ### `schema.json` (optional)
 

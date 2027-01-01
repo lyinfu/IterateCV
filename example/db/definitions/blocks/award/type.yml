@@ -1,5 +1,7 @@
 name: Award
 description: An award or achievement, one paragraph each.
+roles:
+  date: EventDate
 skeleton:
   fields:
     EventDate: ""

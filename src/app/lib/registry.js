@@ -5,7 +5,7 @@
 //
 //   blocks/<type>/template.njk     required: renders one block to HTML
 //   blocks/<type>/schema.json      optional: JSON Schema for a resolved block; its fields shape the Fields view
-//   blocks/<type>/type.yml         optional: name, description, labels, skeleton
+//   blocks/<type>/type.yml         optional: name, description, labels, skeleton, roles (see ./roles.js)
 //   themes/<theme>/theme.yml       required: name, description, and the files below
 //     extends: <theme>             optional: take what is left out from that theme
 //     pageType: cv                 the type of page it lays out; cv when left out
@@ -26,6 +26,7 @@ import { parseYaml } from './record.js';
 import { isSafeName } from './ids.js';
 import { installFilters } from './filters.js';
 import { describeFields, PARTIAL_DATE, PARTIAL_DATE_FORMAT, typedContent, typedFields } from './field-schema.js';
+import { parseRoles, rolesLookup } from './roles.js';
 
 export const DEFINITIONS_DIR = 'definitions';
 export const BUILT_IN_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', DEFINITIONS_DIR);
@@ -174,6 +175,7 @@ async function loadTypes(sources, env, ajv, errors) {
                     builtIn: source.builtIn,
                     labels: info.labels ?? {},
                     skeleton: info.skeleton ?? { fields: {}, content: [] },
+                    roles: parseRoles(info.roles),
                     schema: schema ?? null,
                     validate: schema ? ajv.compile(schema) : null,
                     fields: describeFields(schema, ajv),
@@ -316,6 +318,8 @@ export async function loadRegistry(root, { builtIn = BUILT_IN_DIR } = {}) {
         themes,
         fallbackLayout,
         errors,
+        /** A type's field roles; see ./roles.js. */
+        rolesOf: rolesLookup(types),
         /**
          * Labels for a type in a language: locale.yml's, then the type's own.
          * A label missing in `lang` comes from `fallbackLang` (the app's default), then from English.

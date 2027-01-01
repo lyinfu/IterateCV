@@ -3,6 +3,7 @@ import MarkdownIt from 'markdown-it';
 import { BASE_CSS } from './registry.js';
 import { groupContent } from './filters.js';
 import { parseSort, sortEntries } from './sort.js';
+import { roleValue } from './roles.js';
 import { BLOCKS, PAGES, Resolver, toLink } from './resolve.js';
 import { AppError } from './errors.js';
 import { PAGE_TYPES, checkCvPage } from './pages.js';
@@ -16,7 +17,7 @@ const escapeHtml = s => String(s).replace(/[&<>"']/g, c => ({
 }[c]));
 
 /** Sorts a section's entries by its `options.sort` (see ./sort.js). A bad rule keeps the written order, with a warning. */
-function sortSection(entries, options, lang, warnings, title) {
+function sortSection(entries, options, lang, rolesOf, warnings, title) {
     let keys;
     try {
         keys = parseSort(options?.sort);
@@ -24,7 +25,7 @@ function sortSection(entries, options, lang, warnings, title) {
         warnings.push(`section "${title ?? ''}": sort ${JSON.stringify(options.sort)}: ${e.message}; keeping the written order`);
         return entries;
     }
-    return sortEntries(entries, keys, lang);
+    return sortEntries(entries, keys, lang, rolesOf);
 }
 
 function errorHtml(message, attributes = '') {
@@ -124,7 +125,7 @@ export function renderPageData({ registry, config = {}, resolver }, pageId, data
                 }
             });
         }
-        entries = sortSection(entries, options, lang, warnings, title);
+        entries = sortSection(entries, options, lang, registry.rolesOf, warnings, title);
         // Block templates get `options`: the page's, overridden by the section's.
         const sectionContext = { ...context, section: { title, options, index }, options: { ...pageOptions, ...options } };
         const blocks = entries.map(entry => {
@@ -201,7 +202,7 @@ export function renderVariantsPreview({ store, registry, config = {} }, blockId,
     const variants = shownMembers(resolver.family(blockId), isArchived, [blockId, focus]).map(({ id, depth }) => ({
         id,
         depth,
-        title: blockName(resolver, id),
+        title: blockName(resolver, registry, id),
         archived: isArchived(id),
         pages: pages.filter(p => p.uses.includes(id)).map(({ id: pageId, title }) => ({ id: pageId, title })),
     }));
@@ -252,13 +253,13 @@ function previewPageData(resolver, config, blockId, sections, { theme, lang }) {
     };
 }
 
-function blockName(resolver, id) {
+function blockName(resolver, registry, id) {
     const data = resolver.record(BLOCKS, id)?.data;
     if (data?.title) {
         return String(data.title);
     }
     try {
-        return String(resolver.block(id).fields?.FormalName ?? id);
+        return String(roleValue(resolver.block(id), registry.rolesOf, 'title') ?? id);
     } catch {
         return id;
     }

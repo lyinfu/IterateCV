@@ -162,7 +162,7 @@ Block templates get the page's options merged with the section's as `options`, s
 A section's blocks are sorted by its `options.sort`:
 
 ```yaml
-sort: date                    # the default (also true): newest first by StartDate, or EventDate when there is no StartDate
+sort: date                    # the default (also true): newest first by each type's start date, or its date when there is none (see roles in block-types.md)
 sort: oldest                  # oldest first
 sort: false                   # as written (also none)
 sort: -EndDate                # by a field; "-" is descending
@@ -450,12 +450,12 @@ A theme states the page type it lays out and the contract version it follows. Th
 ### Built-in block types and field names
 
 - Built-in block types (`_profile`, `_employment`, `_education`, `_award`, `_skill`, …) use [JSON Resume](https://jsonresume.org/schema) field names as written: camelCase, `name`, `position`, `institution`, `area`, `studyType`, `startDate`, `endDate`, `date`, … so import and export round-trip. Dates are partial ISO dates; an empty `endDate` means ongoing. `content` stays IterateCV's own body (`highlights` and `summary` on export).
-- **Field roles:** a block type's `type.yml` says which fields play the roles the app needs (`title`, `start`, `end`, `date`), and the app reads roles instead of names such as `FormalName`, `StartDate` and `EventDate`. Block types of your own keep their names and declare roles; labels give any field a friendlier name in the Fields view.
+- **Field roles** (done, see [block-types.md](block-types.md#roles)): a block type's `type.yml` says which fields play the roles the app needs (`title`, `start`, `end`, `date`), and the app reads roles instead of names such as `FormalName`, `StartDate` and `EventDate`. Block types of your own keep their names and declare roles; labels give any field a friendlier name in the Fields view.
 - A theme needs built-in block types only for the templates it replaces: blocks bring their own templates, so `_default` renders block types of your own too.
 
 ### Order
 
-1. Field roles, with the app reading roles. No data changes.
+1. ~~Field roles, with the app reading roles. No data changes.~~ Done; format 3 writes `roles` into each type that has none.
 2. Page types as definitions, carrying the contract.
 3. The format 3 upgrade: `options.icv` with scoped lookup, `cv` to `_cv`.
 4. Built-in block types and `_default`.

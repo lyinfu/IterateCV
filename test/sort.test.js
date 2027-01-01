@@ -26,6 +26,19 @@ test('the built-in sorts', () => {
     assert.deepEqual(sorted(jobs, 'none'), sorted(jobs, false));
 });
 
+test('the built-in sorts read each type\'s roles', () => {
+    const rolesOf = type => ({ work: { title: 'name', start: 'startDate' }, award: { date: 'date' } })[type] ?? {};
+    const entry = (type, fields) => ({ kind: 'block', block: { type, fields } });
+    const entries = [
+        entry('work', { name: 'A', startDate: '2019' }),
+        entry('award', { name: 'B', date: '2021', startDate: '1900' }),
+        entry('work', { name: 'C', startDate: '2020', StartDate: '2030' }),
+    ];
+    const order = sort => sortEntries(entries, parseSort(sort), 'en', rolesOf).map(e => e.block.fields.name);
+    assert.deepEqual(order('date'), ['B', 'C', 'A'], 'a field outside the type\'s roles is not read');
+    assert.deepEqual(order('oldest'), ['A', 'C', 'B']);
+});
+
 test('rules: fields, direction, tie-breakers, fallbacks, where missing values go', () => {
     assert.deepEqual(sorted(jobs, '-EndDate'), ['B', 'A', 'E', 'raw', 'C', 'D'], 'text such as Present is the latest');
     assert.deepEqual(sorted(jobs, 'EndDate'), ['E', 'A', 'B', 'raw', 'C', 'D'], 'missing values go last either way');

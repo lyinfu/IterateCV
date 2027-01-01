@@ -294,14 +294,18 @@ test('API: a broken file is returned with its text and error', async t => {
 
 test('the app sandboxes the preview: never scripts together with same-origin access', async t => {
     const { call } = await serve(t);
-    const { body } = await call('/');
+    const { body } = await call('/preview.js');
+    const app = (await call('/')).body;
     const frames = [...body.matchAll(/el\("iframe", \{([^}]*)\}/g)];
     assert.equal(frames.length, 1);
     assert.match(frames[0][1], /sandbox: PREVIEW_SANDBOX \}?$/);
     // Both modes run scripts in the frame, which talks to the app by messages only.
     assert.equal(body.match(/const PREVIEW_SANDBOX = "([^"]*)";/)[1], 'allow-scripts');
-    assert.doesNotMatch(body, /\.sandbox = /, 'set once, when the frame is made');
-    assert.doesNotMatch(body, /contentDocument/, 'the app never reaches into the frame');
+    for (const source of [body, app]) {
+        assert.doesNotMatch(source, /\.sandbox = /, 'set once, when the frame is made');
+        assert.doesNotMatch(source, /contentDocument/, 'the app never reaches into the frame');
+    }
+    assert.doesNotMatch(app, /el\("iframe"/, 'the preview makes the only frame');
 });
 
 test('the app is served with the look settings in its head, defaults when left out', async t => {

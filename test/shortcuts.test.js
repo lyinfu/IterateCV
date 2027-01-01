@@ -20,9 +20,12 @@ test('shortcuts: no other modifier may be held', () => {
     assert.equal(matchesKeys(press('ArrowUp'), 'Alt+ArrowUp', mac), false);
 });
 
-test('shortcuts: letters are found by where they are, whatever the layout or Option gives', () => {
+test('shortcuts: a letter is the one typed, or where it is when no plain letter is typed', () => {
     assert.equal(matchesKeys({ ...press('s', { metaKey: true }), key: 'ы' }, 'Mod+S', mac), true, 'a Russian layout');
     assert.equal(matchesKeys({ ...press('s', { altKey: true }), key: 'ß' }, 'Alt+S', mac), true, 'Option+S on a Mac');
+    assert.equal(matchesKeys({ ...press('e', { altKey: true }), key: 'Dead' }, 'Alt+E', mac), true, 'Option+E, a dead key');
+    assert.equal(matchesKeys({ ...press('a', { ctrlKey: true }), code: 'KeyQ' }, 'Mod+A', pc), true, 'A on AZERTY, where Q is elsewhere');
+    assert.equal(matchesKeys({ ...press('a', { ctrlKey: true }), code: 'KeyQ' }, 'Mod+Q', pc), false);
 });
 
 test('shortcuts: shown as the platform writes them', () => {
@@ -35,4 +38,24 @@ test('shortcuts: shown as the platform writes them', () => {
 test('shortcuts: keys it cannot read are an error', () => {
     assert.throws(() => parseKeys('Hyper+S'), /Cannot read the keys "Hyper\+S"/);
     assert.throws(() => parseKeys('Mod+'), /Cannot read/);
+});
+
+test('shortcuts: punctuation is what it types, as any input method types it', () => {
+    const typed = (key, code, props = {}) => ({ ...press(key), code, ...props });
+    for (const key of [',', '，', '、']) {
+        assert.equal(matchesKeys(typed(key, 'Comma'), ',', mac), true, key);
+    }
+    for (const key of ['.', '．', '。']) {
+        assert.equal(matchesKeys(typed(key, 'Period'), '.', mac), true, key);
+    }
+    assert.equal(matchesKeys(typed('Process', 'Period'), '.', mac), true, 'while an input method composes');
+    assert.equal(matchesKeys(typed(',', 'KeyM'), ',', pc), true, 'on AZERTY, where comma is not on the Comma key');
+    assert.equal(matchesKeys(typed(';', 'Comma'), ',', pc), false, 'and that key types something else');
+});
+
+test('shortcuts: Shift may type punctuation, but counts for letters', () => {
+    assert.equal(matchesKeys({ ...press('.'), code: 'Comma', shiftKey: true }, '.', pc), true, 'Shift+; is . on AZERTY');
+    assert.equal(matchesKeys({ ...press(','), code: 'Comma', metaKey: true }, ',', mac), false, 'other modifiers still count');
+    assert.equal(matchesKeys(press('z', { metaKey: true, shiftKey: true }), 'Mod+Z', mac), false, 'Cmd+Shift+Z is redo');
+    assert.equal(keysLabel(',', mac), ',');
 });

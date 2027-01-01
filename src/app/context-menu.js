@@ -4,7 +4,7 @@
 // The arrow keys, Home and End, or the pointer, move through the items; Escape and Tab close the
 // menu and return the focus to what it was opened from.
 
-import { el } from '/ui.js';
+import { el, markUnavailable } from '/ui.js';
 
 // Closes the menu shown, if any; `restoreFocus` returns the focus to what it was opened from.
 let closeShown = null;
@@ -74,12 +74,7 @@ function renderItem({ label, run, title = '', disabled = false }, onRun) {
     const item = el('button', { type: 'button', role: 'menuitem', tabIndex: -1, textContent: label, title,
         onclick: () => { if (!disabled) onRun({ run }); } });
     if (disabled) {
-        item.setAttribute('aria-disabled', 'true');
-        if (title) {
-            const reason = el('span', { className: 'context-menu__reason', id: `context-menu-reason-${crypto.randomUUID()}`, textContent: title, hidden: true });
-            item.append(reason);
-            item.setAttribute('aria-describedby', reason.id);
-        }
+        markUnavailable(item, title);
     }
     return item;
 }

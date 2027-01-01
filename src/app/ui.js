@@ -9,6 +9,20 @@ export const el = (tag, props = {}, ...children) => {
     return node;
 };
 
+/**
+ * Marks a control that cannot be used now: it stays focusable, and its reason is read out with
+ * it, not only shown as its tooltip, which screen readers do not reliably read.
+ */
+export function markUnavailable(control, reason) {
+    control.setAttribute('aria-disabled', 'true');
+    if (!reason) {
+        return;
+    }
+    const note = el('span', { id: `unavailable-${crypto.randomUUID()}`, textContent: reason, hidden: true });
+    control.append(note);
+    control.setAttribute('aria-describedby', note.id);
+}
+
 export async function api(path, { method = 'GET', body } = {}) {
     const res = await fetch(path, {
         method,

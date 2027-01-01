@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import fsp from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { tempDb, writeUntilSeen } from './helpers.js';
-import { startServer } from '../src/app/lib/server.js';
+import { APP_FILES, startServer } from '../src/app/lib/server.js';
 
 async function serve(t, settings = {}) {
     const db = await tempDb();
@@ -295,17 +296,25 @@ test('API: a broken file is returned with its text and error', async t => {
 test('the app sandboxes the preview: never scripts together with same-origin access', async t => {
     const { call } = await serve(t);
     const { body } = await call('/preview.js');
-    const app = (await call('/')).body;
     const frames = [...body.matchAll(/el\("iframe", \{([^}]*)\}/g)];
     assert.equal(frames.length, 1);
     assert.match(frames[0][1], /sandbox: PREVIEW_SANDBOX \}?$/);
     // Both modes run scripts in the frame, which talks to the app by messages only.
     assert.equal(body.match(/const PREVIEW_SANDBOX = "([^"]*)";/)[1], 'allow-scripts');
-    for (const source of [body, app]) {
-        assert.doesNotMatch(source, /\.sandbox = /, 'set once, when the frame is made');
-        assert.doesNotMatch(source, /contentDocument/, 'the app never reaches into the frame');
+
+    // Every script of the app's own, as served; the vendored ones are not its code.
+    const appDir = fileURLToPath(new URL('../src/app/', import.meta.url));
+    const own = Object.entries(APP_FILES)
+        .filter(([route, file]) => /\.m?js$/.test(route) && !path.relative(appDir, file).startsWith('..'));
+    assert.ok(own.some(([route]) => route === '/sidebar.js') && own.some(([route]) => route === '/content-markdown.js'), 'lib/ files count');
+    const sources = [['/', (await call('/')).body], ...await Promise.all(own.map(async ([route]) => [route, (await call(route)).body]))];
+    for (const [route, source] of sources) {
+        assert.doesNotMatch(source, /\.sandbox\s*=/, `${route}: the sandbox is set once, when the frame is made`);
+        assert.doesNotMatch(source, /contentDocument|contentWindow\.document/, `${route}: the app never reaches into the frame`);
+        if (route !== '/preview.js') {
+            assert.doesNotMatch(source, /el\(\s*["']iframe["']|createElement\(\s*["']iframe["']/, `${route}: the preview makes the only frame`);
+        }
     }
-    assert.doesNotMatch(app, /el\("iframe"/, 'the preview makes the only frame');
 });
 
 test('the app is served with the look settings in its head, defaults when left out', async t => {

@@ -30,8 +30,8 @@ const APP_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const APP_HTML = path.join(APP_DIR, 'app.html');
 // Paged.js's `exports` hide its dist files, so they are found from its entry point.
 const PAGEDJS_DIST = path.join(path.dirname(fileURLToPath(import.meta.resolve('pagedjs'))), '..', 'dist');
-// The scripts and styles app.html loads.
-const APP_FILES = {
+// The scripts and styles app.html loads, by the path each is served at.
+export const APP_FILES = {
     '/app.css': path.join(APP_DIR, 'app.css'),
     '/actions.js': path.join(APP_DIR, 'actions.js'),
     '/builder.js': path.join(APP_DIR, 'builder.js'),

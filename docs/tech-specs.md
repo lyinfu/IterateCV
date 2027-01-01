@@ -8,6 +8,7 @@
 ├── src/app/
 │   ├── app.html          the management UI
 │   ├── app.css           its styles
+│   ├── actions.js        the action registry: actions declared once, listed by id where they show
 │   ├── ui.js             the DOM and server helpers app.html and its modules share
 │   ├── builder.js        the page builder, loaded by app.html
 │   ├── cleanup.js        the Retire and Trash tools
@@ -371,9 +372,10 @@ An operation that changes files beyond the open one is planned first, as a chang
 
 `app.html` holds the markup and the core: opening, editing and saving a file, the actions on it, and the tools. Everything else is a browser module with no build step:
 
-- **Shared:** `ui.js` (DOM and server helpers), `state.js` (the one `state` object), `records.js` (wikilinks, record identity). They import nothing of the app.
+- **Shared:** `ui.js` (DOM and server helpers), `state.js` (the one `state` object), `records.js` (wikilinks, record identity), `actions.js` (the action registry). They import nothing of the app.
 - **Features:** `preview.js`, `sidebar.js`, `panels.js`, `compare.js`, `cleanup.js`. A feature imports shared modules and, where it builds on one, a feature listed before it; it never imports one listed after it, so there are no cycles. What it needs from the core it is given once, through its `connect…(ctx)`, called in `app.html`.
 - **Views:** `builder.js`, `writer.js`, `form.js` mount on a container with `mount…(container, ctx)`, and edit the editor's text through `ctx`. Their logic is in exported pure functions, tested in `test/`.
+- **Actions:** an action is declared once, in `app.html`'s `fileActions`: its label, title, `run`, `when` (whether it applies to a file) and `unavailable` (why it cannot run now: it shows disabled, the reason as its tooltip). The toolbar, its Links menu and the sidebar's menu each list theirs by id, so where an action shows is the choice of the place, and adding one to another place is one id.
 
 ### API
 

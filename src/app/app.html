@@ -67,6 +67,7 @@
 import { $, el, api, banner } from "/ui.js";
 import { link, sameRecord } from "/records.js";
 import { state } from "/state.js";
+import { actionRegistry } from "/actions.js";
 import {
   connectSidebar, copyLink, listedItem, loadLists, locateInSidebar, recordVisit, renderLists,
 } from "/sidebar.js";
@@ -84,7 +85,7 @@ import {
 } from "/panels.js";
 
 connectSidebar({
-  openRecord, compareShown, compareWith, setCompareSide, fileActionItem, listedRecord, replacementProblem,
+  openRecord, compareShown, compareWith, setCompareSide, sidebarFileActions, replacementProblem,
   replacingBlock: () => replacing,
 });
 
@@ -322,35 +323,6 @@ function fileLink(text, { collection, id }, props = {}) {
   return el("button", { type: "button", className: "file-link", textContent: text, onclick: () => openRecord(collection, id), ...props });
 }
 
-/** The Links menu's items for the open file; an item that cannot run now says why. */
-function linkActions(o, archived) {
-  const item = (label, run, title, unavailable) => ({ label, run, title: unavailable || title, disabled: !!unavailable });
-  if (o.collection === "pages") {
-    const portable = hasReferences(o);
-    return [
-      ...(archived ? [] : [
-        item(portable ? "Refresh references" : "Add references", refreshReferences,
-          "Keep the links, and carry up-to-date copies of the blocks, so the page also renders where they are missing"),
-        item("Remove references", removeReferences, "Take the copies of the blocks out; the page keeps its links",
-          !portable && "This page has no references"),
-      ]),
-      item("Unlink blocks", unlinkBlocks, "Write every block into the page: it renders as now and no longer changes when they do"),
-    ];
-  }
-  if (archived) return [];
-  const users = [
-    ...(o.record.usedBy?.pages ?? []).map(id => ({ collection: "pages", id })),
-    ...(o.record.usedBy?.blocks ?? []).map(id => ({ collection: "blocks", id })),
-  ];
-  const usedByActive = users.some(user => !listedRecord(user)?.archived);
-  return [
-    item("Push into uses", pushBlock, "Review moving this block's fields into the pages and variants that use it, then deleting it",
-      !users.length && "Nothing uses this block"),
-    item("Replace with…", replaceBlock, "Compare this block with another, then review pointing what uses it at that one",
-      !usedByActive && "Nothing active uses this block"),
-  ];
-}
-
 function renderToolbar() {
   const o = state.open;
   const bar = $("#toolbar");
@@ -370,18 +342,15 @@ function renderToolbar() {
     { className: "primary split-arrow", id: "save-menu", disabled: !state.dirty, title: "More ways to save", ariaLabel: "More ways to save", ariaHasPopup: "menu" });
   bar.append(el("span", { className: "split-button" }, btn("Save", save, { className: "primary", id: "save", disabled: !state.dirty, title: "⌘S" }), saveMenu));
   bar.append(btn("Revert", () => openRecord(o.collection, o.id, { force: true })));
-  const action = key => fileActionButton(key, o);
-  bar.append(action("duplicate"));
-  if (o.collection === "blocks") bar.append(action("newVariant"));
-  const links = linkActions(o, archived);
+  const openFile = { ...o, archived };
+  bar.append(...fileActions.buttons(["duplicate", "newVariant"], openFile));
+  const links = fileActions.items(LINKS_MENU, openFile);
   if (links.length) {
     const linksButton = btn("Links ▾", () => showSplitMenu(linksButton, [links]), {
       title: "Change how this file links to blocks and pages", ariaHasPopup: "menu" });
     bar.append(linksButton);
   }
-  if (o.collection === "blocks") bar.append(action("copyLink"));
-  bar.append(action(archived ? "unarchive" : "archive"));
-  bar.append(action("remove"));
+  bar.append(...fileActions.buttons(["copyLink", "archive", "unarchive", "remove"], openFile));
 }
 
 function renderWork() {
@@ -857,15 +826,45 @@ async function newVariant(target) {
 
 // ---------- file actions
 
-// What can be done to a file, from the toolbar for the open one and from the sidebar's menu for any.
-const FILE_ACTIONS = {
-  duplicate: { label: "Duplicate", title: "Save a copy of this file under a new id", run: duplicate },
-  newVariant: { label: "New variant", title: "A new block that uses this one", run: newVariant },
-  copyLink: { label: "Copy link", title: "Copy the link that uses this block", run: target => copyLink(target.id) },
-  archive: { label: "Archive", title: "Retire this file: it is kept, still works where it is used, opens read-only, and leaves the sidebar's daily view", run: target => setArchived(target, true) },
-  unarchive: { label: "Unarchive", title: "Make this file active again, so it can be changed", run: target => setArchived(target, false) },
-  remove: { label: "Delete", title: "Delete this file", run: remove },
-};
+// What can be done to a file (see /actions.js). The file is {collection, id, archived}, and, for the
+// open file, its `record`: the Links menu's actions are for the open file only.
+const isPage = file => file.collection === "pages";
+const isBlock = file => file.collection === "blocks";
+const isActive = file => !file.archived;
+const usersOf = file => [
+  ...(file.record?.usedBy?.pages ?? []).map(id => ({ collection: "pages", id })),
+  ...(file.record?.usedBy?.blocks ?? []).map(id => ({ collection: "blocks", id })),
+];
+
+const fileActions = actionRegistry([
+  { id: "duplicate", label: "Duplicate", title: "Save a copy of this file under a new id", run: duplicate },
+  { id: "newVariant", label: "New variant", title: "A new block that uses this one", when: isBlock, run: newVariant },
+  { id: "copyLink", label: "Copy link", title: "Copy the link that uses this block", when: isBlock, run: file => copyLink(file.id) },
+  { id: "archive", label: "Archive", title: "Retire this file: it is kept, still works where it is used, opens read-only, and leaves the sidebar's daily view",
+    when: isActive, run: file => setArchived(file, true) },
+  { id: "unarchive", label: "Unarchive", title: "Make this file active again, so it can be changed", when: file => !isActive(file), run: file => setArchived(file, false) },
+  { id: "remove", label: "Delete", title: "Delete this file", run: remove },
+  { id: "refreshReferences", label: file => hasReferences(file) ? "Refresh references" : "Add references",
+    title: "Keep the links, and carry up-to-date copies of the blocks, so the page also renders where they are missing",
+    when: file => isPage(file) && isActive(file), run: () => refreshReferences() },
+  { id: "removeReferences", label: "Remove references", title: "Take the copies of the blocks out; the page keeps its links",
+    when: file => isPage(file) && isActive(file), unavailable: file => !hasReferences(file) && "This page has no references", run: () => removeReferences() },
+  { id: "unlinkBlocks", label: "Unlink blocks", title: "Write every block into the page: it renders as now and no longer changes when they do",
+    when: isPage, run: () => unlinkBlocks() },
+  { id: "pushBlock", label: "Push into uses", title: "Review moving this block's fields into the pages and variants that use it, then deleting it",
+    when: file => isBlock(file) && isActive(file), unavailable: file => !usersOf(file).length && "Nothing uses this block", run: () => pushBlock() },
+  { id: "replaceBlock", label: "Replace with…", title: "Compare this block with another, then review pointing what uses it at that one",
+    when: file => isBlock(file) && isActive(file),
+    unavailable: file => !usersOf(file).some(user => !listedRecord(user)?.archived) && "Nothing active uses this block", run: () => replaceBlock() },
+]);
+
+const LINKS_MENU = ["refreshReferences", "removeReferences", "unlinkBlocks", "pushBlock", "replaceBlock"];
+
+/** The sections of file actions in the sidebar's menu for a listed file. */
+function sidebarFileActions(target) {
+  const file = { ...target, archived: listedRecord(target)?.archived ?? null };
+  return [["copyLink"], ["duplicate", "newVariant"], ["archive", "unarchive", "remove"]].map(ids => fileActions.items(ids, file));
+}
 
 /** The sidebar's entry for a file, as last listed. */
 function listedRecord({ collection, id }) {
@@ -916,16 +915,6 @@ async function setArchived(target, archived) {
   } catch (e) {
     banner(e.message, { error: true, actions: e.status === 409 ? [["Try again", () => setArchived(target, archived)]] : [] });
   }
-}
-
-function fileActionButton(key, target) {
-  const { label, title, run } = FILE_ACTIONS[key];
-  return el("button", { textContent: label, title, onclick: () => run(target) });
-}
-
-function fileActionItem(key, target) {
-  const { label, title, run } = FILE_ACTIONS[key];
-  return { label, title, run: () => run(target) };
 }
 
 // ---------- tools

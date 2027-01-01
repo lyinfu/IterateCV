@@ -330,9 +330,7 @@ function sidebarMenu(item) {
           ...(app.replacingBlock() ? [] : [{ label: "Set as left", run: () => app.setCompareSide("left", target) }]),
           { label: "Set as right", run: () => app.setCompareSide("right", target) }] }]
       : [{ label: "Compare with…", title: "Open Compare with this file on the left", run: () => app.compareWith(target) }],
-    isBlock ? [app.fileActionItem("copyLink", target)] : [],
-    [app.fileActionItem("duplicate", target), isBlock && app.fileActionItem("newVariant", target)].filter(Boolean),
-    [app.fileActionItem(app.listedRecord(target)?.archived ? "unarchive" : "archive", target), app.fileActionItem("remove", target)],
+    ...app.sidebarFileActions(target),
   ];
 }
 

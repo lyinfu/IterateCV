@@ -33,6 +33,7 @@ const PAGEDJS_DIST = path.join(path.dirname(fileURLToPath(import.meta.resolve('p
 // The scripts and styles app.html loads.
 const APP_FILES = {
     '/app.css': path.join(APP_DIR, 'app.css'),
+    '/actions.js': path.join(APP_DIR, 'actions.js'),
     '/builder.js': path.join(APP_DIR, 'builder.js'),
     '/context-menu.js': path.join(APP_DIR, 'context-menu.js'),
     '/cleanup.js': path.join(APP_DIR, 'cleanup.js'),

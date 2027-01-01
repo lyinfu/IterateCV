@@ -21,7 +21,7 @@ button { font: inherit; color: inherit; background: var(--panel); border: 1px so
          border-radius: 5px; padding: 4px 10px; cursor: pointer; }
 button:hover { border-color: var(--muted); }
 button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
-button:disabled { opacity: .5; cursor: default; }
+button:disabled, button[aria-disabled="true"] { opacity: .5; cursor: default; }
 select, input { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line);
                 border-radius: 5px; padding: 3px 6px; }
 

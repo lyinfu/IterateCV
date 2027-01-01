@@ -1,0 +1,47 @@
+// Actions, declared once: what each does and when it applies. Where one shows is the
+// choice of each place that lists actions (the toolbar, a menu), which names them by id.
+//
+// An action is {id, label, title, run(target), when?(target), unavailable?(target)}:
+// `when` false leaves it out; `unavailable` says why it cannot run now, and it is shown
+// disabled with that reason as its title. `label` and `title` may be functions of the target.
+import { el } from '/ui.js';
+
+const textOf = (value, target) => (typeof value === 'function' ? value(target) : value);
+
+export function actionRegistry(actions) {
+    const byId = new Map(actions.map(action => [action.id, action]));
+
+    /** The actions `ids` names that apply to `target`, as menu items ({label, title, disabled, run}). */
+    function items(ids, target) {
+        return ids.flatMap(id => {
+            const action = byId.get(id);
+            if (!action) {
+                throw new Error(`No action "${id}"`);
+            }
+            if (action.when && !action.when(target)) {
+                return [];
+            }
+            const reason = action.unavailable?.(target) || '';
+            return [{
+                id,
+                label: textOf(action.label, target),
+                title: reason || textOf(action.title, target),
+                disabled: !!reason,
+                run: () => action.run(target),
+            }];
+        });
+    }
+
+    /** The same, as buttons: one that cannot run stays focusable, and its title says why. */
+    function buttons(ids, target) {
+        return items(ids, target).map(({ label, title, disabled, run }) => {
+            const button = el('button', { textContent: label, title, onclick: () => { if (!disabled) run(); } });
+            if (disabled) {
+                button.setAttribute('aria-disabled', 'true');
+            }
+            return button;
+        });
+    }
+
+    return { items, buttons, ids: () => [...byId.keys()] };
+}

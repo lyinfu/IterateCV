@@ -131,6 +131,79 @@ export function bulletAt(markdown, offset) {
     return { text: parts.map(p => p.trim()).filter(Boolean).join(' '), items };
 }
 
+/** Where the bullet starting at line `at` ends: after its own lines and the bullets under it, blank lines left out. */
+function bulletEnd(lines, at) {
+    const width = indentWidth(BULLET.exec(lines[at])[1]);
+    let end = at + 1;
+    for (; end < lines.length; end++) {
+        const next = BULLET.exec(lines[end]);
+        if (next && indentWidth(next[1]) <= width) {
+            break;
+        }
+    }
+    while (end > at + 1 && !lines[end - 1].trim()) {
+        end--;
+    }
+    return end;
+}
+
+/** The line of the bullet beside the one at `at`, under the same heading, `step` -1 above or 1 below; -1 for none. */
+function siblingOf(lines, at, step) {
+    const width = indentWidth(BULLET.exec(lines[at])[1]);
+    const from = step < 0 ? at - 1 : bulletEnd(lines, at);
+    for (let i = from; i >= 0 && i < lines.length; i += step) {
+        const bullet = BULLET.exec(lines[i]);
+        if (!bullet) {
+            continue;
+        }
+        const w = indentWidth(bullet[1]);
+        if (w < width) {
+            return -1;
+        }
+        if (w === width) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+/**
+ * Moves the bullet the selection is in, with the lines and bullets under it, past the one
+ * above it (`step` -1) or below it (1), under the same heading. The result is the text to
+ * put in place of from..to, and where the selection goes; null when it cannot move, or the
+ * selection spans more than one bullet.
+ */
+export function moveBullet(markdown, start, end, step) {
+    const lines = markdown.split('\n');
+    const lineOf = offset => markdown.slice(0, offset).split('\n').length - 1;
+    const offsetOf = line => lines.slice(0, line).reduce((n, l) => n + l.length + 1, 0);
+    let at = lineOf(start);
+    if (!lines[at].trim()) {
+        return null;
+    }
+    while (at >= 0 && !BULLET.test(lines[at])) {
+        at--;
+    }
+    if (at < 0 || lineOf(end) >= bulletEnd(lines, at)) {
+        return null;
+    }
+    const sibling = siblingOf(lines, at, step);
+    if (sibling < 0) {
+        return null;
+    }
+    const [first, second] = step < 0 ? [sibling, at] : [at, sibling];
+    const firstEnd = bulletEnd(lines, first);
+    const secondEnd = bulletEnd(lines, second);
+    const text = [...lines.slice(second, secondEnd), ...lines.slice(firstEnd, second), ...lines.slice(first, firstEnd)].join('\n');
+    const from = offsetOf(first);
+    const to = offsetOf(secondEnd - 1) + lines[secondEnd - 1].length;
+    const movedFrom = offsetOf(at);
+    const movedTo = step < 0
+        ? from
+        : from + lines.slice(second, secondEnd).join('\n').length + 1 + lines.slice(firstEnd, second).reduce((n, l) => n + l.length + 1, 0);
+    return { from, to, text, start: start - movedFrom + movedTo, end: end - movedFrom + movedTo };
+}
+
 /** How many items `content` shows in the CV: hidden headings and their items don't count. */
 export function shownItemCount(content) {
     return content.reduce((n, item) => {

@@ -40,6 +40,7 @@ const APP_FILES = {
     '/form.js': path.join(APP_DIR, 'form.js'),
     '/field-schema.js': path.join(APP_DIR, 'lib', 'field-schema.js'),
     '/line-diff.js': path.join(APP_DIR, 'lib', 'line-diff.js'),
+    '/panels.js': path.join(APP_DIR, 'panels.js'),
     '/paged-preview.js': path.join(APP_DIR, 'paged-preview.js'),
     '/preview-overlay.js': path.join(APP_DIR, 'preview-overlay.js'),
     '/preview-frame.js': path.join(APP_DIR, 'preview-frame.js'),

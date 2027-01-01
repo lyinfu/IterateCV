@@ -21,14 +21,15 @@ export async function loadAppModules() {
         '/line-diff.js': pathToFileURL(path.join(APP_DIR, 'lib', 'line-diff.js')).href,
         '/field-schema.js': pathToFileURL(path.join(APP_DIR, 'lib', 'field-schema.js')).href,
         '/section-lines.js': pathToFileURL(path.join(APP_DIR, 'lib', 'section-lines.js')).href,
-        '/context-menu.js': pathToFileURL(path.join(APP_DIR, 'context-menu.js')).href,
+        '/ui.js': pathToFileURL(path.join(APP_DIR, 'ui.js')).href,
+        '/context-menu.js': pathToFileURL(path.join(dir, 'context-menu.mjs')).href,
         '/builder.js': pathToFileURL(path.join(dir, 'builder.mjs')).href,
         '/writer.js': pathToFileURL(path.join(dir, 'writer.mjs')).href,
         '/review.js': pathToFileURL(path.join(dir, 'review.mjs')).href,
         '/diff-view.js': pathToFileURL(path.join(dir, 'diff-view.mjs')).href,
         '/form.js': pathToFileURL(path.join(dir, 'form.mjs')).href,
     };
-    for (const name of ['builder', 'writer', 'review', 'diff-view', 'form']) {
+    for (const name of ['context-menu', 'builder', 'writer', 'review', 'diff-view', 'form']) {
         const source = await fsp.readFile(path.join(APP_DIR, `${name}.js`), 'utf8');
         const linked = source.replace(/from '(\/[^']+)'/g, (match, url) => `from ${JSON.stringify(urls[url] ?? url)}`);
         await fsp.writeFile(path.join(dir, `${name}.mjs`), linked);

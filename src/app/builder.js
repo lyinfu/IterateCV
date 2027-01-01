@@ -6,6 +6,7 @@
 import * as yaml from '/vendor/js-yaml.mjs';
 import { showContextMenu } from '/context-menu.js';
 import { locate } from '/section-lines.js';
+import { el } from '/ui.js';
 
 export { locate };
 
@@ -57,16 +58,6 @@ export function isExtractable(entry) {
 export const isWritable = entry => isMapping(entry) && !('raw' in entry);
 
 // ---------- the view
-
-const el = (tag, props = {}, ...children) => {
-    const node = Object.assign(document.createElement(tag), props);
-    for (const c of children) {
-        if (c !== null && c !== undefined && c !== false) {
-            node.append(c);
-        }
-    }
-    return node;
-};
 
 const short = (text, n = 70) => {
     const s = String(text ?? '').replace(/\s+/g, ' ').trim();

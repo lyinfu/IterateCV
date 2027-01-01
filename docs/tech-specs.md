@@ -8,6 +8,7 @@
 ├── src/app/
 │   ├── app.html          the management UI
 │   ├── app.css           its styles
+│   ├── ui.js             the DOM and server helpers app.html and its modules share
 │   ├── builder.js        the page builder, loaded by app.html
 │   ├── context-menu.js   the sidebar's context menu and the menus of Tools ▾ and Save ▾, loaded by app.html
 │   ├── diff-view.js      line diffs, side by side or inline, for the review and Compare

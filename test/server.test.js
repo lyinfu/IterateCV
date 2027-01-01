@@ -328,6 +328,7 @@ test('the app\'s own files are served with the type their extension names', asyn
     const { port } = await serve(t);
     const typeOf = async file => (await fetch(`http://127.0.0.1:${port}${file}`)).headers.get('content-type');
     assert.equal(await typeOf('/app.css'), 'text/css; charset=utf-8');
+    assert.equal(await typeOf('/ui.js'), 'text/javascript; charset=utf-8');
     assert.equal(await typeOf('/vendor/js-yaml.mjs'), 'text/javascript; charset=utf-8', 'modules need a JavaScript type to load');
 });
 

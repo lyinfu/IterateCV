@@ -47,6 +47,7 @@ const APP_FILES = {
     '/review.js': path.join(APP_DIR, 'review.js'),
     '/section-lines.js': path.join(APP_DIR, 'lib', 'section-lines.js'),
     '/top-level-key.js': path.join(APP_DIR, 'lib', 'top-level-key.js'),
+    '/ui.js': path.join(APP_DIR, 'ui.js'),
     '/writer.js': path.join(APP_DIR, 'writer.js'),
     '/vendor/js-yaml.mjs': fileURLToPath(import.meta.resolve('js-yaml')), // its ESM build,
     '/vendor/paged.polyfill.js': path.join(PAGEDJS_DIST, 'paged.polyfill.js'),

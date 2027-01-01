@@ -4,11 +4,7 @@
 // The arrow keys, Home and End, or the pointer, move through the items; Escape and Tab close the
 // menu and return the focus to what it was opened from.
 
-const el = (tag, props = {}, ...children) => {
-    const node = Object.assign(document.createElement(tag), props);
-    node.append(...children);
-    return node;
-};
+import { el } from '/ui.js';
 
 // Closes the menu shown, if any; `restoreFocus` returns the focus to what it was opened from.
 let closeShown = null;

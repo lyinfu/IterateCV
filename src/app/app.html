@@ -63,14 +63,9 @@
 <dialog id="dialog" aria-labelledby="dialog-title"><form method="dialog" id="dialog-form"></form></dialog>
 <dialog id="review" class="review"></dialog>
 
-<script>
-"use strict";
-const $ = sel => document.querySelector(sel);
-const el = (tag, props = {}, ...children) => {
-  const node = Object.assign(document.createElement(tag), props);
-  for (const c of children) node.append(c);
-  return node;
-};
+<script type="module">
+import { $, el, api, banner } from "/ui.js";
+
 const link = id => `[[${id}.icv]]`;
 /** The id a wikilink such as "[[some-block.icv]]" names; "" for none. */
 const linkedId = text => (text || "").replace(/^\s*\[\[|\]\]\s*$/g, "").split("|")[0].replace(/\.icv(\.md)?$/, "");
@@ -123,28 +118,6 @@ const state = {
   locateMessage: null,
 };
 
-async function api(path, { method = "GET", body } = {}) {
-  const res = await fetch(path, {
-    method,
-    headers: body ? { "content-type": "application/json" } : {},
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    const err = new Error(data.error || res.statusText);
-    err.status = res.status; err.details = data.details;
-    throw err;
-  }
-  return data;
-}
-
-function banner(text, { error = false, actions = [] } = {}) {
-  const b = $("#banner");
-  b.replaceChildren();
-  b.classList.toggle("err", error);
-  if (!text) return;
-  b.append(el("span", { textContent: text }), ...actions.map(([label, fn]) => el("button", { textContent: label, onclick: fn })));
-}
 
 // ---------- sidebar
 

@@ -11,7 +11,8 @@ import { dumpYaml, parseLink, parseYaml } from '/builder.js';
 import { isPlainNumber, PARTIAL_DATE } from '/field-schema.js';
 import { entryKeyLines, locate } from '/section-lines.js';
 import { spliceTopLevelKey, topLevelKeyLines } from '/top-level-key.js';
-import { el, mountEntryPicker, readEntry, readYaml, withEntryKey } from '/writer.js';
+import { mountEntryPicker, readEntry, readYaml, withEntryKey } from '/writer.js';
+import { el } from '/ui.js';
 
 // A page's keys, in the order its schema lists them, so a key written anew goes where it would be expected.
 const PAGE_KEY_ORDER = ['type', 'title', 'lang', 'remarks', 'options', 'sections', 'references', 'fields', 'metadata'];

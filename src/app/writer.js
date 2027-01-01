@@ -10,6 +10,7 @@ import { spliceTopLevelKey } from '/top-level-key.js';
 import {
     BULLET, bulletAt, contentToMarkdown, markdownToContent, sameContent, shownItemCount, writableContent,
 } from '/content-markdown.js';
+import { el } from '/ui.js';
 
 // ---------- editing keys
 
@@ -205,12 +206,6 @@ export function entryContent(si, bi) {
 }
 
 // ---------- the view
-
-export const el = (tag, props = {}, ...children) => {
-    const node = Object.assign(document.createElement(tag), props);
-    node.append(...children.filter(c => c !== null && c !== undefined && c !== false));
-    return node;
-};
 
 /** The YAML after typing `markdown` in the view, or null when it stays as it is (or cannot be read). */
 export function yamlAfterTyping(text, markdown, target = blockContent) {

@@ -4,16 +4,11 @@
 // that is all added or all removed. In split and inline, the changed words of a changed line are marked.
 // Long runs of unchanged lines fold into one row.
 import { changedWords, foldUnchanged, sideBySide } from '/line-diff.js';
+import { el } from '/ui.js';
 
 const SIGNS = { added: '+', removed: '−', same: ' ' };
 // What a screen reader says for a line's sign, which only shows the state by its shape and colour.
 const SPOKEN_STATES = { added: 'added', removed: 'removed', same: '' };
-
-const el = (tag, props = {}, ...children) => {
-    const node = Object.assign(document.createElement(tag), props);
-    node.append(...children);
-    return node;
-};
 
 function skippedRow({ count }) {
     return el('div', { className: 'diff-row diff-row--skipped', textContent: `⋯ ${count} unchanged line${count === 1 ? '' : 's'}` });

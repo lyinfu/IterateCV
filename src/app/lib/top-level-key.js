@@ -21,6 +21,13 @@ function keyRange(lines, key) {
     return { start, end };
 }
 
+/** The lines of a top-level key, as written; none when it is not there. */
+export function topLevelKeyLines(source, key) {
+    const lines = source.split('\n');
+    const range = keyRange(lines, key);
+    return range ? lines.slice(range.start, range.end) : [];
+}
+
 /** Where a missing key goes: before the first of `keys` there, and the comments right above it; -1 when none is. */
 function insertionLine(lines, keys) {
     const starts = keys.map(key => keyRange(lines, key)?.start).filter(start => start !== undefined);

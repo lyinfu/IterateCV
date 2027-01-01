@@ -158,6 +158,25 @@ test('form: a page entry\'s fields are rewritten alone', () => {
     assert.match(form.entryFields(0, 0).read('sections: [[').problem, /Fields view/);
 });
 
+test('form: only the fields that changed are rewritten, the others and comments as written', () => {
+    const written = ['fields:', '  Phone: 007', '  # keep: confirmed with HR', '  Version: 1.50', '  Employer: Old', '  Big: 12345678901234567890'];
+    const data = { Phone: 7, Version: 1.5, Employer: 'Old', Big: 12345678901234567890 };
+    assert.deepEqual(form.fieldsLines({ ...data, Employer: 'New' }, written), written.with(4, '  Employer: New'));
+    assert.deepEqual(form.fieldsLines(form.withField({ ...data }, 'Start', null, ['Phone', 'Start', 'Version']), written),
+        ['fields:', '  Phone: 007', '  Start:', '  # keep: confirmed with HR', '  Version: 1.50', '  Employer: Old', '  Big: 12345678901234567890'],
+        'a new field goes where it is in the mapping, before the comment of the field after it');
+    const { Version, ...withoutVersion } = data;
+    assert.deepEqual(form.fieldsLines(withoutVersion, written), written.toSpliced(3, 1), 'a removed field leaves the comment above it');
+    assert.deepEqual(form.fieldsLines({ A: 2 }, ['fields: { A: 1 }']), ['fields:', '  A: 2'], 'written inline, the mapping is written anew');
+    assert.deepEqual(form.fieldsLines({}, written), ['fields: {}']);
+});
+
+test('form: a page entry\'s fields keep what did not change', () => {
+    const page = 'type: cv\nsections:\n  - blocks:\n      - type: award\n        fields:\n          Code: 0x10\n          Title: Old\n';
+    assert.equal(form.entryFields(0, 0).write(page, { Code: 16, Title: 'New' }),
+        'type: cv\nsections:\n  - blocks:\n      - type: award\n        fields:\n          Code: 0x10\n          Title: New\n');
+});
+
 test('form: the page\'s picker says what each entry has of its own', () => {
     assert.equal(form.entryFieldsState({ use: '[[a.icv]]' }), 'inherited');
     assert.equal(form.entryFieldsState({ use: '[[a.icv]]', fields: { A: 1, B: 2 } }), '2 own fields');

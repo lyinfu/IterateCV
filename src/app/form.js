@@ -7,10 +7,10 @@
 // In a variant, or an entry that uses a block, each field is in one of three
 // states: inherited (not written here), its own value, or its own empty value,
 // which overrides the inherited one with nothing.
-import { dumpYaml, parseLink } from '/builder.js';
+import { dumpYaml, parseLink, parseYaml } from '/builder.js';
 import { isPlainNumber, PARTIAL_DATE } from '/field-schema.js';
-import { locate } from '/section-lines.js';
-import { spliceTopLevelKey } from '/top-level-key.js';
+import { entryKeyLines, locate } from '/section-lines.js';
+import { spliceTopLevelKey, topLevelKeyLines } from '/top-level-key.js';
 import { el, mountEntryPicker, readEntry, readYaml, withEntryKey } from '/writer.js';
 
 // A page's keys, in the order its schema lists them, so a key written anew goes where it would be expected.
@@ -19,23 +19,69 @@ const PAGE_KEY_ORDER = ['type', 'title', 'lang', 'remarks', 'options', 'sections
 const isMapping = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isEmpty = v => v === undefined || v === null || v === '';
 const sameData = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const mappingOf = text => {
+    try {
+        return parseYaml(text);
+    } catch {
+        return null;
+    }
+};
 
 // ---------- writing fields
 
-/** The YAML lines of `fields`, or none to remove the key; an empty value is written `Name:`, as overrides usually are. */
-export function fieldsLines(fields) {
+/**
+ * The YAML lines of `fields`, or none to remove the key; an empty value is
+ * written `Name:`, as overrides usually are. Given `written`, the key's lines
+ * as they are, only the fields that changed are rewritten: the others, and
+ * comments, stay as written.
+ */
+export function fieldsLines(fields, written = []) {
     if (fields === undefined) {
         return [];
     }
+    return splicedFieldsLines(fields, written) ?? dumpedFieldsLines(fields);
+}
+
+function fieldLines(name, value) {
+    const dumped = dumpYaml({ [name]: value }).replace(/\s+$/, '').split('\n');
+    return value === null ? dumped.map(line => line.replace(/: null$/, ':')) : dumped;
+}
+
+function dumpedFieldsLines(fields) {
     const entries = Object.entries(fields);
     if (!entries.length) {
         return ['fields: {}'];
     }
-    const lines = entries.flatMap(([name, value]) => {
-        const dumped = dumpYaml({ [name]: value }).replace(/\s+$/, '').split('\n');
-        return value === null ? dumped.map(line => line.replace(/: null$/, ':')) : dumped;
-    });
+    const lines = entries.flatMap(([name, value]) => fieldLines(name, value));
     return ['fields:', ...lines.map(line => `  ${line}`)];
+}
+
+/** `written` with only the fields that changed rewritten; null when it is not a block mapping, or the result would not read as `fields`. */
+function splicedFieldsLines(fields, written) {
+    const [head, ...children] = written;
+    const indent = children.find(line => /^\s+[^\s#]/.test(line))?.search(/\S/);
+    const isComment = line => /^\s*(#.*)?$/.test(line);
+    if (!/^fields\s*:\s*(#.*)?$/.test(head ?? '') || !indent || !Object.keys(fields).length
+        || children.some(line => !isComment(line) && !line.startsWith(' '.repeat(indent)))) {
+        return null;
+    }
+    let body = children.map(line => line.slice(Math.min(indent, line.search(/\S|$/)))).join('\n');
+    const was = mappingOf(body);
+    if (!was) {
+        return null;
+    }
+    const names = Object.keys(fields);
+    for (const name of new Set([...Object.keys(was), ...names])) {
+        const kept = Object.hasOwn(fields, name);
+        if (kept === Object.hasOwn(was, name) && sameData(was[name], fields[name])) {
+            continue;
+        }
+        const later = names.slice(names.indexOf(name) + 1);
+        body = spliceTopLevelKey(body, name, kept ? fieldLines(name, fields[name]) : [], { before: later });
+    }
+    const lines = [head, ...body.replace(/\s+$/, '').split('\n').map(line => (line ? ' '.repeat(indent) + line : line))];
+    const read = mappingOf(lines.join('\n'))?.fields;
+    return isMapping(read) && sameData(read, fields) && sameData(Object.keys(read), names) ? lines : null;
 }
 
 /**
@@ -115,7 +161,7 @@ export const itemFromInput = (text, descriptor, original) => (text === '' ? '' :
 export const blockFields = {
     subject: 'variant',
     read: text => readYaml(text, 'Fields'),
-    write: (text, fields) => spliceTopLevelKey(text, 'fields', fieldsLines(fields), { before: ['content', 'metadata'] }),
+    write: (text, fields) => spliceTopLevelKey(text, 'fields', fieldsLines(fields, topLevelKeyLines(text, 'fields')), { before: ['content', 'metadata'] }),
     line: text => text.split('\n').findIndex(line => /^fields\s*:/.test(line)),
 };
 
@@ -124,7 +170,7 @@ export function entryFields(si, bi) {
     return {
         subject: 'entry',
         read: text => readEntry(text, si, bi, { shown: 'fields', view: 'Fields' }),
-        write: (text, fields) => withEntryKey(text, si, bi, 'fields', fields, fieldsLines(fields), { before: ['content'] }),
+        write: (text, fields) => withEntryKey(text, si, bi, 'fields', fields, fieldsLines(fields, entryKeyLines(text, si, bi, 'fields')), { before: ['content'] }),
         line: text => locate(text, si, bi),
     };
 }

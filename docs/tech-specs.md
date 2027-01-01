@@ -113,37 +113,39 @@ In the app, **New variant** creates one, and the sidebar lists variants under th
 
 ## Pages
 
-A page has a `type`, which names its **page type**: what the page is and how it is rendered. Page types are definitions, see [page-types.md](page-types.md). The app's own is `_cv`, which pages still name by its earlier name `cv` until format 3; a page of a type that no definition has is listed but cannot be rendered. These keys are shared by every page type, and each type adds its own (`_cv` adds `sections`); the doctor reports any other:
+A page has a `type`, which names its **page type**: what the page is and how it is rendered. Page types are definitions, see [page-types.md](page-types.md). The app's own is `_cv`; a page of a type that no definition has is listed but cannot be rendered. These keys are shared by every page type, and each type adds its own (`_cv` adds `sections`); the doctor reports any other:
 
 | Key | |
 | --- | --- |
-| `type` | the page type: `_cv` (or `cv`) |
+| `type` | the page type: `_cv` |
 | `title` | a human-readable name |
 | `lang` | language code (`en`, `zh`, …), for labels, month names and `<html lang>`; defaults to `general.defaultLang` in `config.yaml` |
 | `remarks` | your notes |
 | `fields` | reserved for the page's own content (a letter's recipient, say), checked by its page type; a CV has none yet |
 | `references` | copies that make the page portable, below |
-| `options` | how the page renders: `theme` for the app, anything else for templates |
+| `options` | how the page renders: under `icv` what the app reads, such as `theme`; anything else for the theme, see [Options](#options) |
 | `settings` | how the app treats the page, not page content: `hiddenFields`, `hiddenTypes` |
 | `metadata` | kept by the app, see [Records](#records) |
-| `sections` | `cv` only: the content, below |
+| `sections` | `_cv` only: the content, below |
 
 `fields` hold what the page says, and `options` how it looks: keep content out of `options`.
 
 ```yaml
-type: cv
+type: _cv
 title: Joseph Joestar — Default (EN)
 remarks: The everyday CV.
 lang: en                  # picks labels and month names
 options:
-  theme: default
+  icv:
+    theme: default
 sections:
   - title: EXPERIENCE     # optional
     remarks: ...
     options:
-      sort: date          # default; or oldest, false (as written), or a rule, see Sorting
-      compact: true       # adds cv-section--compact
-      class: my-class     # extra class for the theme
+      icv:                # what the app reads; see Options
+        sort: date        # a CV's default; or oldest, false (as written), or a rule, see Sorting
+        compact: true     # adds cv-section--compact
+        class: my-class   # extra class for the theme
     blocks:
       - use: "[[speedwagon-hamon-focus-7bqd3n.icv]]"
         fields:           # overrides for this page only, same rules as variants
@@ -157,16 +159,16 @@ references:
   "[[speedwagon-hamon-focus-7bqd3n.icv]]": { type: employment, fields: ..., content: ... }
 ```
 `options` are usually part of data, e.g. variables for this page. `settings` are usually not part of data but change system behaviour.
-Block templates get the page's options merged with the section's as `options`, so a template can be switched per page or per section with parameters of your own.
+Block templates get their section's options in effect as `options`, the page's included (see [Options](#options)), so a template can be switched per page or per section with parameters of your own.
 
 ### Sorting
 
-A section's blocks are sorted by its `options.sort`:
+A section's blocks are sorted by its `options.icv.sort`, or its page's, or the page type's default (a CV's is `date`); see [Options](#options):
 
 ```yaml
-sort: date                    # the default (also true): newest first by each type's start date, or its date when there is none (see roles in block-types.md)
+sort: date                    # a CV's default (also true): newest first by each type's start date, or its date when there is none (see roles in block-types.md)
 sort: oldest                  # oldest first
-sort: false                   # as written (also none)
+sort: false                   # as written (also none, or empty)
 sort: -EndDate                # by a field; "-" is descending
 sort: [Priority, -StartDate]  # several fields: each one breaks the ties of the one before
 sort:
@@ -199,7 +201,7 @@ A page usually only references blocks, but it can also carry a copy of each bloc
 
 ## Block types and themes
 
-A block's `type` names its **block type**, a directory in `definitions/blocks/` with a Nunjucks template, an optional JSON Schema and an optional `type.yml` (name, labels, the data new blocks start with). A page's `options.theme` names its **theme**, a directory in `definitions/themes/` with a layout and a style; a theme lays out one page type, can replace some block types' templates, and `extends` another theme. A page's `type` names its **page type**, a directory in `definitions/pages/`. Names starting with `_` are kept for the app's own definitions, in `src/app/definitions/`.
+A block's `type` names its **block type**, a directory in `definitions/blocks/` with a Nunjucks template, an optional JSON Schema and an optional `type.yml` (name, labels, the data new blocks start with). A page's `options.icv.theme` names its **theme**, a directory in `definitions/themes/` with a layout and a style; a theme lays out one page type, can replace some block types' templates, and `extends` another theme. A page's `type` names its **page type**, a directory in `definitions/pages/`. Names starting with `_` are kept for the app's own definitions, in `src/app/definitions/`.
 
 - [block-types.md](block-types.md): the `definitions/` folder, writing a block type, labels, filters, macros, and the HTML classes themes rely on
 - [themes.md](themes.md): `theme.yml`, `extends`, the layout and styling
@@ -212,7 +214,7 @@ A block's `type` names its **block type**, a directory in `definitions/blocks/` 
 - **Review first:** `upgrade --dry-run` runs every step on a scratch copy and prints what it would change (files moved, created, deleted, and a diff of each file written), followed by the checklist below. The database is not touched. A database that holds symbolic links is refused, since the scratch copy and the backup would keep the links and so write through them; one reached through a link is upgraded where it really is. `--as-patch <file>` writes the changes to a file instead, as a patch in git's format (folders that move are listed file by file), for a diff viewer or for `git apply`. Outside a git repository, run `git apply <file>` in the database folder. Inside one (a vault kept in git, say), run it from the repository's top folder as `git apply --directory=<the database folder's path in the repository> <file>`: run in the database folder, git skips every file and still reports success. Notes on files (one written out whole, say) are at the top of the patch, where `git apply` skips them, and printed too.
 - **Checklist:** `--apply` asks you to confirm each item before anything is written: the backup folder is outside every Obsidian vault (or the vault would see every record twice), the vault that holds the database is backed up, and Obsidian and anything else that edits the database are closed. The list is in `src/app/lib/upgrade/checklist.js`, and a step can add items of its own (`checks`). The vault is the nearest folder at or above the database that holds `.obsidian/`; when none is found, the item still asks about one.
 - **Backup:** `--backup <folder>` is required with `--apply`. It must exist and be outside the database and any vault found above it. The database is copied into it as e.g. `db.format-1-backup-2026-12-27` before the upgrade starts.
-- **Formats so far:** format 2 renamed `meta` to `fields` (and `settings.hiddenMeta` to `hiddenFields`), `meta/` to `definitions/` and its `types/` to `blocks/`, and `.yml.md` files to `.icv.md` with `[[id.icv]]` links (from `[[id.yml]]`, `[[id.yml.md]]` and `[[id]]`); it added `metadata.created` to every record whose frontmatter can be read (from its file's time; other keys already under `metadata` are kept) and `pageType` to every theme. Links are renamed only when they name one of the database's records; `[[id.md]]` links, which format 1 also read, are no longer read and are left as they are. Your templates are changed where they read `block.meta`; notes outside the database that link to records are not changed.
+- **Formats so far:** format 2 renamed `meta` to `fields` (and `settings.hiddenMeta` to `hiddenFields`), `meta/` to `definitions/` and its `types/` to `blocks/`, and `.yml.md` files to `.icv.md` with `[[id.icv]]` links (from `[[id.yml]]`, `[[id.yml.md]]` and `[[id]]`); it added `metadata.created` to every record whose frontmatter can be read (from its file's time; other keys already under `metadata` are kept) and `pageType` to every theme. Links are renamed only when they name one of the database's records; `[[id.md]]` links, which format 1 also read, are no longer read and are left as they are. Your templates are changed where they read `block.meta`; notes outside the database that link to records are not changed. Format 3 put the options the app reads under `options.icv` (a page's `theme`; a section's `sort`, `compact` and `class`) and templates that read them, named the page type `cv` `_cv` in pages and themes, and gave each block type the [roles](block-types.md#roles) of the fields the app used to read by name (`FormalName`, `StartDate`, `EndDate`, `EventDate`) that its skeleton, schema or blocks have.
 - **Steps:** each step takes one format to the next (`src/app/lib/upgrade/`). It plans its changes from the files as they are, the runner adds the `format` bump in `db.yaml` (comments kept), and each change is applied in order. A file that is not as planned (edited in Obsidian meanwhile, say) stops the upgrade, and the error names the backup.
 
 ## Fault-tolerance mechanism
@@ -228,7 +230,7 @@ Unknown types, broken links, cycles, schema violations and template errors becom
   - drag blocks from the list on the left into a section;
   - drag the ⋮⋮ handles to reorder blocks, within or across sections, and to reorder sections;
   - set a section's order: newest first (the default), oldest first, or as arranged. Sections sort by date by default, so a new arrangement only shows in the CV once the section is set to "As arranged"; the Build view says so when you reorder a sorted section;
-  - set how a section is laid out, in its settings: **Compact** (`options.compact`) and a **CSS class** (`options.class`) for styles of your own. Clearing one takes it out, and options left empty are taken out too;
+  - set how a section is laid out, in its settings: **Compact** (`options.icv.compact`) and a **CSS class** (`options.icv.class`) for styles of your own. The order and Compact show what the section has in effect, its page's or the defaults unless it sets its own; a setting that matches what the section would have anyway is taken out, and options left empty are taken out too;
   - **Undo** the last change;
   - **Make block…**: turn an entry's overrides, or a block written in the page, into a block of its own, which the entry then uses (below).
 
@@ -257,7 +259,7 @@ Unknown types, broken links, cycles, schema violations and template errors becom
   - Typing rewrites only the entry's `content` lines, leaving the page's other lines and comments as written. An entry written in flow style (`- {use: …}`), or with `content` on its first line, is rewritten whole instead, and failing that the page is, as the Build view does.
   - The entry shown is kept per page until the app is reloaded, and follows the entry when entries are moved, here or in the other views; when it is gone, the nearest entry is shown. The Fields view shows the same entry.
 - **The Fields view** shows `fields` as a form, laid out from the type's schema (see [block-types.md](block-types.md#schemajson-optional)). For a page it has two parts, each folded or unfolded with its heading, which the app remembers: **This page**, the page's own details, on top, and **Entries** below it, one entry at a time, picked as in the Write view, each listed with how many fields it sets of its own. **Edit fields**, in the Build view, unfolds Entries on the entry.
-  - **This page** edits the page's `title`, `lang` and `remarks`, and `options.theme`, a choice from the themes for its page type. Each is taken out when it is emptied, as a page needs none of them: an empty language or theme is the app's default, which the form names. Only the keys that change are rewritten; the theme rewrites `options` (its other options are kept, comments in it are not), and `options` left empty are taken out.
+  - **This page** edits the page's `title`, `lang` and `remarks`, and `options.icv.theme`, a choice from the themes for its page type. Each is taken out when it is emptied, as a page needs none of them: an empty language or theme is the app's default, which the form names. Only the keys that change are rewritten; the theme rewrites `options` (its other options are kept, comments in it are not), and `options` left empty are taken out.
   - The schema's fields come first, in its order, one that needs a value marked with * (required and not allowed to be null: as in JSON Schema, a required field that may be null only has to be written, even empty), then **Other fields**: the ones it does not list, and **+ Field** to add one, unless the schema closes `fields` with `additionalProperties: false`. A type without a schema has only other fields, all edited as text.
   - Each field is edited by what its schema allows: text (a string, a number, or both), a partial date, a choice from an `enum`, a checkbox for a boolean, or a list of text, one input per item, with **×** to remove one and **+ Item** to add one; an emptied item is empty text (`''`), not removed. Anything else (a mapping, a list of mappings, an `anyOf` of different shapes), or a value its input cannot hold, shows a summary and a **Raw** button to its line.
   - In a variant, or an entry that uses a block, a field it does not set shows the inherited value, dashed and read-only, with **Override**, which copies it in to change it. One it sets has **Use inherited**, which removes it. A field set to nothing overrides the inherited value with nothing. A field with nothing to inherit is typed in directly. In a block that uses none, a field it writes has **Remove**, which takes it out of the file, so it is not written at all. A required field's **Remove** is unavailable, and says why, since no block could set it instead; emptying it is still possible.
@@ -403,69 +405,58 @@ An operation that changes files beyond the open one is planned first, as a chang
 | `GET /render/:page` | the page as an HTML document; `?pages` lays it out with Paged.js, and `&print` then opens the print dialog |
 | `GET /builder.js`, `GET /context-menu.js`, `GET /writer.js`, `GET /form.js`, `GET /field-schema.js`, `GET /content-markdown.js`, `GET /top-level-key.js`, `GET /line-diff.js`, `GET /review.js`, `GET /section-lines.js`, `GET /paged-preview.js`, `GET /preview-overlay.js`, `GET /preview-frame.js`, `GET /record-filter.js`, `GET /vendor/js-yaml.mjs`, `GET /vendor/paged.polyfill.js` | scripts the app loads |
 
-## Planned: format 3
+## Options
 
-Decided, not built yet. Built-in definitions, the app's option keys, page types and the theme contract change together, so they share one upgrade.
-
-### Names
-
-- **`_` marks a definition the app owns:** page types, block types, themes and schemas. The app ships them in `src/app/definitions`, and a database may not use such names (already enforced by the registry).
-- **`icv` marks the app's space inside a document:** `options.icv`, `--icv-*` custom properties, `.icv.md` files.
-- The page type `cv` becomes `_cv`, in pages (`type`) and themes (`pageType`).
-
-### Page types
-
-A page type is a definition, like a block type (done, see [page-types.md](page-types.md)). It holds the schema for the page's `fields` and `sections`, the contract its themes follow, its defaults (theme, sort), and which of its option keys stay local (below). `_cv` is the first; page types of your own come later.
-
-### `options.icv`
-
-Every option key the app reads moves under `options.icv`: `theme`, `sort`, `compact`, `class`, and `fit` for shrinking to N pages (in place of the obsolete `options.adjust`). `options.icv` is checked strictly against the page type; every other key under `options` stays free for themes and templates.
+A page's `options` say how it renders. The keys the app reads go under `options.icv`, which the page type checks (a CV takes `theme`, `sort` and `compact` for the page, and `sort`, `compact` and `class` for a section); every other key is the theme's, for its layout and templates. `icv` is the app's space inside a document, as in `.icv.md`; names starting with `_` are the app's own definitions.
 
 ```yaml
 options:
-  icv: { theme: _default, compact: true, sort: -endDate }
+  icv: { theme: modern, compact: true, sort: -EndDate }
+  accent: red                                   # the theme's
 sections:
   - title: PROFILE
-    options: { icv: { sort: false } }       # written order; compact from the page
-  - title: EXPERIENCE                        # compact and -endDate from the page
+    options: { icv: { sort: false } }           # written order; compact from the page
+  - title: EXPERIENCE                            # compact and -EndDate from the page
   - title: SKILLS
     options: { icv: { compact: false, class: two-col } }
 ```
 
-### Looking up an option
-
-An option is looked up in the current scope, then in each parent's, along:
+An option is looked up in its own scope first, then in its parent's (`src/app/lib/options.js`):
 
 ```
-block → section → page → theme defaults → app defaults
+section → page → the theme's defaults → the page type's defaults
 ```
 
-- **A hit is a key that is present**, even `false` or empty (`compact:`); only an absent key goes up a scope. This matches overrides in `use`, where `EndDate:` overrides a value to empty.
-- **By whole key:** a value found replaces the parent's; lists and objects (`sort`, `fit`) are not merged.
-- **Passed down by default:** an option set in a scope reaches every scope below it, unless its definition marks it local: the page type for `icv` keys, the theme for its own. Only `class` is local so far. Keys that nothing reads below their scope (`theme`, `fit`) pass down harmlessly, and the doctor warns when one is set where it has no meaning.
-- **Defaults are the outermost scopes**, so the built-in `sort: date` is data rather than code, and a theme can ship its own defaults.
-- **Templates get the resolved options:** one plain object per scope, the parent's minus its local keys, with this scope's own on top. The same rule covers `icv` keys and theme keys, replacing today's merge of page and section options.
+- **A hit is a key that is present**, even `false` or empty (`compact:`); only an absent key is looked up in the parent scope, as overrides in `use` do (`EndDate:` overrides a value to empty). An empty `theme` is the default theme.
+- **By whole key:** keys under `icv` are looked up one by one, as the theme's are; a value found replaces the parent's, and lists and mappings (`sort`) are not merged.
+- **Passed down, unless local:** a page's options reach its sections, except the keys its definitions mark local, in `localOptions`: the page type's, for keys under `icv` (a CV's `class`), and the theme's, for its own. A key set where it means nothing (`theme` in a section) is reported by the page type's schema.
+- **Defaults** are `options` in the page type's `type.yml` (a CV's: `sort: date`) and in the theme's `theme.yml`, and apply in every scope. A theme cannot choose the theme.
+- **Templates get the options in effect:** the layout the page's, and block templates their section's, as one mapping with its `icv`.
+
+## Planned
+
+The next steps, decided but not built yet.
 
 ### Theme contract
 
-A theme states the page type it lays out and the contract version it follows. The page type defines the contract; all of them include a base part for paged documents (font size, line height, margins, gaps as `--icv-*` properties, with `options.icv.fit` setting them), so shrinking to N pages works for any page type.
+A theme states the page type it lays out and the contract version it follows. The page type defines the contract; all of them include a base part for paged documents (font size, line height, margins, gaps as `--icv-*` properties, with `options.icv.fit` setting them), so shrinking to N pages works for any page type. `fit` is an option under `icv` of the page, in place of the obsolete `options.adjust`.
 
 ### Built-in block types and field names
 
 - Built-in block types (`_profile`, `_employment`, `_education`, `_award`, `_skill`, …) use [JSON Resume](https://jsonresume.org/schema) field names as written: camelCase, `name`, `position`, `institution`, `area`, `studyType`, `startDate`, `endDate`, `date`, … so import and export round-trip. Dates are partial ISO dates; an empty `endDate` means ongoing. `content` stays IterateCV's own body (`highlights` and `summary` on export).
-- **Field roles** (done, see [block-types.md](block-types.md#roles)): a block type's `type.yml` says which fields play the roles the app needs (`title`, `start`, `end`, `date`), and the app reads roles instead of names such as `FormalName`, `StartDate` and `EventDate`. Block types of your own keep their names and declare roles; labels give any field a friendlier name in the Fields view.
+- They declare [roles](block-types.md#roles), as block types of your own do; labels give any field a friendlier name in the Fields view.
 - A theme needs built-in block types only for the templates it replaces: blocks bring their own templates, so `_default` renders block types of your own too.
 
 ### Order
 
-1. ~~Field roles, with the app reading roles. No data changes.~~ Done; format 3 writes `roles` into each type that has none.
-2. ~~Page types as definitions.~~ Done; `cv` is a legacy name for `_cv` until format 3. The contract, defaults and local keys join them in the steps that first read them.
-3. The format 3 upgrade: `options.icv` with scoped lookup, `cv` to `_cv`.
+1. ~~Field roles.~~ Done.
+2. ~~Page types as definitions.~~ Done.
+3. ~~Format 3: `options.icv` with scoped lookup, `cv` to `_cv`, roles written into each block type.~~ Done.
 4. Built-in block types and `_default`.
-5. Shrink to N pages again, on `options.icv.fit` (the earlier work is on `dev-v2-bak-shrink-28439`).
+5. Shrink to N pages again, on `options.icv.fit`, with the theme contract (the earlier work is on `dev-v2-bak-shrink-28439`).
 
 ## Not done yet
 
-- **Page types of your own:** a database can define them, but the app's views (the builder, the Write and Fields views) are made for a CV's `sections`; see [Planned: format 3](#planned-format-3).
+- **Page types of your own:** a database can define them, but the app's views (the builder, the Write and Fields views) are made for a CV's `sections`.
 - **Indexes:** none. Everything is held in memory, which is plenty for a CV-sized database.
 - **Obsidian behaviour, still to verify:** whether Obsidian counts links inside nested frontmatter (`sections[].blocks[].use`) as backlinks, and whether its Properties editor keeps comments and quoting in nested YAML. Editing records in Obsidian's source mode is safe either way.

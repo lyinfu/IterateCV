@@ -1,8 +1,10 @@
-// Section sorting. `options.sort` is a name or a rule written in the page:
+// Section sorting. `options.icv.sort` is a name or a rule, looked up as
+// options are (see ./options.js), so a page's applies to its sections, and the
+// page type's default to both (a CV's is date):
 //
-//   sort: date                      # built in: newest first by start, else date (the default)
+//   sort: date                      # built in: newest first by start, else date (also: true)
 //   sort: oldest                    # built in: oldest first
-//   sort: false                     # as written (also: none)
+//   sort: false                     # as written (also: none, or empty)
 //   sort: -EndDate                  # one field; "-" is descending
 //   sort: [-EndDate, FormalName]    # several: the next one breaks ties
 //   sort:
@@ -61,15 +63,15 @@ function parseKey(key) {
 }
 
 /**
- * `options.sort` as a list of keys, or null for the written order.
- * Missing or true is `date`; false is `none`. Throws with a message on a bad rule.
+ * `options.icv.sort` as a list of keys, or null for the written order.
+ * True is `date`; false, empty and missing are `none`. Throws with a message on a bad rule.
  */
 export function parseSort(sort) {
-    if (sort === undefined || sort === null || sort === true) {
-        sort = 'date';
-    }
-    if (sort === false) {
+    if (sort === undefined || sort === null || sort === false) {
         return null;
+    }
+    if (sort === true) {
+        sort = 'date';
     }
     if (typeof sort === 'string' && Object.hasOwn(NAMED_SORTS, sort)) {
         return NAMED_SORTS[sort];

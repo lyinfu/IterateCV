@@ -88,6 +88,7 @@ import {
   describeDivider, describeDividers, divider,
 } from "/panels.js";
 import { roleValue, rolesLookup } from "/roles.js";
+import { layered, pageOptions, themeOf } from "/options.js";
 
 connectSidebar({
   openRecord, compareShown, compareWith, setCompareSide, sidebarFileActions, replacementProblem,
@@ -123,6 +124,7 @@ const STRUCTURED_VIEWS = {
       blockInfo: id => state.blocks.find(b => b.id === id) || null,
       typeName: id => state.definitions.types.find(t => t.id === id)?.name || id,
       blockTitle,
+      inheritedOptions,
       openBlock: id => openRecord("blocks", id),
       extractBlock,
       writeEntry,
@@ -207,6 +209,16 @@ function formEntry(si, bi) {
   state.entrySelections.set(state.open.id, { si, bi });
   setFormFold("entries", true);
   showView("form");
+}
+
+/** The options a section of `page` inherits from it and from its page type's and theme's defaults (see lib/options.js). */
+function inheritedOptions(page) {
+  const pageType = pageTypeOf(page?.type ?? state.definitions.defaultPageType);
+  const theme = state.definitions.themes.find(t => t.id === (themeOf(page, pageType?.options) ?? state.definitions.defaultTheme));
+  return pageOptions(page, {
+    defaults: layered(pageType?.options, theme?.options),
+    local: { app: pageType?.localOptions, own: theme?.localOptions },
+  }).section(undefined);
 }
 
 /** The value of the field that names `block` ({type, fields}), as its type's roles say. */
@@ -843,7 +855,7 @@ $("#new-page").onclick = async () => {
     type: pageType.id,
     title: values.title || "Untitled",
     lang: values.lang || state.definitions.defaultLang,
-    options: { theme: values.theme },
+    options: { icv: { theme: values.theme } },
     ...structuredClone(pageType.skeleton),
   }, values.title || undefined);
 };

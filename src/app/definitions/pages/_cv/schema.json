@@ -3,6 +3,21 @@
   "type": "object",
   "required": ["sections"],
   "properties": {
+    "options": {
+      "type": "object",
+      "properties": {
+        "icv": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "What the app reads for the page: its theme, and the sort and compact its sections take unless they set their own.",
+          "properties": {
+            "theme": { "type": "string" },
+            "sort": { "$ref": "#/$defs/sort" },
+            "compact": { "type": ["boolean", "null"] }
+          }
+        }
+      }
+    },
     "sections": {
       "type": "array",
       "items": {
@@ -13,11 +28,17 @@
           "remarks": { "type": ["string", "null"] },
           "options": {
             "type": "object",
-            "description": "Used by the app (sort, compact, class) and by templates (anything else).",
             "properties": {
-              "sort": { "$ref": "#/$defs/sort" },
-              "compact": { "type": "boolean" },
-              "class": { "type": "string" }
+              "icv": {
+                "type": "object",
+                "additionalProperties": false,
+                "description": "What the app reads for the section: sort, compact, and a class for the theme.",
+                "properties": {
+                  "sort": { "$ref": "#/$defs/sort" },
+                  "compact": { "type": ["boolean", "null"] },
+                  "class": { "type": ["string", "null"] }
+                }
+              }
             }
           },
           "blocks": { "type": "array", "items": { "type": "object" } }
@@ -27,16 +48,16 @@
   },
   "$defs": {
     "sort": {
-      "description": "true or date (newest first, the default), oldest, false or none (as written), or a rule: a field, {by, order, missing}, or a list of them.",
+      "description": "date (newest first) or true, oldest, false or none (as written), or a rule: a field, {by, order, missing}, or a list of them. Empty is as written.",
       "anyOf": [
-        { "type": "boolean" },
+        { "type": ["boolean", "null"] },
         { "$ref": "#/$defs/sortKey" },
         { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/sortKey" } }
       ]
     },
     "sortKey": {
       "anyOf": [
-        { "type": "string", "minLength": 1, "description": "A field; \"-Field\" is descending." },
+        { "type": "string", "minLength": 1, "description": "date, oldest, none, or a field; \"-Field\" is descending." },
         {
           "type": "object",
           "required": ["by"],

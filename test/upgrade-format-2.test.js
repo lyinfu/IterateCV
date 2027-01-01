@@ -58,14 +58,14 @@ async function makeDatabase(t, files) {
 
 test('format 2: an upgraded database opens, links up and renders', async t => {
     const { root, backup } = await makeDatabase(t, FORMAT_1);
-    await applyUpgrade(root, { backup, target: 2 });
+    await applyUpgrade(root, { backup });
 
     assert.ok(!fs.existsSync(path.join(root, 'meta')));
     assert.ok(fs.existsSync(path.join(root, 'definitions/blocks/job/template.njk')));
     const store = await new Store(root).load();
     const registry = await loadRegistry(root);
     assert.deepEqual(registry.errors, []);
-    assert.equal(registry.themes.get('plain').pageType, '_cv', 'its legacy name followed');
+    assert.equal(registry.themes.get('plain').pageType, '_cv', 'and on through format 3');
 
     const base = store.get('blocks', 'base-1aaaaa');
     assert.match(base.text, /^---\n# kept\ntype: job\nfields:\n {2}Name: Acme\n/, 'comments and order are kept');

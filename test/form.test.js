@@ -138,7 +138,7 @@ test('form: a block\'s fields are rewritten alone, other keys and comments as wr
 
 test('form: a page entry\'s fields are rewritten alone', () => {
     const page = [
-        'type: cv',
+        'type: _cv',
         'sections:',
         '  - title: A',
         '    blocks:',
@@ -172,9 +172,9 @@ test('form: only the fields that changed are rewritten, the others and comments 
 });
 
 test('form: a page entry\'s fields keep what did not change', () => {
-    const page = 'type: cv\nsections:\n  - blocks:\n      - type: award\n        fields:\n          Code: 0x10\n          Title: Old\n';
+    const page = 'type: _cv\nsections:\n  - blocks:\n      - type: award\n        fields:\n          Code: 0x10\n          Title: Old\n';
     assert.equal(form.entryFields(0, 0).write(page, { Code: 16, Title: 'New' }),
-        'type: cv\nsections:\n  - blocks:\n      - type: award\n        fields:\n          Code: 0x10\n          Title: New\n');
+        'type: _cv\nsections:\n  - blocks:\n      - type: award\n        fields:\n          Code: 0x10\n          Title: New\n');
 });
 
 test('form: the page\'s picker says what each entry has of its own', () => {
@@ -185,27 +185,28 @@ test('form: the page\'s picker says what each entry has of its own', () => {
 });
 
 test('form: a page\'s details are its title, language, remarks and theme, those written', () => {
-    assert.deepEqual(form.pageDetailsOf({ type: 'cv', title: 'T', lang: 'en', options: { theme: 'default', accent: 1 }, sections: [] }),
+    assert.deepEqual(form.pageDetailsOf({ type: '_cv', title: 'T', lang: 'en', options: { icv: { theme: 'default', accent: 1 } }, sections: [] }),
         { title: 'T', lang: 'en', theme: 'default' });
-    assert.deepEqual(form.pageDetailsOf({ type: 'cv', remarks: null, options: 'odd' }), { remarks: null }, 'a theme under options that are not a mapping is left alone');
+    assert.deepEqual(form.pageDetailsOf({ type: '_cv', remarks: null, options: 'odd' }), { remarks: null }, 'a theme under options that are not a mapping is left alone');
 });
 
 test('form: a page\'s details are rewritten key by key, other keys and comments as written', () => {
-    const page = 'type: cv\ntitle: Old # kept?\nlang: en\noptions:\n  theme: default\n  accent: red # an option\nsections: [] # none yet\n';
+    const page = 'type: _cv\ntitle: Old # kept?\nlang: en\noptions:\n  icv:\n    theme: default\n  accent: red # an option\nsections: [] # none yet\n';
     const write = details => form.pageDetails.write(page, { ...form.pageDetails.fieldsOf(form.pageDetails.read(page).data), ...details });
-    assert.equal(write({ title: 'New' }), 'type: cv\ntitle: New\nlang: en\noptions:\n  theme: default\n  accent: red # an option\nsections: [] # none yet\n');
-    assert.equal(write({ theme: 'parody' }), 'type: cv\ntitle: Old # kept?\nlang: en\noptions:\n  theme: parody\n  accent: red\nsections: [] # none yet\n',
+    assert.equal(write({ title: 'New' }), 'type: _cv\ntitle: New\nlang: en\noptions:\n  icv:\n    theme: default\n  accent: red # an option\nsections: [] # none yet\n');
+    assert.equal(write({ theme: 'parody' }), 'type: _cv\ntitle: Old # kept?\nlang: en\noptions:\n  icv:\n    theme: parody\n  accent: red\nsections: [] # none yet\n',
         'the theme rewrites options alone');
-    assert.equal(write({ theme: undefined }), 'type: cv\ntitle: Old # kept?\nlang: en\noptions:\n  accent: red\nsections: [] # none yet\n');
-    assert.equal(form.pageDetails.write('type: cv\noptions:\n  theme: default\nsections: []\n', {}), 'type: cv\nsections: []\n', 'options left empty are taken out');
-    assert.equal(form.pageDetails.write('type: cv\nsections: []\n', { remarks: 'Two\nlines', lang: 'fr' }), 'type: cv\nlang: fr\nremarks: |-\n  Two\n  lines\nsections: []\n',
+    assert.equal(write({ theme: undefined }), 'type: _cv\ntitle: Old # kept?\nlang: en\noptions:\n  accent: red\nsections: [] # none yet\n');
+    assert.equal(form.pageDetails.write('type: _cv\noptions:\n  icv:\n    theme: default\nsections: []\n', {}), 'type: _cv\nsections: []\n', 'options left empty are taken out');
+    assert.equal(form.pageDetails.write('type: _cv\noptions:\n  icv:\n    theme: default\n    compact: true\nsections: []\n', {}), 'type: _cv\noptions:\n  icv:\n    compact: true\nsections: []\n', 'other options under icv are kept');
+    assert.equal(form.pageDetails.write('type: _cv\nsections: []\n', { remarks: 'Two\nlines', lang: 'fr' }), 'type: _cv\nlang: fr\nremarks: |-\n  Two\n  lines\nsections: []\n',
         'new keys go in the page\'s key order');
-    let edited = 'type: cv\nsections: []\n';
+    let edited = 'type: _cv\nsections: []\n';
     for (const remarks of ['Notes\n# shortlisted firms', 'Notes!\n# shortlisted firms', 'Notes!!\n# shortlisted firms']) {
         edited = form.pageDetails.write(edited, { remarks });
     }
-    assert.equal(edited, 'type: cv\nremarks: |-\n  Notes!!\n  # shortlisted firms\nsections: []\n', 'a last line starting with # is not left behind');
-    assert.equal(form.pageDetails.write('type: cv\nsections: []\n', { theme: 'parody' }), 'type: cv\noptions:\n  theme: parody\nsections: []\n');
+    assert.equal(edited, 'type: _cv\nremarks: |-\n  Notes!!\n  # shortlisted firms\nsections: []\n', 'a last line starting with # is not left behind');
+    assert.equal(form.pageDetails.write('type: _cv\nsections: []\n', { theme: 'parody' }), 'type: _cv\noptions:\n  icv:\n    theme: parody\nsections: []\n');
 });
 
 test('form: a page\'s details are taken out when emptied, and the theme is one of those for the page', () => {

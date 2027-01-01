@@ -32,7 +32,7 @@ A [Nunjucks](https://mozilla.github.io/nunjucks/templating.html) template that r
 | --- | --- |
 | `block` | the resolved block (`use` followed, page overrides applied): `fields`, `content`, `id` (empty for a block written in a page), `type`, any other key it has, and `groups`: its content grouped by heading, with hidden headings (those starting with `-`) left out, as `[{heading, items}]` |
 | `labels` | the labels for the page's language, see below |
-| `options` | the page's `options`, with the section's on top, so a template can be switched per page or per section with parameters of your own |
+| `options` | the section's options in effect, the page's and the defaults included (see [Options](tech-specs.md#options)), so a template can be switched per page or per section with parameters of your own; what the app reads is under `options.icv` |
 | `page`, `section`, `lang`, `theme` | the page's data, the section's, the page's language, and the theme (`id`, `name`) |
 
 Autoescaping is on: data goes through `md` or `mdi` to allow Markdown and HTML.
@@ -76,7 +76,7 @@ skeleton:
 | `end` | when it ended; empty while ongoing |
 | `date` | the date of a one-off, such as an award |
 
-A type without `roles` reads `FormalName`, `StartDate`, `EndDate` and `EventDate`, as before roles existed; once it declares `roles`, it has only the ones it lists. Rules you write for `sort` still name fields.
+A type has only the roles it lists: without them, its blocks are named by their `title` alone and the built-in sorts leave them undated. Rules you write for `sort` still name fields.
 
 ### `schema.json` (optional)
 

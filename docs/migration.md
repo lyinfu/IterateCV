@@ -47,7 +47,7 @@ The vault is only read. `--to` gets a new database with the app's block types an
 
 - **Blocks**: the notes in `600 Elements` (`--blocks`) whose name starts with a type code, e.g. `EMPEN1 Speedwagon 1`. Fields come from the frontmatter and inline fields (`Key:: value`, `# Key:: value`, `(key:: value)`), and `content` from the list items, under their headings; hidden `-` headings are kept. The type code gives the type and language: `EMPEN` is `employment` in `en`.
 - **Variants**: a note whose name extends another's (`EMPEN1 Speedwagon 1` and `EMPEN1 Speedwagon`) becomes a block that `use`s it. It keeps only the fields that differ, and empties the ones it lacks, so it renders as before.
-- **CVs**: the notes in `700 Applications` (`--pages`). Markdown CVs become sections from their headings and links; `0x...` headings take their title and options from the note's fields. YAML CVs keep their structure, with links and type codes updated and `references` rebuilt. `appendNewline: false` becomes `compact: true`.
+- **CVs**: the notes in `700 Applications` (`--pages`). Markdown CVs become sections from their headings and links; `0x...` headings take their title and options from the note's fields. YAML CVs keep their structure, with links and type codes updated and `references` rebuilt. `appendNewline: false` becomes `options.icv.compact: true`.
 - **Language**: from the template (`en1`, `zh1`) of the layout note that renders the CV, else from most of its blocks.
 - **Attachments**: a field that embeds a file (`Avatar:: ![[me.png]]`) gets a copy in `blob/` and points to it.
 - **Ids** are the note names as slugs: `EMPEN1 Speedwagon 1` becomes `empen1-speedwagon-1`. With `--keep-names`, see below, they are the note names as they are.

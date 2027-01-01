@@ -12,6 +12,7 @@ import { DEFINITIONS_DIR, loadRegistry } from '../registry.js';
 import { checkDatabase } from '../doctor.js';
 import { withReferences } from '../port.js';
 import { planMigration } from './plan.js';
+import { upgradePageData } from '../upgrade/format-3.js';
 
 // The example database in the repository, whose definitions a new database starts from.
 const APP_DB = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..', 'example', 'db');
@@ -52,7 +53,8 @@ export async function migrate(vault, target, options = {}) {
         await store.create('blocks', { data: b.data }, { id: b.id });
     }
     for (const p of plan.pages) {
-        let data = p.data;
+        // The plan is in the shape of format 2, which v1 maps to most directly.
+        let data = upgradePageData(p.data, p.id);
         if (data.references !== undefined) {
             // Fresh copies from the migrated blocks; the v1 copies stay only for blocks that are missing.
             const rebuilt = withReferences(store, data);

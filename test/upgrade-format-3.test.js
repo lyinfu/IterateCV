@@ -1,0 +1,121 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fsp from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { legacyRoles, upgradePageData, upgradeTemplate } from '../src/app/lib/upgrade/format-3.js';
+import { applyUpgrade, planUpgrade } from '../src/app/lib/upgrade/index.js';
+import { Store } from '../src/app/lib/store.js';
+import { loadRegistry } from '../src/app/lib/registry.js';
+import { renderPage } from '../src/app/lib/render.js';
+
+const PAGE = [
+    '---',
+    'type: cv # a CV',
+    'options:',
+    '  theme: plain # mine',
+    '  accent: red',
+    'sections:',
+    '  - title: Jobs',
+    '    options:',
+    '      # newest end first',
+    '      sort:',
+    '        - by: EndDate',
+    '          order: desc',
+    '      compact: true',
+    '      columns: 2',
+    '    blocks:',
+    '      - use: "[[job-1aaaaa.icv]]"',
+    '      - type: award',
+    '        fields: { EventDate: 2020 }',
+    '---',
+    'A body.',
+    '',
+].join('\n');
+
+const FORMAT_2 = {
+    'db.yaml': 'app: iteratecv\nformat: 2\n',
+    'definitions/blocks/job/template.njk': '<p class="{{ \'tight\' if options.compact }}">{{ block.fields.FormalName }}</p>',
+    'definitions/blocks/job/type.yml': '# A job\nname: Job\nskeleton:\n  fields:\n    FormalName: ""\n    StartDate: ""\n',
+    'definitions/blocks/award/template.njk': '<p>{{ block.fields.EventDate }}</p>',
+    'definitions/blocks/note/template.njk': '<p>{{ block.content }}</p>',
+    'definitions/blocks/note/type.yml': 'name: Note\nskeleton:\n  content: []\n',
+    'definitions/blocks/own/template.njk': '',
+    'definitions/blocks/own/type.yml': 'roles:\n  title: Name\n',
+    'definitions/themes/plain/theme.yml': 'name: Plain\nlayout: layout.njk\nstyle: style.css\npageType: cv # for CVs\n',
+    'definitions/themes/plain/layout.njk': '{% for s in sections %}<section class="{{ s.classes }}">{% for b in s.blocks %}{{ b.html | safe }}{% endfor %}</section>{% endfor %}',
+    'definitions/themes/plain/style.css': '',
+    'data/blocks/job-1aaaaa.icv.md': '---\ntype: job\nfields:\n  FormalName: Acme\n  EndDate: 2021\n---\n',
+    'data/pages/cv-3ccccc.icv.md': PAGE,
+    'data/pages/flow-4ddddd.icv.md': '---\ntype: cv\noptions: {theme: plain}\nsections:\n  - options: {sort: false}\n    blocks: []\n---\n',
+};
+
+async function makeDatabase(t, files) {
+    const parent = await fsp.mkdtemp(path.join(os.tmpdir(), 'iteratecv-format-3-'));
+    t.after(() => fsp.rm(parent, { recursive: true, force: true }));
+    const root = path.join(parent, 'db');
+    for (const [rel, text] of Object.entries(files)) {
+        await fsp.mkdir(path.dirname(path.join(root, rel)), { recursive: true });
+        await fsp.writeFile(path.join(root, rel), text);
+    }
+    await fsp.mkdir(path.join(parent, 'backups'));
+    return { root, backup: path.join(parent, 'backups') };
+}
+
+test('format 3: options the app reads go under icv, cv is _cv, and other keys stay', () => {
+    const page = {
+        type: 'cv',
+        options: { accent: 1, theme: 'plain', sort: 'kept' },
+        sections: [{ options: { compact: true, columns: 2, class: 'x' } }, { title: 'none' }, 'odd'],
+    };
+    assert.deepEqual(upgradePageData(page, 'p'), {
+        type: '_cv',
+        options: { accent: 1, icv: { theme: 'plain' }, sort: 'kept' },
+        sections: [{ options: { icv: { compact: true, class: 'x' }, columns: 2 } }, { title: 'none' }, 'odd'],
+    }, 'a page\'s sort was the theme\'s, and stays so');
+    assert.throws(() => upgradePageData({ options: { theme: 'a', icv: { theme: 'b' } } }, 'p'), /p: has both "options.theme" and "options.icv.theme"/);
+    assert.throws(() => upgradePageData({ options: { theme: 'a', icv: 'b' } }, 'p'), /"options.icv" is not a mapping/);
+});
+
+test('format 3: block types get the roles their skeleton, schema or blocks have', () => {
+    assert.deepEqual(legacyRoles({ skeleton: { fields: { FormalName: '' } } }, { properties: { fields: { properties: { StartDate: {} } } } }, new Set(['EventDate'])),
+        { title: 'FormalName', start: 'StartDate', date: 'EventDate' });
+    assert.deepEqual(legacyRoles({}, null), {});
+});
+
+test('format 3: templates read options.icv', () => {
+    assert.equal(upgradeTemplate('{{ options.compact }} {{ section.options.sort }} {{ page.options.theme }} {{ options.accent }} {{ options.icv.class }}'),
+        '{{ options.icv.compact }} {{ section.options.icv.sort }} {{ page.options.icv.theme }} {{ options.accent }} {{ options.icv.class }}');
+});
+
+test('format 3: an upgraded database keeps comments, opens and renders', async t => {
+    const { root, backup } = await makeDatabase(t, FORMAT_2);
+    const plan = await planUpgrade(root);
+    const notes = plan.steps[0].changes.filter(c => c.note).map(c => `${c.path}: ${c.note}`);
+    assert.deepEqual(notes, ['data/pages/flow-4ddddd.icv.md: written out whole: comments and formatting in it are not kept'], 'flow-style options are written out whole');
+    const written = plan.steps[0].changes.filter(c => c.op === 'write').map(c => c.path).sort();
+    assert.deepEqual(written, [
+        'data/pages/cv-3ccccc.icv.md', 'data/pages/flow-4ddddd.icv.md', 'db.yaml',
+        'definitions/blocks/award/type.yml', 'definitions/blocks/job/template.njk', 'definitions/blocks/job/type.yml', 'definitions/themes/plain/theme.yml',
+    ], 'a type with roles, or no role fields, is left alone');
+
+    await applyUpgrade(root, { backup });
+    const read = rel => fsp.readFile(path.join(root, rel), 'utf8');
+    assert.equal(await read('data/pages/cv-3ccccc.icv.md'), PAGE
+        .replace('type: cv # a CV', 'type: _cv # a CV')
+        .replace('  theme: plain # mine', '  icv:\n    theme: plain # mine')
+        .replace('      # newest end first\n      sort:\n        - by: EndDate\n          order: desc\n      compact: true',
+            '      # newest end first\n      icv:\n        sort:\n          - by: EndDate\n            order: desc\n        compact: true'));
+    assert.equal(await read('definitions/themes/plain/theme.yml'), 'name: Plain\nlayout: layout.njk\nstyle: style.css\npageType: _cv # for CVs\n');
+    assert.equal(await read('definitions/blocks/job/type.yml'), '# A job\nname: Job\nroles:\n  title: FormalName\n  start: StartDate\n  end: EndDate\nskeleton:\n  fields:\n    FormalName: ""\n    StartDate: ""\n');
+    assert.equal(await read('definitions/blocks/award/type.yml'), 'roles:\n  date: EventDate\n', 'a type without type.yml gets one');
+    assert.match(await read('definitions/blocks/job/type.yml'), /end: EndDate/, 'a field only its blocks have counts');
+
+    const store = await new Store(root).load();
+    const registry = await loadRegistry(root);
+    assert.deepEqual(registry.errors, []);
+    const { html, warnings } = renderPage({ store, registry, config: {} }, 'cv-3ccccc');
+    assert.deepEqual(warnings, []);
+    assert.match(html, /<section class="cv-section cv-section--1 cv-section--compact"><div[^>]*><p class="tight">Acme<\/p>/);
+    store.close();
+});

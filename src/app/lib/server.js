@@ -18,13 +18,13 @@ import { archivedAt, parseYaml } from './record.js';
 import { AppError, NotFoundError } from './errors.js';
 import { isSafeName } from './ids.js';
 import { parseLink } from './links.js';
-import { LEGACY_PAGE_TYPES } from './pages.js';
 import { duplicateRecord } from './duplicate.js';
 import { archivedLinkNotes } from './archive.js';
 import { markArchived, planArchive, planArchiveMany, planDelete, planReplaceBlock, retireCandidates } from './retire.js';
 import { planUnlinkBlocks } from './unlink.js';
 import { listTrash, purgeTrash, restoreFromTrash } from './trash.js';
 import { appHtmlWithSettings } from './app-settings.js';
+import { DEFAULT_PAGE_TYPE } from './pages.js';
 import { roleValue } from './roles.js';
 
 const APP_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -52,6 +52,7 @@ export const APP_FILES = {
     '/record-filter.js': path.join(APP_DIR, 'lib', 'record-filter.js'),
     '/records.js': path.join(APP_DIR, 'records.js'),
     '/roles.js': path.join(APP_DIR, 'lib', 'roles.js'),
+    '/options.js': path.join(APP_DIR, 'lib', 'options.js'),
     '/review.js': path.join(APP_DIR, 'review.js'),
     '/section-lines.js': path.join(APP_DIR, 'lib', 'section-lines.js'),
     '/shortcuts.js': path.join(APP_DIR, 'shortcuts.js'),
@@ -288,8 +289,10 @@ export async function handle(app, req, res) {
         const { registry } = app;
         return send(res, 200, {
             format: store.dbInfo.format,
-            pageTypes: [...registry.pageTypes.values()].map(t => ({ id: t.id, name: t.name, description: t.description, builtIn: t.builtIn, skeleton: t.skeleton })),
-            legacyPageTypes: LEGACY_PAGE_TYPES,
+            defaultPageType: DEFAULT_PAGE_TYPE,
+            pageTypes: [...registry.pageTypes.values()].map(t => ({
+                id: t.id, name: t.name, description: t.description, builtIn: t.builtIn, skeleton: t.skeleton, options: t.options, localOptions: t.localOptions,
+            })),
             collections: [...store.collections.keys()].sort(),
             defaultTheme: app.config.general.defaultTheme,
             defaultLang: app.config.general.defaultLang,
@@ -297,7 +300,9 @@ export async function handle(app, req, res) {
             types: [...registry.types.values()].map(t => ({
                 id: t.id, name: t.name, description: t.description, builtIn: t.builtIn, skeleton: t.skeleton, schema: t.schema, fields: t.fields, roles: t.roles,
             })),
-            themes: [...registry.themes.values()].map(t => ({ id: t.id, name: t.name, description: t.description, builtIn: t.builtIn, pageType: t.pageType })),
+            themes: [...registry.themes.values()].map(t => ({
+                id: t.id, name: t.name, description: t.description, builtIn: t.builtIn, pageType: t.pageType, options: t.options, localOptions: t.localOptions,
+            })),
         });
     }
 

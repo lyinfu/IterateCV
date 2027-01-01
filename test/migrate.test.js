@@ -185,7 +185,7 @@ test('edge cases: missing fields, attachments, own types, YAML CVs with referenc
     assert.match(warnings, /CV\.md: \[\[Nowhere\]\] is not a block note/);
 
     const ycv = store.get('pages', 'yaml-cv').data;
-    assert.deepEqual(ycv.sections[0].options, { sort: false, compact: true });
+    assert.deepEqual(ycv.sections[0].options, { icv: { sort: false, compact: true } }, 'in the shape of the current format');
     assert.match(warnings, /newlineHeight \(80%\) is not migrated/);
     assert.deepEqual(ycv.sections[0].blocks[2], { type: 'employment', fields: { FormalName: 'Inline', StartDate: '2021-01-01' } });
     assert.deepEqual(ycv.settings, { hiddenFields: ['Mobile', 'profile.Email'], hiddenTypes: ['profile'] });

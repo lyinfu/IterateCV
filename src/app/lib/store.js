@@ -22,7 +22,7 @@ export function trashStamp(date = new Date()) {
     return date.toISOString().replace(/:/g, '-');
 }
 
-export const DB_FORMAT = 2;
+export const DB_FORMAT = 3;
 export const DEFAULT_COLLECTIONS = ['blocks', 'pages'];
 
 /** `db.yaml` as written (`text`), parsed (`info`), and its format number, of any version. */

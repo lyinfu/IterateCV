@@ -26,8 +26,9 @@ import { diffLines, foldUnchanged } from '../line-diff.js';
 import { DB_FORMAT, readDbInfo } from '../store.js';
 import { checklist, findObsidianVault } from './checklist.js';
 import { FORMAT_2 } from './format-2.js';
+import { FORMAT_3 } from './format-3.js';
 
-export const UPGRADES = [FORMAT_2];
+export const UPGRADES = [FORMAT_2, FORMAT_3];
 
 /** The steps from `format` to `target`, in order; throws when one is missing. */
 export function stepsBetween(format, target, upgrades) {

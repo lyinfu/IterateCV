@@ -4,4 +4,4 @@ layout: ../default/layout.njk   # the same HTML as Default
 style: style.css
 templates:                      # this theme's own HTML for some block types
   employment: templates/employment.njk
-pageType: cv
+pageType: _cv

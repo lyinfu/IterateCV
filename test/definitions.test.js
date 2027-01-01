@@ -32,7 +32,7 @@ async function builtInFixture(t) {
 }
 
 async function withPage(db, id, theme, blocks) {
-    await db.store.create('pages', { data: { type: 'cv', options: { theme }, sections: [{ blocks }] } }, { id });
+    await db.store.create('pages', { data: { type: '_cv', options: { icv: { theme } }, sections: [{ blocks }] } }, { id });
 }
 
 test('names starting with "_" are kept for the app: a database\'s are reported and left out', async t => {
@@ -53,19 +53,21 @@ test('names starting with "_" are kept for the app: a database\'s are reported a
     assert.ok(!registry.types.has('_employment') && !registry.themes.has('_default'));
 });
 
-test('page types: the app\'s own CV, which a page names as _cv or by its legacy name cv', async t => {
+test('page types: the app\'s own CV, with the options it checks, defaults and keeps local', async t => {
     const db = await tempDb();
     t.after(db.cleanup);
     const cv = db.registry.pageTypes.get('_cv');
     assert.equal(cv.builtIn, true);
-    assert.equal(db.registry.pageTypeOf('cv'), cv);
     assert.equal(db.registry.pageTypeOf(undefined), cv, 'a page that names none is a CV');
     assert.equal(db.registry.pageTypeOf('letter'), undefined);
-    assert.deepEqual(cv.check({ type: 'cv', sections: [] }), []);
-    assert.deepEqual(cv.check({ type: '_cv', title: 'T', sections: [{ options: { sort: '-EndDate' } }] }), []);
-    assert.deepEqual(cv.check({ type: 'cv', colour: 'red', sections: [{ heading: 'X' }] }),
-        ['/: unknown key "colour"', '/sections/0: unknown key "heading"']);
-    assert.deepEqual(cv.check({ type: 'letter' }), ['/type must be equal to one of the allowed values', '/ must have required property \'sections\'']);
+    assert.deepEqual(cv.check({ type: '_cv', sections: [] }), []);
+    assert.deepEqual(cv.check({ type: '_cv', title: 'T', options: { icv: { theme: 'x', compact: true }, accent: 1 }, sections: [{ options: { icv: { sort: '-EndDate', class: 'c' }, columns: 2 } }] }), []);
+    assert.deepEqual(cv.check({ type: '_cv', colour: 'red', options: { icv: { class: 'c' } }, sections: [{ heading: 'X', options: { icv: { theme: 'x' } } }] }), [
+        '/: unknown key "colour"', '/options/icv: unknown key "class"', '/sections/0: unknown key "heading"', '/sections/0/options/icv: unknown key "theme"',
+    ], 'each scope takes the keys that mean something there');
+    assert.deepEqual(cv.check({ type: 'cv' }), ['/type must be equal to constant', '/ must have required property \'sections\'']);
+    assert.deepEqual(cv.options, { icv: { sort: 'date' } });
+    assert.deepEqual(cv.localOptions, ['class']);
 });
 
 test('page types: a database can add its own, whose schema checks the keys it adds and its fields', async t => {
@@ -79,7 +81,7 @@ test('page types: a database can add its own, whose schema checks the keys it ad
         'themes/letter/layout.njk': '<p>To {{ page.fields.recipient }}</p>',
         'themes/letter/style.css': '',
     });
-    await db.store.create('pages', { data: { type: 'letter', fields: { recipient: 'Dio' }, signature: 'JJ', options: { theme: 'letter' } } }, { id: 'l' });
+    await db.store.create('pages', { data: { type: 'letter', fields: { recipient: 'Dio' }, signature: 'JJ', options: { icv: { theme: 'letter' } } } }, { id: 'l' });
     const registry = await loadRegistry(db.dir);
     assert.deepEqual(registry.errors, ['pages/bare: type.yml is missing']);
     const letter = registry.pageTypes.get('letter');
@@ -171,7 +173,7 @@ test('the app\'s own files not named "_…" are reported, so they cannot hide th
     assert.match(errors, /^app: blocks\/note: the app's own names start with "_"$/m);
 });
 
-test('roles: a type\'s own name its fields; one without them reads the old names; bad ones are reported', async t => {
+test('roles: a type\'s own name its fields; one without them has none; bad ones are reported', async t => {
     const db = await tempDb();
     t.after(db.cleanup);
     await writeFiles(path.join(db.dir, 'definitions/blocks'), {
@@ -182,8 +184,8 @@ test('roles: a type\'s own name its fields; one without them reads the old names
     });
     const registry = await loadRegistry(db.dir);
     assert.deepEqual(registry.rolesOf('work'), { title: 'name', start: 'startDate' });
-    assert.equal(registry.rolesOf('note').title, 'FormalName');
-    assert.equal(registry.rolesOf('missing').start, 'StartDate');
+    assert.deepEqual(registry.rolesOf('note'), {});
+    assert.deepEqual(registry.rolesOf('missing'), {});
     const errors = registry.errors.join('\n');
     assert.match(errors, /^blocks\/odd: "roles": unknown role "heading"/m);
     assert.match(errors, /^blocks\/blank: "roles\.title" must name a field/m);

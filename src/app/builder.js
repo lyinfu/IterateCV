@@ -9,6 +9,7 @@ import { locate } from '/section-lines.js';
 import { el } from '/ui.js';
 import { actionRegistry } from '/actions.js';
 import { bindShortcuts } from '/shortcuts.js';
+import { APP_KEY, layered } from '/options.js';
 
 export { locate };
 
@@ -113,17 +114,19 @@ export function describeEntry(entry, ctx) {
     };
 }
 
-/** Section order as the select shows it: date, oldest, none, or custom (a rule written in the page). */
-function orderOf(options) {
-    const sort = options?.sort;
-    if (sort === undefined || sort === null || sort === true || sort === 'date') {
+/** A section's order as the select shows it, from the `sort` in effect: date, oldest, none, or custom (a rule). */
+function orderOf(sort) {
+    if (sort === true || sort === 'date') {
         return 'date';
     }
-    if (sort === false || sort === 'none') {
+    if (sort === undefined || sort === null || sort === false || sort === 'none') {
         return 'none';
     }
     return sort === 'oldest' ? 'oldest' : 'custom';
 }
+
+/** Whether two option values mean the same, empty and false alike. */
+const sameOption = (a, b) => JSON.stringify(a ?? false) === JSON.stringify(b ?? false);
 
 /** A custom rule in a few words, for the select: "-EndDate, FormalName". */
 function describeSort(sort) {
@@ -138,6 +141,7 @@ function describeSort(sort) {
  *   getText(), setText(text)   the editor's YAML
  *   blockInfo(id)              {title, type} of a stored block, or null
  *   typeName(typeId)           a type's display name
+ *   inheritedOptions(page)     the options a section of the page inherits (see lib/options.js)
  *   blockTitle(block)          the value of the field that names a block of its type
  *   openBlock(id)              opens a block record
  *   extractBlock(place)        makes a block from an entry: {section, entry, label, usedId}
@@ -244,15 +248,26 @@ export function mountBuilder(container, ctx) {
         }
     }
 
-    /** Sets `key` of a section's options, or takes it out when `value` is undefined; options left empty are taken out. */
+    /** The options a section of `data` inherits: the page's it is passed, and the defaults. */
+    const inheritedBy = data => ctx.inheritedOptions(data)[APP_KEY];
+
+    /**
+     * Sets `key` under a section's `options.icv`, or takes it out when `value`
+     * is what the section inherits; mappings left empty are taken out.
+     */
     function setSectionOption(si, key, value) {
         change(data => {
             const s = sectionsOf(data)[si];
             s.options = isMapping(s.options) ? s.options : {};
-            if (value === undefined) {
-                delete s.options[key];
+            const app = isMapping(s.options[APP_KEY]) ? s.options[APP_KEY] : {};
+            if (sameOption(value, inheritedBy(data)[key])) {
+                delete app[key];
             } else {
-                s.options[key] = value;
+                app[key] = value;
+            }
+            s.options[APP_KEY] = app;
+            if (!Object.keys(app).length) {
+                delete s.options[APP_KEY];
             }
             if (!Object.keys(s.options).length) {
                 delete s.options;
@@ -280,28 +295,30 @@ export function mountBuilder(container, ctx) {
      * one per line under the heading while its ⚙ is on: how it is laid out
      * (compact, and a CSS class for the theme). The ⚙ is marked while any is set.
      */
-    function sectionSettings(section, si) {
-        const own = isMapping(section?.options) ? section.options : {};
+    function sectionSettings(section, si, inherited) {
+        const own = isMapping(section?.options?.[APP_KEY]) ? section.options[APP_KEY] : {};
+        const app = layered(inherited, section?.options)[APP_KEY];
+        const from = key => (Object.hasOwn(own, key) ? '' : '; from the page or its defaults, until you set it here');
         const row = el('div', { className: 'b-section__options', id: `b-section-options-${si}`, hidden: !optionsShown.has(si) });
 
-        const order = el('select', { className: 'b-order', title: 'How blocks in this section are ordered in the CV', ariaLabel: 'Order', disabled: !!ctx.readOnly },
+        const order = el('select', { className: 'b-order', title: `How blocks in this section are ordered in the CV${from('sort')}`, ariaLabel: 'Order', disabled: !!ctx.readOnly },
             el('option', { value: 'date', textContent: 'Newest first' }),
             el('option', { value: 'oldest', textContent: 'Oldest first' }),
             el('option', { value: 'none', textContent: 'As arranged' }));
-        const currentOrder = orderOf(section?.options);
+        const currentOrder = orderOf(app.sort);
         if (currentOrder === 'custom') {
             // Written in the text editor; kept as it is unless another order is picked.
-            order.append(el('option', { value: 'custom', textContent: `By ${describeSort(section.options.sort)}` }));
+            order.append(el('option', { value: 'custom', textContent: `By ${describeSort(app.sort)}` }));
         }
         order.value = currentOrder;
         order.addEventListener('change', () => {
             if (order.value !== 'custom') {
-                setSectionOption(si, 'sort', order.value === 'date' ? undefined : order.value === 'none' ? false : order.value);
+                setSectionOption(si, 'sort', order.value === 'none' ? false : order.value);
             }
         });
 
-        const compact = el('input', { type: 'checkbox', checked: own.compact === true, disabled: !!ctx.readOnly });
-        compact.addEventListener('change', () => setSectionOption(si, 'compact', compact.checked || undefined));
+        const compact = el('input', { type: 'checkbox', checked: app.compact === true, disabled: !!ctx.readOnly });
+        compact.addEventListener('change', () => setSectionOption(si, 'compact', compact.checked));
         const cssClass = el('input', {
             type: 'text', className: 'b-class', value: own.class === undefined || own.class === null ? '' : String(own.class),
             readOnly: !!ctx.readOnly, placeholder: 'none', spellcheck: false,
@@ -313,7 +330,7 @@ export function mountBuilder(container, ctx) {
             }
         });
         row.append(
-            el('label', { title: 'Lays the section out more tightly, as the theme does it (cv-section--compact)' }, compact, ' Compact'),
+            el('label', { title: `Lays the section out more tightly, as the theme does it (cv-section--compact)${from('compact')}` }, compact, ' Compact'),
             el('label', { title: 'A CSS class for the section, for styles of your own' }, 'CSS class ', cssClass));
 
         const set = [own.compact === true ? 'compact' : '', own.class ? `class ${own.class}` : ''].filter(Boolean);
@@ -335,7 +352,7 @@ export function mountBuilder(container, ctx) {
         return { order, gear, row };
     }
 
-    function sectionView(section, si) {
+    function sectionView(section, si, inherited) {
         const blocks = Array.isArray(section?.blocks) ? section.blocks : [];
         const head = el('div', { className: 'b-section__head' });
         const handle = el('span', { className: 'b-handle', title: 'Drag to move this section', textContent: '⋮⋮', hidden: !!ctx.readOnly });
@@ -380,7 +397,7 @@ export function mountBuilder(container, ctx) {
             sectionMenu(more, e);
         });
 
-        const options = sectionSettings(section, si);
+        const options = sectionSettings(section, si, inherited);
         head.append(handle, title, options.order, options.gear, more,
             ctx.readOnly ? null : el('button', { className: 'small', textContent: '×', title: 'Remove this section', onclick: removeSection }));
 
@@ -433,7 +450,7 @@ export function mountBuilder(container, ctx) {
             return;
         }
         const { data } = current();
-        const sorted = data && orderOf(sectionsOf(data)[toSi]?.options) !== 'none';
+        const sorted = data && orderOf(layered(ctx.inheritedOptions(data), sectionsOf(data)[toSi]?.options)[APP_KEY].sort) !== 'none';
         change(d => {
             const sections = sectionsOf(d);
             const [entry] = blocksOf(sections[fromSi]).splice(fromBi, 1);
@@ -499,7 +516,8 @@ export function mountBuilder(container, ctx) {
                 ...BUILDER_ACTIONS.buttons(['undo'], undoTarget()),
                 el('span', { className: hint ? 'b-hint b-hint--on' : 'b-hint', textContent: hint || 'Drag blocks from the left into a section; drag ⋮⋮ to reorder.' }));
         const list = el('ol', { className: 'b-sections' });
-        sections.forEach((s, si) => list.append(sectionView(s, si)));
+        const inherited = ctx.inheritedOptions(data);
+        sections.forEach((s, si) => list.append(sectionView(s, si, inherited)));
         list.addEventListener('dragover', e => {
             if (ctx.readOnly || drag?.kind !== 'section') {
                 return;

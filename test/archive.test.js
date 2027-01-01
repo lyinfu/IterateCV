@@ -93,7 +93,7 @@ test('archive: notes on the archived blocks an active record renders from', asyn
     assert.equal(archivedLinkNotes(db.store, 'pages', PAGE).length, 1, 'the block used is named first');
     assert.deepEqual(archivedLinkNotes(db.store, 'blocks', VARIANT), [], 'an archived record gets no notes');
     assert.match(archivedLinkNotes(db.store, 'blocks', 'speedwagon-parody-5mz1rk')[0], /inherits from the archived block/);
-    const draft = { collection: 'pages', id: PAGE, data: { type: 'cv', sections: [] } };
+    const draft = { collection: 'pages', id: PAGE, data: { type: '_cv', sections: [] } };
     assert.deepEqual(archivedLinkNotes(db.store, 'pages', PAGE, draft), [], 'unsaved edits count');
     await archive('pages', PAGE);
     assert.deepEqual(archivedLinkNotes(db.store, 'pages', PAGE), []);

@@ -199,8 +199,8 @@ export function pageDetailsOf(page) {
             details[key] = page[key];
         }
     }
-    if (isMapping(page.options) && Object.hasOwn(page.options, 'theme')) {
-        details.theme = page.options.theme;
+    if (isMapping(page.options?.icv) && Object.hasOwn(page.options.icv, 'theme')) {
+        details.theme = page.options.icv.theme;
     }
     return details;
 }
@@ -209,6 +209,21 @@ export function pageDetailsOf(page) {
 function withPageKey(text, key, value) {
     const lines = value === undefined ? [] : dumpYaml({ [key]: value }).replace(/\s+$/, '').split('\n');
     return spliceTopLevelKey(text, key, lines, { before: PAGE_KEY_ORDER.slice(PAGE_KEY_ORDER.indexOf(key) + 1) });
+}
+
+/** `options` with `options.icv.theme` set, or taken out when `theme` is undefined; undefined when nothing is left. */
+function withTheme(options, theme) {
+    const icv = { ...options.icv };
+    if (theme === undefined) {
+        delete icv.theme;
+    } else {
+        icv.theme = theme;
+    }
+    const out = { ...options, icv };
+    if (!Object.keys(icv).length) {
+        delete out.icv;
+    }
+    return Object.keys(out).length ? out : undefined;
 }
 
 /**
@@ -229,10 +244,9 @@ export const pageDetails = {
                 written = withPageKey(written, key, details[key]);
             }
         }
-        if (!sameData(details.theme, before.theme) && (page.options === undefined || isMapping(page.options))) {
-            const { theme, ...others } = page.options ?? {};
-            const options = details.theme === undefined ? others : { ...page.options, theme: details.theme };
-            written = withPageKey(written, 'options', Object.keys(options).length ? options : undefined);
+        const options = page.options ?? {};
+        if (!sameData(details.theme, before.theme) && isMapping(options) && (options.icv === undefined || isMapping(options.icv))) {
+            written = withPageKey(written, 'options', withTheme(options, details.theme));
         }
         return written;
     },

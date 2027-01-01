@@ -10,7 +10,7 @@ A theme is a directory in the database's `definitions/themes/`, named after the 
 name: Modern
 description: Sans-serif with an accent colour.
 # The type of page it lays out; cv when left out. The app offers a theme only for pages of its type.
-pageType: cv
+pageType: _cv
 # Paths are relative to the theme's directory
 layout: ../default/layout.njk
 style: style.css
@@ -22,7 +22,7 @@ templates:
 | Key | |
 | --- | --- |
 | `name`, `description` | shown in the app |
-| `pageType` | the type of page it lays out, `cv` when left out |
+| `pageType` | the [page type](page-types.md) it lays out, `_cv` when left out; `cv` is its earlier name |
 | `layout` | the Nunjucks template that produces the page's HTML |
 | `style` | the theme's CSS |
 | `templates` | replaces the template of a block type, for pages in this theme |

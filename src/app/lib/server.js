@@ -18,7 +18,7 @@ import { archivedAt, parseYaml } from './record.js';
 import { AppError, NotFoundError } from './errors.js';
 import { isSafeName } from './ids.js';
 import { parseLink } from './links.js';
-import { PAGE_TYPES } from './pages.js';
+import { LEGACY_PAGE_TYPES } from './pages.js';
 import { duplicateRecord } from './duplicate.js';
 import { archivedLinkNotes } from './archive.js';
 import { markArchived, planArchive, planArchiveMany, planDelete, planReplaceBlock, retireCandidates } from './retire.js';
@@ -288,7 +288,8 @@ export async function handle(app, req, res) {
         const { registry } = app;
         return send(res, 200, {
             format: store.dbInfo.format,
-            pageTypes: PAGE_TYPES,
+            pageTypes: [...registry.pageTypes.values()].map(t => ({ id: t.id, name: t.name, description: t.description, builtIn: t.builtIn, skeleton: t.skeleton })),
+            legacyPageTypes: LEGACY_PAGE_TYPES,
             collections: [...store.collections.keys()].sort(),
             defaultTheme: app.config.general.defaultTheme,
             defaultLang: app.config.general.defaultLang,

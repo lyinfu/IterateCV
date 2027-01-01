@@ -99,6 +99,16 @@ export function typeName(id) {
   return state.definitions.types.find(t => t.id === id)?.name || id;
 }
 
+/** The page type a page's `type` names, legacy names followed (see lib/pages.js), or undefined. */
+export function pageTypeOf(type) {
+  const id = Object.hasOwn(state.definitions.legacyPageTypes, type) ? state.definitions.legacyPageTypes[type] : type;
+  return state.definitions.pageTypes.find(t => t.id === id);
+}
+
+function pageTypeName(type) {
+  return pageTypeOf(type)?.name || type;
+}
+
 function sidebarItems() {
   return [...document.querySelectorAll("aside li button")];
 }
@@ -112,7 +122,7 @@ export function renderLists() {
   // Pages grouped by their `type`.
   const pageGroups = new Map();
   for (const p of inListOrder(state.pages.filter(matchesFilter))) {
-    const key = p.type || "(no type)";
+    const key = pageTypeOf(p.type)?.id ?? (p.type || "(no type)");
     if (!pageGroups.has(key)) pageGroups.set(key, []);
     pageGroups.get(key).push(p);
   }
@@ -160,10 +170,6 @@ export function renderLists() {
 }
 
 // ---------- sidebar keys and visits
-
-function pageTypeName(type) {
-  return type === "cv" ? "CV" : type;
-}
 
 export function setFilter(text) {
   state.filter = text;

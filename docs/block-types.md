@@ -7,6 +7,7 @@ A block's `type` names its **block type**: what fields it has and how it turns i
 ```text
 definitions/
 ├── blocks/<type>/     a block type: template.njk, schema.json, type.yml
+├── pages/<type>/      a page type: type.yml, schema.json, see page-types.md
 ├── themes/<theme>/    a theme, see themes.md
 ├── schemas/           shared JSON Schemas, referenced by their $id (e.g. "common#/$defs/date")
 ├── locale.yml         labels for every type, per language ("Present", the date format, …)
@@ -17,7 +18,7 @@ The app reloads definitions when a file in this folder changes, and shows their 
 
 ### Names starting with `_`
 
-Names starting with `_` are kept for definitions the app will publish later, in `src/app/definitions/` (there are none yet). Here, a block type, theme, schema `$id` or top-level template file whose name starts with `_` is reported and left out, so the app's own can never clash with yours. When the app has its own, they load first and yours sit next to them: your templates can import theirs, and your `locale.yml` overrides their labels.
+Names starting with `_` are kept for the app's own definitions, in `src/app/definitions/` (so far, the page type `_cv`). Here, a block type, page type, theme, schema `$id` or top-level template file whose name starts with `_` is reported and left out, so the app's own can never clash with yours. The app's load first and yours sit next to them: your templates can import theirs, and your `locale.yml` overrides their labels.
 
 ## A block type
 

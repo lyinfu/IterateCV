@@ -6,9 +6,11 @@
 //   blocks/<type>/template.njk     required: renders one block to HTML
 //   blocks/<type>/schema.json      optional: JSON Schema for a resolved block; its fields shape the Fields view
 //   blocks/<type>/type.yml         optional: name, description, labels, skeleton, roles (see ./roles.js)
+//   pages/<type>/type.yml          required: a page type's name, description, skeleton
+//   pages/<type>/schema.json       optional: JSON Schema for the keys its pages add (see ./pages.js)
 //   themes/<theme>/theme.yml       required: name, description, and the files below
 //     extends: <theme>             optional: take what is left out from that theme
-//     pageType: cv                 the type of page it lays out; cv when left out
+//     pageType: _cv                the type of page it lays out; _cv when left out
 //     layout: layout.njk           the page's HTML (Nunjucks)
 //     style: style.css             the page's CSS, after the CSS of the theme it extends
 //     templates: {<type>: file.njk}  optional: this theme's own template for a block type
@@ -27,10 +29,10 @@ import { isSafeName } from './ids.js';
 import { installFilters } from './filters.js';
 import { describeFields, PARTIAL_DATE, PARTIAL_DATE_FORMAT, typedContent, typedFields } from './field-schema.js';
 import { parseRoles, rolesLookup } from './roles.js';
+import { DEFAULT_PAGE_TYPE, pageCheck, pageTypeId } from './pages.js';
 
 export const DEFINITIONS_DIR = 'definitions';
 export const BUILT_IN_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', DEFINITIONS_DIR);
-export const DEFAULT_PAGE_TYPE = 'cv';
 
 /** Names the app keeps for its own block types, themes, schemas and templates. */
 export const isBuiltInName = name => String(name).startsWith('_');
@@ -189,6 +191,37 @@ async function loadTypes(sources, env, ajv, errors) {
     return types;
 }
 
+async function loadPageTypes(sources, ajv, errors) {
+    const pageTypes = new Map();
+    for (const source of sources) {
+        const pagesDir = path.join(source.dir, 'pages');
+        for (const id of await ownNames(source, subdirs(pagesDir), 'pages', errors)) {
+            const dir = path.join(pagesDir, id);
+            const where = `${source.prefix}pages/${id}`;
+            try {
+                const info = await readOptional(path.join(dir, 'type.yml'), parseYaml);
+                if (info === undefined) {
+                    errors.push(`${where}: type.yml is missing`);
+                    continue;
+                }
+                const schema = await readOptional(path.join(dir, 'schema.json'), JSON.parse);
+                pageTypes.set(id, {
+                    id,
+                    name: info.name ?? id,
+                    description: info.description ?? '',
+                    builtIn: source.builtIn,
+                    skeleton: info.skeleton ?? {},
+                    schema: schema ?? null,
+                    check: pageCheck(ajv, id, schema ?? null),
+                });
+            } catch (e) {
+                errors.push(`${where}: ${e.message}`);
+            }
+        }
+    }
+    return pageTypes;
+}
+
 /** Every theme.yml, read but not built yet, so a theme can extend one that comes later. */
 async function readThemes(sources, errors) {
     const infos = new Map();
@@ -212,7 +245,7 @@ async function readThemes(sources, errors) {
     return infos;
 }
 
-async function buildThemes(infos, types, env, errors) {
+async function buildThemes(infos, types, pageTypes, env, errors) {
     const themes = new Map();
     const build = async (id, chain = []) => {
         if (themes.has(id)) {
@@ -248,9 +281,12 @@ async function buildThemes(infos, types, env, errors) {
                 throw e.circle || chain.length ? e : new Error(`"extends": theme "${info.extends}" has a problem (${e.message})`);
             }
         }
-        const pageType = info.pageType ?? parent?.pageType ?? DEFAULT_PAGE_TYPE;
+        const pageType = info.pageType === undefined ? parent?.pageType ?? DEFAULT_PAGE_TYPE : pageTypeId(info.pageType);
         if (typeof pageType !== 'string' || !pageType) {
-            throw new Error('"pageType" must name a page type, e.g. cv');
+            throw new Error(`"pageType" must name a page type, e.g. ${DEFAULT_PAGE_TYPE}`);
+        }
+        if (!pageTypes.has(pageType)) {
+            throw new Error(`"pageType" names unknown page type "${pageType}"`);
         }
         if (parent && parent.pageType !== pageType) {
             throw new Error(`it lays out "${pageType}" pages, but "${info.extends}" lays out "${parent.pageType}" pages`);
@@ -309,15 +345,21 @@ export async function loadRegistry(root, { builtIn = BUILT_IN_DIR } = {}) {
     await loadSchemas(sources, ajv, errors);
     const sharedLabels = await loadLabels(sources, errors);
     const types = await loadTypes(sources, env, ajv, errors);
-    const themes = await buildThemes(await readThemes(sources, errors), types, env, errors);
+    const pageTypes = await loadPageTypes(sources, ajv, errors);
+    const themes = await buildThemes(await readThemes(sources, errors), types, pageTypes, env, errors);
     const fallbackLayout = compile(FALLBACK_LAYOUT, env, 'fallback-layout.njk');
 
     return {
         env,
         types,
+        pageTypes,
         themes,
         fallbackLayout,
         errors,
+        /** The page type a page's `type` names (legacy names followed; none names the default), or undefined. */
+        pageTypeOf(type) {
+            return pageTypes.get(type === undefined ? DEFAULT_PAGE_TYPE : pageTypeId(type));
+        },
         /** A type's field roles; see ./roles.js. */
         rolesOf: rolesLookup(types),
         /**

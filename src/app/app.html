@@ -73,7 +73,7 @@ import { actionRegistry } from "/actions.js";
 import { mountTextEditor } from "/text-editor.js";
 import { bindShortcuts, keysLabel } from "/shortcuts.js";
 import {
-  connectSidebar, copyLink, listedItem, loadLists, locateInSidebar, recordVisit, renderLists,
+  connectSidebar, copyLink, listedItem, loadLists, locateInSidebar, pageTypeOf, recordVisit, renderLists,
 } from "/sidebar.js";
 import {
   connectPreview, applyZoom, createPreviewFrame, locateFromWriter, preview, previewDependsOn, previewDraft, renderPreviewbar, renderZoombar, setPinned,
@@ -167,9 +167,8 @@ const STRUCTURED_VIEWS = {
       const pageId = state.open.id;
       return mod.mountPageForm(container, {
         ...ctx,
-        // Only CV pages exist so far; see lib/pages.js.
         pageDescriptors: () => mod.pageDescriptors({
-          themes: state.definitions.themes.filter(t => t.pageType === "cv"),
+          themes: state.definitions.themes.filter(t => t.pageType === pageTypeOf(state.open.record?.data?.type)?.id),
           defaultTheme: state.definitions.defaultTheme,
           defaultLang: state.definitions.defaultLang,
         }),
@@ -824,21 +823,28 @@ $("#new-block").onclick = async () => {
 
 $("#new-page").onclick = async () => {
   if (!await settleUnsaved()) return;
-  const pageType = "cv";
-  const themes = state.definitions.themes.filter(t => t.pageType === pageType);
-  const theme = el("select", {}, ...themes.map(t => el("option", { value: t.id, textContent: t.name, selected: t.id === state.definitions.defaultTheme })));
-  const values = await ask("New CV", [
+  const { pageTypes } = state.definitions;
+  if (!pageTypes.length) { banner("No page types are defined: see Doctor.", { error: true }); return; }
+  const typeSelect = el("select", {}, ...pageTypes.map(t => el("option", { value: t.id, textContent: t.name })));
+  const theme = el("select");
+  const listThemes = () => theme.replaceChildren(...state.definitions.themes.filter(t => t.pageType === typeSelect.value)
+    .map(t => el("option", { value: t.id, textContent: t.name, selected: t.id === state.definitions.defaultTheme })));
+  typeSelect.addEventListener("change", listThemes);
+  listThemes();
+  const values = await ask(pageTypes.length > 1 ? "New page" : `New ${pageTypes[0].name}`, [
+    ...(pageTypes.length > 1 ? [{ name: "type", label: "Type", input: typeSelect }] : []),
     { name: "title", label: "Title", input: el("input", { placeholder: "e.g. Default (EN)" }) },
     { name: "lang", label: "Language", input: el("input", { value: state.definitions.defaultLang }) },
     { name: "theme", label: "Theme", input: theme },
   ]);
   if (!values) return;
+  const pageType = pageTypes.find(t => t.id === typeSelect.value);
   createAndOpen("pages", {
-    type: pageType,
+    type: pageType.id,
     title: values.title || "Untitled",
     lang: values.lang || state.definitions.defaultLang,
     options: { theme: values.theme },
-    sections: [{ title: "EXPERIENCE", blocks: [] }],
+    ...structuredClone(pageType.skeleton),
   }, values.title || undefined);
 };
 

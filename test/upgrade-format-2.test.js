@@ -65,7 +65,7 @@ test('format 2: an upgraded database opens, links up and renders', async t => {
     const store = await new Store(root).load();
     const registry = await loadRegistry(root);
     assert.deepEqual(registry.errors, []);
-    assert.equal(registry.themes.get('plain').pageType, 'cv');
+    assert.equal(registry.themes.get('plain').pageType, '_cv', 'its legacy name followed');
 
     const base = store.get('blocks', 'base-1aaaaa');
     assert.match(base.text, /^---\n# kept\ntype: job\nfields:\n {2}Name: Acme\n/, 'comments and order are kept');

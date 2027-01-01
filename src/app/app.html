@@ -68,6 +68,7 @@ import { $, el, api, banner } from "/ui.js";
 import { link, sameRecord } from "/records.js";
 import { state } from "/state.js";
 import { actionRegistry } from "/actions.js";
+import { mountTextEditor } from "/text-editor.js";
 import {
   connectSidebar, copyLink, listedItem, loadLists, locateInSidebar, recordVisit, renderLists,
 } from "/sidebar.js";
@@ -287,17 +288,23 @@ async function openRecord(collection, id, { force = false, remember = true } = {
 
 /** The caret in the open record's editor, so reopening the record (after a save, say) keeps your place. */
 function editorCaret() {
+  const inText = textEditor?.caret();
+  if (inText) return { inText: true, ...inText };
   const area = document.activeElement;
   if (area?.tagName !== "TEXTAREA" || !$("#work").contains(area)) return null;
-  return { inText: !!area.closest("#text-view"), start: area.selectionStart, end: area.selectionEnd, scrollTop: area.scrollTop };
+  return { inText: false, start: area.selectionStart, end: area.selectionEnd, scrollTop: area.scrollTop };
 }
 
-function restoreCaret({ inText, start, end, scrollTop }) {
-  const area = $(inText ? "#text-view textarea" : ".view.structured:not([hidden]) textarea");
+function restoreCaret({ inText, ...caret }) {
+  if (inText) {
+    textEditor?.restoreCaret(caret);
+    return;
+  }
+  const area = $(".view.structured:not([hidden]) textarea");
   if (!area || area.hidden || area.readOnly) return;
   area.focus();
-  area.setSelectionRange(start, end);
-  area.scrollTop = scrollTop;
+  area.setSelectionRange(caret.start, caret.end);
+  area.scrollTop = caret.scrollTop;
 }
 
 /** Opens `sections` (see /context-menu.js) under the split button whose arrow is `arrow`. */
@@ -353,34 +360,26 @@ function renderToolbar() {
   bar.append(...fileActions.buttons(["copyLink", "archive", "unarchive", "remove"], openFile));
 }
 
+// The Raw view's editor for the open record (see /text-editor.js).
+let textEditor = null;
+
 function renderWork() {
   const o = state.open;
   const work = $("#work");
-  const textarea = el("textarea", { spellcheck: false, value: o.yaml, readOnly: openIsArchived() });
-  // Writing checkers such as Harper and Grammarly ignore spellcheck on a textarea, but skip one marked like this.
-  textarea.dataset.enableGrammarly = "false";
-  textarea.addEventListener("input", () => {
-    state.dirty = textarea.value !== o.yaml;
-    showSaveState();
-    clearTimeout(state.previewTimer);
-    state.previewTimer = setTimeout(previewDraft, 350);
-  });
-  // Tab indents; Esc then Tab moves the focus on, as in the Write view.
-  let escaped = false;
-  textarea.addEventListener("keydown", e => {
-    if (["Shift", "Control", "Alt", "Meta"].includes(e.key)) return;
-    const tabOut = escaped && e.key === "Tab";
-    escaped = e.key === "Escape";
-    if (e.key === "Tab" && !tabOut) {
-      e.preventDefault();
-      textarea.setRangeText("  ", textarea.selectionStart, textarea.selectionEnd, "end");
-      textarea.dispatchEvent(new Event("input"));
-    }
+  const textView = el("div", { className: "view", id: "text-view" });
+  textEditor = mountTextEditor(textView, {
+    text: o.yaml,
+    readOnly: !!openIsArchived(),
+    onChange: text => {
+      state.dirty = text !== o.yaml;
+      showSaveState();
+      clearTimeout(state.previewTimer);
+      state.previewTimer = setTimeout(previewDraft, 350);
+    },
   });
   const iframe = createPreviewFrame();
   iframe.dataset.blank = "";
   const previewFrame = el("div", { className: "preview-frame", id: "preview-frame" }, iframe);
-  const textView = el("div", { className: "view", id: "text-view" }, textarea);
   const viewbar = el("div", { className: "viewbar", id: "viewbar", role: "group", ariaLabel: "Editor view" });
   for (const [view, label] of EDITOR_VIEWS[o.collection].views) {
     const b = el("button", { textContent: label, onclick: () => showView(view) });
@@ -405,14 +404,12 @@ function renderWork() {
 }
 
 function editorText() {
-  return $("#work textarea")?.value ?? "";
+  return textEditor?.getText() ?? "";
 }
 
 /** Replaces the editor's text as if typed: marks it unsaved and refreshes the preview. */
 function setEditorText(text) {
-  const textarea = $("#work textarea");
-  textarea.value = text;
-  textarea.dispatchEvent(new Event("input"));
+  textEditor.setText(text);
 }
 
 async function showView(view) {
@@ -455,14 +452,8 @@ function shownStructuredView() {
 /** Switches to the text view with `line` (0-based) selected; -1 just switches. */
 function showInText(line) {
   showView("text");
-  const textarea = $("#work textarea");
-  textarea.focus();
-  if (line < 0) return;
-  const lines = textarea.value.split("\n");
-  const start = lines.slice(0, line).reduce((n, l) => n + l.length + 1, 0);
-  textarea.setSelectionRange(start, start + (lines[line]?.length ?? 0));
-  const lineHeight = parseFloat(getComputedStyle(textarea).lineHeight) || 18;
-  textarea.scrollTop = Math.max(0, line * lineHeight - textarea.clientHeight / 3);
+  textEditor.focus();
+  if (line >= 0) textEditor.selectLine(line);
 }
 
 connectPreview({ editorText, openRecord, showView, renderNotes, setNotesFolded, describeDividers, listedItem });
@@ -605,6 +596,7 @@ async function remove(target) {
 /** Leaves nothing open, after the open record is gone; `message` shows where it was. */
 async function closeRecord(message) {
   state.open = null; state.dirty = false;
+  textEditor = null;
   $("#toolbar").replaceChildren(el("div", { className: "title", textContent: "Nothing open" }));
   $("#work").replaceChildren(el("div", { className: "empty", textContent: message }));
   await loadLists();
@@ -956,6 +948,7 @@ async function leaveOpenFile() {
   if (!await settleUnsaved()) return false;
   stopReplacing();
   state.open = null; state.dirty = false;
+  textEditor = null;
   renderLists();
   banner("");
   return true;

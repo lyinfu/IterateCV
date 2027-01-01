@@ -54,6 +54,7 @@ const APP_FILES = {
     '/section-lines.js': path.join(APP_DIR, 'lib', 'section-lines.js'),
     '/sidebar.js': path.join(APP_DIR, 'sidebar.js'),
     '/state.js': path.join(APP_DIR, 'state.js'),
+    '/text-editor.js': path.join(APP_DIR, 'text-editor.js'),
     '/top-level-key.js': path.join(APP_DIR, 'lib', 'top-level-key.js'),
     '/ui.js': path.join(APP_DIR, 'ui.js'),
     '/writer.js': path.join(APP_DIR, 'writer.js'),

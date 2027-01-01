@@ -368,7 +368,7 @@ function renderToolbar() {
       title: "Change how this file links to blocks and pages", ariaHasPopup: "menu" });
     bar.append(linksButton);
   }
-  bar.append(...fileActions.buttons(["copyLink", "archive", "unarchive", "remove"], openFile));
+  bar.append(...fileActions.buttons(["archive", "unarchive", "remove"], openFile));
 }
 
 // The Raw view's editor for the open record (see /text-editor.js).

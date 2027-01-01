@@ -19,6 +19,7 @@
 │   ├── preview-overlay.js the preview's hover box, Write button, double-click and locating
 │   ├── records.js        record helpers: wikilinks and {collection, id}
 │   ├── review.js         the review of a change set, loaded by app.html
+│   ├── sidebar.js        the sidebar: lists, filter, visits and each file's context menu
 │   ├── state.js          what the app shows and has chosen, shared by app.html and its modules
 │   ├── cli.js            serve | doctor | render | port | migrate | upgrade
 │   └── lib/              the server and the database code

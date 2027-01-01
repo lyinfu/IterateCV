@@ -324,6 +324,13 @@ test('the app is served with the look settings in its head, defaults when left o
     assert.match(body, /:root\.dark \{ --writer-ink: var\(--ink\); --writer-bg: #000; \}/);
 });
 
+test('the app\'s own files are served with the type their extension names', async t => {
+    const { port } = await serve(t);
+    const typeOf = async file => (await fetch(`http://127.0.0.1:${port}${file}`)).headers.get('content-type');
+    assert.equal(await typeOf('/app.css'), 'text/css; charset=utf-8');
+    assert.equal(await typeOf('/vendor/js-yaml.mjs'), 'text/javascript; charset=utf-8', 'modules need a JavaScript type to load');
+});
+
 test('blob: SVGs are served with a policy that blocks scripts', async t => {
     const { db, port } = await serve(t);
     await fsp.mkdir(path.join(db.dir, 'blob'), { recursive: true });

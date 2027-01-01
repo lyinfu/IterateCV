@@ -88,15 +88,12 @@ export function replaceEntryLines(text, si, bi, replacement) {
 const escapeRegExp = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**
- * Puts `replacement` (the YAML lines of one key at no indent, or none to
- * remove it) in place of that key of `sections[si].blocks[bi]`, leaving every
- * other line as written; a missing key is added before the first of `before`
- * on a line of its own, or at the end of the entry. Null when it cannot be
- * done line by line: the entry cannot be found, is written in flow style, or
- * has the key on its first line, after the "- ".
+ * Where `key` of `sections[si].blocks[bi]` is: its lines [start, keyEnd), or
+ * start at the entry's end (`end`) when it is not there, with the entry's
+ * lines and the indent of its keys. Null when the entry cannot be found, is
+ * written in flow style, or has the key on its first line, after the "- ".
  */
-export function spliceEntryKey(text, si, bi, key, replacement, { before = [] } = {}) {
-    const lines = text.split('\n');
+function entryKeyRange(lines, si, bi, key) {
     const item = itemOf(lines, si, bi);
     const dash = item && /^(\s*)-\s+(?=\S)/.exec(lines[item.start]);
     if (!dash || /^[{[]/.test(lines[item.start].slice(dash[0].length))) {
@@ -125,6 +122,34 @@ export function spliceEntryKey(text, si, bi, key, replacement, { before = [] } =
     while (keyEnd - 1 > start && isBlank(lines[keyEnd - 1])) {
         keyEnd--;
     }
+    return { item, end, keyIndent, start, keyEnd };
+}
+
+/** The lines of `key` of `sections[si].blocks[bi]`, at no indent, as written; none when it is not there or cannot be found line by line. */
+export function entryKeyLines(text, si, bi, key) {
+    const lines = text.split('\n');
+    const range = entryKeyRange(lines, si, bi, key);
+    if (!range || range.start >= range.end) {
+        return [];
+    }
+    return lines.slice(range.start, range.keyEnd).map(line => line.slice(Math.min(range.keyIndent, indentOf(line))));
+}
+
+/**
+ * Puts `replacement` (the YAML lines of one key at no indent, or none to
+ * remove it) in place of that key of `sections[si].blocks[bi]`, leaving every
+ * other line as written; a missing key is added before the first of `before`
+ * on a line of its own, or at the end of the entry. Null when it cannot be
+ * done line by line: the entry cannot be found, is written in flow style, or
+ * has the key on its first line, after the "- ".
+ */
+export function spliceEntryKey(text, si, bi, key, replacement, { before = [] } = {}) {
+    const lines = text.split('\n');
+    const range = entryKeyRange(lines, si, bi, key);
+    if (!range) {
+        return null;
+    }
+    const { item, end, keyIndent, start, keyEnd } = range;
     const indented = replacement.map(line => ' '.repeat(keyIndent) + line);
     if (start >= end) {
         const beforeKeys = before.map(name => new RegExp(`^(["']?)${escapeRegExp(name)}\\1\\s*:`));

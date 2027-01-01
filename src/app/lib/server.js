@@ -43,6 +43,7 @@ const APP_FILES = {
     '/paged-preview.js': path.join(APP_DIR, 'paged-preview.js'),
     '/preview-overlay.js': path.join(APP_DIR, 'preview-overlay.js'),
     '/preview-frame.js': path.join(APP_DIR, 'preview-frame.js'),
+    '/preview.js': path.join(APP_DIR, 'preview.js'),
     '/record-filter.js': path.join(APP_DIR, 'lib', 'record-filter.js'),
     '/records.js': path.join(APP_DIR, 'records.js'),
     '/review.js': path.join(APP_DIR, 'review.js'),

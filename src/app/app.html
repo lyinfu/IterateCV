@@ -1090,11 +1090,8 @@ const EDITOR_VIEWS = {
   pages: { storageKey: "iteratecv.pageView", fallback: "text", views: [["builder", "Build"], ["write", "Write"], ["form", "Fields"], ["text", "Raw"]] },
   blocks: { storageKey: "iteratecv.blockView", fallback: "write", views: [["write", "Write"], ["form", "Fields"], ["text", "Raw"]] },
 };
-// Views saved under an earlier name, read as the view they are now.
-const RENAMED_VIEWS = { fields: "form" };
 for (const [collection, { storageKey, fallback, views }] of Object.entries(EDITOR_VIEWS)) {
-  const stored = localStorage.getItem(storageKey);
-  const saved = RENAMED_VIEWS[stored] ?? stored;
+  const saved = localStorage.getItem(storageKey);
   state.editorView[collection] = views.some(([view]) => view === saved) ? saved : fallback;
 }
 

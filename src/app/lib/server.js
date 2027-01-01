@@ -82,6 +82,9 @@ const MIME = {
 };
 // Lays a rendered page out as printed sheets, as the preview's Pages mode does (see paged-preview.js).
 const pagedHead = nonce => `<script nonce="${nonce}" src="/paged-preview.js"></script><script nonce="${nonce}" src="/vendor/paged.polyfill.js"></script>`;
+// A rendered page is sandboxed, with an origin of its own (see renderPolicy), and browsers load a font from
+// another origin only when the server allows it: any site may then read a font by its path, as it may see an image.
+const FONT_EXTENSIONS = new Set(['.woff', '.woff2', '.ttf', '.otf']);
 // An SVG opened as a page could run scripts in the app's origin; this policy blocks them.
 const SVG_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox";
 // A rendered page holds HTML from its records, which may come from elsewhere (a portable page, say): Markdown
@@ -236,7 +239,8 @@ export async function handle(app, req, res) {
             throw new NotFoundError('not found');
         }
         const ext = path.extname(file).toLowerCase();
-        const headers = ext === '.svg' ? { 'content-security-policy': SVG_CSP } : {};
+        const headers = ext === '.svg' ? { 'content-security-policy': SVG_CSP }
+            : FONT_EXTENSIONS.has(ext) ? { 'access-control-allow-origin': '*' } : {};
         return send(res, 200, data, MIME[ext] ?? 'application/octet-stream', headers);
     }
 

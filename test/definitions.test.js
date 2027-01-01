@@ -135,3 +135,21 @@ test('the app\'s own files not named "_…" are reported, so they cannot hide th
     assert.match(errors, /^app: definitions\/macros\.njk: the app's own names start with "_"$/m);
     assert.match(errors, /^app: blocks\/note: the app's own names start with "_"$/m);
 });
+
+test('roles: a type\'s own name its fields; one without them reads the old names; bad ones are reported', async t => {
+    const db = await tempDb();
+    t.after(db.cleanup);
+    await writeFiles(path.join(db.dir, 'definitions/blocks'), {
+        'work/template.njk': '', 'work/type.yml': 'roles:\n  title: name\n  start: startDate\n',
+        'note/template.njk': '',
+        'odd/template.njk': '', 'odd/type.yml': 'roles:\n  heading: name\n',
+        'blank/template.njk': '', 'blank/type.yml': 'roles:\n  title: " "\n',
+    });
+    const registry = await loadRegistry(db.dir);
+    assert.deepEqual(registry.rolesOf('work'), { title: 'name', start: 'startDate' });
+    assert.equal(registry.rolesOf('note').title, 'FormalName');
+    assert.equal(registry.rolesOf('missing').start, 'StartDate');
+    const errors = registry.errors.join('\n');
+    assert.match(errors, /^blocks\/odd: "roles": unknown role "heading"/m);
+    assert.match(errors, /^blocks\/blank: "roles\.title" must name a field/m);
+});

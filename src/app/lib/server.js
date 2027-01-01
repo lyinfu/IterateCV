@@ -25,6 +25,7 @@ import { markArchived, planArchive, planArchiveMany, planDelete, planReplaceBloc
 import { planUnlinkBlocks } from './unlink.js';
 import { listTrash, purgeTrash, restoreFromTrash } from './trash.js';
 import { appHtmlWithSettings } from './app-settings.js';
+import { roleValue } from './roles.js';
 
 const APP_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const APP_HTML = path.join(APP_DIR, 'app.html');
@@ -50,6 +51,7 @@ export const APP_FILES = {
     '/preview.js': path.join(APP_DIR, 'preview.js'),
     '/record-filter.js': path.join(APP_DIR, 'lib', 'record-filter.js'),
     '/records.js': path.join(APP_DIR, 'records.js'),
+    '/roles.js': path.join(APP_DIR, 'lib', 'roles.js'),
     '/review.js': path.join(APP_DIR, 'review.js'),
     '/section-lines.js': path.join(APP_DIR, 'lib', 'section-lines.js'),
     '/shortcuts.js': path.join(APP_DIR, 'shortcuts.js'),
@@ -75,7 +77,7 @@ const MAX_BODY = 2 * 1024 * 1024;
 const PLANNERS = {
     'refresh-references': (store, body) => planRefreshReferences(store, store.require(PAGES, String(body.page))),
     'remove-references': (store, body) => planRemoveReferences(store, store.require(PAGES, String(body.page))),
-    'extract-block': (store, body) => planExtractBlock(store, store.require(PAGES, String(body.page)), body),
+    'extract-block': (store, body, registry) => planExtractBlock(store, store.require(PAGES, String(body.page)), body, registry.rolesOf),
     'push-block': (store, body) => planPushBlock(store, store.require(BLOCKS, String(body.block))),
     archive: (store, body) => planArchive(store, store.require(recordCollection(body), String(body.id)), {
         archived: body.archived !== false, variants: body.variants !== false,
@@ -160,9 +162,10 @@ async function readJson(req) {
 }
 
 /** A short label for a list: a title, a name, or the start of the first content item. */
-function labelOf(data) {
-    if (data.title || data.fields?.FormalName) {
-        return String(data.title ?? data.fields.FormalName);
+function labelOf(data, rolesOf) {
+    const name = data.title || roleValue(data, rolesOf, 'title');
+    if (name) {
+        return String(name);
     }
     let first = Array.isArray(data.content) ? data.content[0] : undefined;
     if (first && typeof first === 'object') {
@@ -175,7 +178,7 @@ function labelOf(data) {
     return text.length > 60 ? `${text.slice(0, 57)}…` : text;
 }
 
-function listEntry(record, resolver) {
+function listEntry(record, resolver, rolesOf) {
     let data = record.data ?? {};
     if (record.collection === BLOCKS && !record.error) {
         try {
@@ -190,7 +193,7 @@ function listEntry(record, resolver) {
     return {
         id: record.id,
         rev: record.rev,
-        title: labelOf(data),
+        title: labelOf(data, rolesOf),
         type: data.type ?? null,
         use: record.data?.use ?? null,
         lang: data.lang ?? null,
@@ -291,7 +294,7 @@ export async function handle(app, req, res) {
             defaultLang: app.config.general.defaultLang,
             errors: registry.errors,
             types: [...registry.types.values()].map(t => ({
-                id: t.id, name: t.name, description: t.description, builtIn: t.builtIn, skeleton: t.skeleton, schema: t.schema, fields: t.fields,
+                id: t.id, name: t.name, description: t.description, builtIn: t.builtIn, skeleton: t.skeleton, schema: t.schema, fields: t.fields, roles: t.roles,
             })),
             themes: [...registry.themes.values()].map(t => ({ id: t.id, name: t.name, description: t.description, builtIn: t.builtIn, pageType: t.pageType })),
         });
@@ -323,7 +326,7 @@ export async function handle(app, req, res) {
         if (!planner) {
             throw new NotFoundError(`no operation "${collection}"`);
         }
-        return send(res, 200, markArchived(store, planner(store, await readJson(req))));
+        return send(res, 200, markArchived(store, planner(store, await readJson(req), app.registry)));
     }
 
     if (area === 'changes' && method === 'POST' && !collection) {
@@ -359,7 +362,7 @@ export async function handle(app, req, res) {
     if (!id) {
         if (method === 'GET') {
             const resolver = new Resolver(store);
-            return send(res, 200, store.list(collection).map(r => listEntry(r, resolver)));
+            return send(res, 200, store.list(collection).map(r => listEntry(r, resolver, app.registry.rolesOf)));
         }
         if (method === 'POST') {
             const body = await readJson(req);

@@ -14,6 +14,7 @@ import { dumpYaml, nameOf } from './record.js';
 import { BLOCKS, requireResolvable, typeOfNew } from './resolve.js';
 import { inReadingOrder, isMapping, overlaid, overridesOf, untouchedFields } from './block-data.js';
 import { withEntriesReplaced } from './page-source.js';
+import { roleValue, rolesLookup } from './roles.js';
 
 export const PLACEMENTS = { sibling: 'sibling', variant: 'variant' };
 
@@ -67,8 +68,8 @@ function usedBlock(store, entry) {
 }
 
 /** A name for the new block: the entry's own, else the block it uses or its type, with the page's name. */
-export function suggestedTitle(entry, used, page) {
-    const name = entry.title ?? entry.fields?.FormalName ?? (used ? nameOf(used) : entry.type ?? 'Block');
+export function suggestedTitle(entry, used, page, rolesOf) {
+    const name = entry.title ?? roleValue(entry, rolesOf, 'title') ?? (used ? nameOf(used) : entry.type ?? 'Block');
     return `${name} (${nameOf(page)})`;
 }
 
@@ -77,7 +78,7 @@ export function suggestedTitle(entry, used, page) {
  * page record `page`: the new block, and the page using it. A page with
  * `references` gets them refreshed, so its copies include the new block.
  */
-export function planExtractBlock(store, page, { section, entry: entryIndex, title, placement }) {
+export function planExtractBlock(store, page, { section, entry: entryIndex, title, placement }, rolesOf = rolesLookup([])) {
     if (page.error) {
         throw new AppError(`page "${page.id}" cannot be read: ${page.error}`);
     }
@@ -89,7 +90,7 @@ export function planExtractBlock(store, page, { section, entry: entryIndex, titl
         throw new AppError('this entry has nothing of its own to make a block from: it only uses a block, or is Markdown');
     }
     const used = usedBlock(store, entry);
-    const name = String(title ?? '').trim() || suggestedTitle(entry, used, page);
+    const name = String(title ?? '').trim() || suggestedTitle(entry, used, page, rolesOf);
     const { data, copied } = extractedBlock(entry, used, { title: name, placement });
     const created = createChange(store, BLOCKS, dumpYaml(data), { idHint: name, fallback: typeOfNew(store, BLOCKS, data) });
 

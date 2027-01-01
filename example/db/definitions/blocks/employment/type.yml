@@ -5,6 +5,10 @@ labels:
     position: Position
   zh:
     position: 职位
+roles:
+  title: FormalName
+  start: StartDate
+  end: EndDate
 skeleton:
   fields:
     FormalName: ""

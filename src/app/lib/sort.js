@@ -1,6 +1,6 @@
 // Section sorting. `options.sort` is a name or a rule written in the page:
 //
-//   sort: date                      # built in: newest first by StartDate, else EventDate (the default)
+//   sort: date                      # built in: newest first by start, else date (the default)
 //   sort: oldest                    # built in: oldest first
 //   sort: false                     # as written (also: none)
 //   sort: -EndDate                  # one field; "-" is descending
@@ -10,18 +10,20 @@
 //       order: desc                 # asc (default) or desc
 //       missing: first              # where blocks without a value go: last (default) or first
 //
-// Fields are the block's `fields`. Values that look like dates (2020,
-// 2020-03, 2020-03-01) compare as dates, numbers as numbers, and other text
-// in the page language's order, with numbers inside text in numeric order.
-// Ascending, dates come before numbers, and numbers before text. Blocks that
-// tie keep the written order. An ongoing job has no EndDate, so "latest end
-// first" is {by: EndDate, order: desc, missing: first}.
+// A rule names the block's `fields`; the built-in sorts name roles instead
+// (see ./roles.js), so they work whatever each type calls its dates. Values
+// that look like dates (2020, 2020-03, 2020-03-01) compare as dates, numbers
+// as numbers, and other text in the page language's order, with numbers
+// inside text in numeric order. Ascending, dates come before numbers, and
+// numbers before text. Blocks that tie keep the written order. An ongoing job
+// has no end date, so "latest end first" is {by: EndDate, order: desc, missing: first}.
 import { parseDate } from './filters.js';
+import { rolesLookup } from './roles.js';
 
-/** The built-in names, as rules. */
+/** The built-in names, as parsed keys: by roles rather than fields. */
 export const NAMED_SORTS = {
-    date: [{ by: ['StartDate', 'EventDate'], order: 'desc' }],
-    oldest: [{ by: ['StartDate', 'EventDate'], order: 'asc' }],
+    date: [{ roles: ['start', 'date'], desc: true, missingFirst: false }],
+    oldest: [{ roles: ['start', 'date'], desc: false, missingFirst: false }],
     none: null,
 };
 
@@ -70,10 +72,7 @@ export function parseSort(sort) {
         return null;
     }
     if (typeof sort === 'string' && Object.hasOwn(NAMED_SORTS, sort)) {
-        sort = NAMED_SORTS[sort];
-        if (sort === null) {
-            return null;
-        }
+        return NAMED_SORTS[sort];
     }
     const keys = Array.isArray(sort) ? sort : [sort];
     if (!keys.length) {
@@ -104,8 +103,20 @@ function sortValue(raw) {
     return { rank: TEXT, value: String(raw) };
 }
 
-/** Sorts a section's resolved entries by `keys`. Entries that are not blocks have no values. Stable. */
-export function sortEntries(entries, keys, lang = 'en') {
+/** The fields a key reads in `block`, in order: those it names, or those that play its roles. */
+function keyFields(key, block, rolesOf) {
+    if (!key.roles) {
+        return key.by;
+    }
+    const roles = rolesOf(block.type);
+    return key.roles.map(role => roles[role]).filter(Boolean);
+}
+
+/**
+ * Sorts a section's resolved entries by `keys`, with `rolesOf(typeId)` giving
+ * each type's field roles. Entries that are not blocks have no values. Stable.
+ */
+export function sortEntries(entries, keys, lang = 'en', rolesOf = rolesLookup([])) {
     if (!keys) {
         return entries;
     }
@@ -116,11 +127,12 @@ export function sortEntries(entries, keys, lang = 'en') {
         collator = new Intl.Collator('en', { numeric: true });
     }
     const rows = entries.map(entry => {
-        const fields = entry.kind === 'block' ? entry.block.fields ?? {} : {};
+        const block = entry.kind === 'block' ? entry.block : null;
+        const fields = block?.fields ?? {};
         return {
             entry,
             values: keys.map(k => {
-                for (const field of k.by) {
+                for (const field of block ? keyFields(k, block, rolesOf) : []) {
                     const v = sortValue(fields[field]);
                     if (v) {
                         return v;

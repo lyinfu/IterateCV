@@ -9,6 +9,10 @@ labels:
     coreModules: 核心课程
     moduleSeparator: "、"
     quoteModules: false
+roles:
+  title: FormalName
+  start: StartDate
+  end: EndDate
 skeleton:
   fields:
     FormalName: ""

@@ -84,7 +84,8 @@ function firstContent(content) {
 
 /**
  * How the builder and the Write view name an entry: {label, badge, bad, id, extra}.
- * `ctx` gives blockInfo(id), {title, type} of a stored block or null, and typeName(typeId).
+ * `ctx` gives blockInfo(id), {title, type} of a stored block or null, typeName(typeId),
+ * and blockTitle(block), the value of the field that names a block of its type.
  */
 export function describeEntry(entry, ctx) {
     if (!isMapping(entry)) {
@@ -106,7 +107,7 @@ export function describeEntry(entry, ctx) {
         };
     }
     return {
-        label: plain(entry.fields?.FormalName ?? entry.title ?? firstContent(entry.content)) || '(untitled)',
+        label: plain(ctx.blockTitle(entry) ?? entry.title ?? firstContent(entry.content)) || '(untitled)',
         badge: `${ctx.typeName(entry.type) || 'no type'} · in this page`,
         bad: !entry.type,
     };
@@ -137,6 +138,7 @@ function describeSort(sort) {
  *   getText(), setText(text)   the editor's YAML
  *   blockInfo(id)              {title, type} of a stored block, or null
  *   typeName(typeId)           a type's display name
+ *   blockTitle(block)          the value of the field that names a block of its type
  *   openBlock(id)              opens a block record
  *   extractBlock(place)        makes a block from an entry: {section, entry, label, usedId}
  *   writeEntry(si, bi)         switches to the Write view on an entry's bullets

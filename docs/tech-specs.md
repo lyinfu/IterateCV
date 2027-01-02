@@ -455,16 +455,8 @@ The [built-in block types](built-in-types.md) are there; moving blocks onto them
 
 A block type whose record body is its content, rendered as Markdown (`_document`), to attach a whole document to a CV; with a section option to start it on a new page. A record's body is reserved for this kind of use.
 
-### Order
-
-1. ~~Field roles.~~ Done.
-2. ~~Page types as definitions.~~ Done.
-3. ~~Format 3: `options.icv` with scoped lookup, `cv` to `_cv`, roles written into each block type.~~ Done.
-4. ~~Built-in block types and `_default`.~~ Done; converting to them comes later.
-5. Shrink to N pages again, on `options.icv.fit`, with the theme contract (the earlier work is on `dev-v2-bak-shrink-28439`).
 
 ## Not done yet
 
 - **Page types of your own:** a database can define them, but the app's views (the builder, the Write and Fields views) are made for a CV's `sections`.
 - **Indexes:** none. Everything is held in memory, which is plenty for a CV-sized database.
-- **Obsidian behaviour, still to verify:** whether Obsidian counts links inside nested frontmatter (`sections[].blocks[].use`) as backlinks, and whether its Properties editor keeps comments and quoting in nested YAML. Editing records in Obsidian's source mode is safe either way.

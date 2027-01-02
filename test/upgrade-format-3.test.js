@@ -119,3 +119,51 @@ test('format 3: an upgraded database keeps comments, opens and renders', async t
     assert.match(html, /<section class="cv-section cv-section--1 cv-section--compact"><div[^>]*><p class="tight">Acme<\/p>/);
     store.close();
 });
+
+test('format 3: an empty sort stays date order', () => {
+    const page = { sections: [{ options: { sort: null } }, { options: { sort: false } }] };
+    assert.deepEqual(upgradePageData(page, 'p').sections.map(s => s.options), [{ icv: { sort: 'date' } }, { icv: { sort: false } }]);
+});
+
+const changeOf = (plan, rel) => plan.steps[0].changes.find(c => c.path === rel);
+
+test('format 3: pages without a theme keep the database\'s own default, unless config.yaml names another', async t => {
+    const files = {
+        'db.yaml': 'app: iteratecv\nformat: 2\n',
+        'definitions/themes/default/theme.yml': 'name: Mine\nlayout: layout.njk\nstyle: style.css\npageType: cv\n',
+        'definitions/themes/default/layout.njk': '{% for s in sections %}{% for b in s.blocks %}{{ b.html | safe }}{% endfor %}{% endfor %}',
+        'definitions/themes/default/style.css': '',
+        'data/pages/none-1aaaaa.icv.md': '---\ntype: cv # a CV\nsections:\n  - options:\n      sort: # newest first\n    blocks: []\n---\n',
+        'data/pages/other-2bbbbb.icv.md': '---\ntype: cv\noptions:\n  accent: red\nsections: []\n---\n',
+        'data/pages/own-3ccccc.icv.md': '---\ntype: cv\noptions:\n  theme: default\nsections: []\n---\n',
+    };
+    const { root } = await makeDatabase(t, files);
+    const plan = await planUpgrade(root);
+    const none = changeOf(plan, 'data/pages/none-1aaaaa.icv.md');
+    assert.equal(none.text, '---\ntype: _cv # a CV\noptions:\n  icv:\n    theme: default\nsections:\n  - options:\n      icv:\n        sort: date # newest first\n    blocks: []\n---\n');
+    assert.match(none.note, /^its theme was the default, your own "default"/);
+    assert.equal(changeOf(plan, 'data/pages/other-2bbbbb.icv.md').text, '---\ntype: _cv\noptions:\n  icv:\n    theme: default\n  accent: red\nsections: []\n---\n');
+    assert.equal(changeOf(plan, 'data/pages/own-3ccccc.icv.md').note, undefined);
+
+    const named = await planUpgrade(root, { defaultTheme: 'default' });
+    assert.equal(changeOf(named, 'data/pages/other-2bbbbb.icv.md').text, '---\ntype: _cv\noptions:\n  accent: red\nsections: []\n---\n', 'config.yaml still gives it');
+});
+
+test('format 3: templates themes name anywhere in the database, and what they import, read options.icv; a page\'s own key of that name is noted', async t => {
+    const files = {
+        'db.yaml': 'app: iteratecv\nformat: 2\n',
+        'definitions/themes/plain/theme.yml': 'layout: ../../../layouts/page.html\nstyle: style.css\npageType: cv\ntemplates:\n  job: job.jinja\n',
+        'definitions/themes/plain/style.css': '',
+        'definitions/themes/plain/job.jinja': '{% import "helpers.html" as h with context %}{{ h.tight() }}',
+        'definitions/helpers.html': '{% macro tight() %}{{ options.compact }}{% endmacro %}',
+        'layouts/page.html': '<body class="{{ options.class }}">{{ options["sort"] }}</body>',
+        'data/pages/p-1aaaaa.icv.md': '---\ntype: cv\noptions:\n  theme: plain\n  class: wide\nsections: []\n---\n',
+    };
+    const { root } = await makeDatabase(t, files);
+    const plan = await planUpgrade(root);
+    const layout = changeOf(plan, 'layouts/page.html');
+    assert.equal(layout.text, '<body class="{{ options.icv.class }}">{{ options["sort"] }}</body>', 'other spellings are left, as the checklist says');
+    assert.match(layout.note, /^it read options\.class, now options\.icv\.class; data\/pages\/p-1aaaaa\.icv\.md sets its own "class"/);
+    assert.equal(changeOf(plan, 'definitions/helpers.html').text, '{% macro tight() %}{{ options.icv.compact }}{% endmacro %}');
+    assert.equal(changeOf(plan, 'definitions/themes/plain/job.jinja'), undefined, 'unchanged');
+});

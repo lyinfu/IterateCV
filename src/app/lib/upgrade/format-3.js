@@ -6,7 +6,11 @@
 //   - each block type gets `roles` in its type.yml, unless it has them: the
 //     fields the app read by name (FormalName, StartDate, EndDate, EventDate)
 //     that the type's skeleton, schema or blocks have
-//   - templates read `options.icv.<key>` for those keys
+//   - an empty `sort:` in a section, which meant date order, is `sort: date`
+//   - a page with no theme, which used the database's own `default` theme,
+//     says so, unless config.yaml names another default; the app's is now `_default`
+//   - templates read `options.icv.<key>` for those keys: those under
+//     definitions/, the files themes name, and what they import or include
 //
 // Names are spelled out here rather than taken from the app, so this step
 // stays as it is when later formats change them again.
@@ -28,6 +32,9 @@ const SECTION_KEYS = ['sort', 'compact', 'class'];
 const OLD_PAGE_TYPE = 'cv';
 const NEW_PAGE_TYPE = '_cv';
 const ROLE_FIELDS = { title: 'FormalName', start: 'StartDate', end: 'EndDate', date: 'EventDate' };
+const OLD_DEFAULT_THEME = 'default';
+const NEW_DEFAULT_THEME = '_default';
+const DATE_SORT = 'date';
 
 const isMapping = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 const indentOf = line => line.length - line.trimStart().length;
@@ -38,20 +45,22 @@ export const FORMAT_3 = {
     to: 3,
     summary: 'options.icv, cv → _cv, roles',
     checks: [
-        'Your own templates are changed only where they read `options.theme`, `options.sort`, `options.compact` or `options.class` (now under `options.icv`); check them for other spellings, such as `options["sort"]`.',
+        'Your own templates are changed only where they read `options.theme`, `options.sort`, `options.compact` or `options.class` (now under `options.icv`); check them for other spellings, such as `options["sort"]`, and the notes on pages that set one of these keys for themselves.',
         'A page type of your own, in definitions/pages/, is not changed: its schema.json now says which keys go under `options.icv`, for its pages and their sections.',
     ],
     plan: planFormat3,
 };
 
-async function planFormat3(root) {
+/** `defaultTheme` is config.yaml's `general.defaultTheme`; left out, the app's. */
+async function planFormat3(root, { defaultTheme = NEW_DEFAULT_THEME } = {}) {
     const pages = await recordFiles(root, 'pages');
     const blocks = await recordFiles(root, 'blocks');
+    const keepsTheme = defaultTheme === NEW_DEFAULT_THEME && await readIfExists(path.join(root, 'definitions', 'themes', OLD_DEFAULT_THEME, 'theme.yml')) !== undefined;
     return [
-        ...planPages(pages),
+        ...planPages(pages, { theme: keepsTheme ? OLD_DEFAULT_THEME : null }),
         ...await planThemes(root),
         ...await planRoles(root, [...pages, ...blocks]),
-        ...await planTemplates(root),
+        ...await planTemplates(root, pages),
     ];
 }
 
@@ -126,8 +135,19 @@ function nested(options, keys, where) {
     return out;
 }
 
-/** A page's data in format 3. */
-export function upgradePageData(data, where) {
+const hasTheme = data => isMapping(data.options) && (Object.hasOwn(data.options, 'theme') || (isMapping(data.options[APP_KEY]) && Object.hasOwn(data.options[APP_KEY], 'theme')));
+
+/** A section's options in format 3: an empty `sort` was date order. */
+function upgradeSectionOptions(options, where) {
+    const out = nested(options, SECTION_KEYS, where);
+    if (isMapping(out?.[APP_KEY]) && Object.hasOwn(out[APP_KEY], 'sort') && out[APP_KEY].sort === null) {
+        return { ...out, [APP_KEY]: { ...out[APP_KEY], sort: DATE_SORT } };
+    }
+    return out;
+}
+
+/** A page's data in format 3; `theme` is written into a page that has none. */
+export function upgradePageData(data, where, { theme = null } = {}) {
     const out = { ...data };
     if (out.type === OLD_PAGE_TYPE) {
         out.type = NEW_PAGE_TYPE;
@@ -135,9 +155,14 @@ export function upgradePageData(data, where) {
     if (out.options !== undefined) {
         out.options = nested(out.options, PAGE_KEYS, where);
     }
+    if (theme && (out.options === undefined || isMapping(out.options)) && !hasTheme(data)) {
+        const options = out.options ?? {};
+        const app = isMapping(options[APP_KEY]) ? options[APP_KEY] : {};
+        out.options = { ...options, [APP_KEY]: { ...app, theme } };
+    }
     if (Array.isArray(out.sections)) {
         out.sections = out.sections.map((section, si) => (isMapping(section) && section.options !== undefined
-            ? { ...section, options: nested(section.options, SECTION_KEYS, `${where}, section ${si + 1}`) }
+            ? { ...section, options: upgradeSectionOptions(section.options, `${where}, section ${si + 1}`) }
             : section));
     }
     return out;
@@ -190,7 +215,15 @@ function nestOptionLines(lines) {
             continue;
         }
         const step = ' '.repeat(childIndent - column);
-        const nestedLines = [`${' '.repeat(childIndent)}${APP_KEY}:`, ...moved.flatMap(s => out.slice(s.start, s.end).map(line => (line ? step + line : line)))];
+        const movedLines = s => {
+            const lines = out.slice(s.start, s.end);
+            // An empty sort, alone on its line, was date order.
+            if (s.key === 'sort' && lines.filter(line => !isBlankOrComment(line)).length === 1) {
+                lines[0] = lines[0].replace(/^(\s*["']?sort["']?\s*:)(?:[ \t]+(?:null|Null|NULL|~))?([ \t]*(?:#.*)?)$/, `$1 ${DATE_SORT}$2`);
+            }
+            return lines;
+        };
+        const nestedLines = [`${' '.repeat(childIndent)}${APP_KEY}:`, ...moved.flatMap(s => movedLines(s).map(line => (line ? step + line : line)))];
         const kept = [];
         for (let at = i + 1; at < end; at++) {
             const span = moved.find(s => at >= s.start && at < s.end);
@@ -223,28 +256,49 @@ const renamePageType = (text, key) => text.replace(
     `$1$2${NEW_PAGE_TYPE}$2$3`,
 );
 
-/** A page's text in format 3, or null when it needs no change. */
-export function upgradePageText({ path: where, text, parts, data }) {
+/** `yaml` with `theme` under a top-level `options.icv`, which it does not have yet. */
+function withThemeLines(yaml, theme) {
+    const lines = yaml.split('\n');
+    const at = lines.findIndex(line => /^(["']?)options\1\s*:\s*(#.*)?$/.test(line));
+    if (at === -1) {
+        return spliceTopLevelKey(yaml, 'options', ['options:', `  ${APP_KEY}:`, `    theme: ${theme}`], { before: ['sections'] });
+    }
+    const first = lines.slice(at + 1).find(line => !isBlankOrComment(line));
+    const indent = first && indentOf(first) > 0 ? ' '.repeat(indentOf(first)) : '  ';
+    lines.splice(at + 1, 0, `${indent}${APP_KEY}:`, `${indent}${indent}theme: ${theme}`);
+    return lines.join('\n');
+}
+
+/** A page's text in format 3, or null when it needs no change; see upgradePageData for `theme`. */
+export function upgradePageText({ path: where, text, parts, data }, { theme = null } = {}) {
     if (data === undefined) {
         return { text, note: 'its frontmatter cannot be read: nothing was changed; fix it, then check its options and type' };
     }
     if (!isMapping(data)) {
         return null;
     }
-    const expected = upgradePageData(data, where);
+    const expected = upgradePageData(data, where, { theme });
     if (sameData(expected, data)) {
         return null;
     }
-    const edited = nestOptionLines(renamePageType(parts.yaml, 'type').split('\n')).join('\n');
+    let edited = nestOptionLines(renamePageType(parts.yaml, 'type').split('\n')).join('\n');
+    const pinned = theme && !hasTheme(data) && isMapping(expected.options?.[APP_KEY]) && expected.options[APP_KEY].theme === theme;
+    if (pinned) {
+        edited = withThemeLines(edited, theme);
+    }
     const { text: yaml, note } = checkedYaml(edited, expected);
     const upgraded = `---\n${yaml.replace(/\s+$/, '')}\n---\n${parts.body}`;
-    return note ? { text: upgraded, note } : { text: upgraded };
+    const notes = [
+        note,
+        pinned && `its theme was the default, your own "${theme}": it now says so, as the app's default is "${NEW_DEFAULT_THEME}"`,
+    ].filter(Boolean);
+    return notes.length ? { text: upgraded, note: notes.join('; ') } : { text: upgraded };
 }
 
-function planPages(pages) {
+function planPages(pages, options) {
     const changes = [];
     for (const page of pages) {
-        const upgraded = upgradePageText(page);
+        const upgraded = upgradePageText(page, options);
         if (upgraded) {
             changes.push({ op: 'write', path: page.path, before: page.text, ...upgraded });
         }
@@ -339,20 +393,82 @@ async function walkTemplates(dir, relative = '') {
     return files.sort();
 }
 
-/** A template's text in format 3: the keys the app reads are under `options.icv`. */
-export function upgradeTemplate(text) {
-    return text.replace(new RegExp(`\\boptions\\.(${[...PAGE_KEYS, ...SECTION_KEYS].join('|')})\\b`, 'g'), `options.${APP_KEY}.$1`);
+/** The files themes name as their layout or block templates, relative to the database, when they are in it. */
+async function themeTemplateFiles(root) {
+    const files = [];
+    for (const id of await subdirs(path.join(root, 'definitions', 'themes'))) {
+        const dir = path.join(root, 'definitions', 'themes', id);
+        let info;
+        try {
+            info = parseYaml(await readIfExists(path.join(dir, 'theme.yml')) ?? '');
+        } catch {
+            continue;
+        }
+        const named = [info?.layout, ...Object.values(isMapping(info?.templates) ? info.templates : {})];
+        for (const file of named.filter(f => typeof f === 'string' && f)) {
+            const rel = path.relative(root, path.resolve(dir, file));
+            if (!rel.startsWith('..') && !path.isAbsolute(rel)) {
+                files.push(rel.split(path.sep).join('/'));
+            }
+        }
+    }
+    return files;
 }
 
-async function planTemplates(root) {
-    const dir = path.join(root, 'definitions');
-    const changes = [];
-    for (const rel of await walkTemplates(dir)) {
-        const before = await fsp.readFile(path.join(dir, rel), 'utf8');
-        const text = upgradeTemplate(before);
-        if (text !== before) {
-            changes.push({ op: 'write', path: `definitions/${rel}`, before, text });
+const TEMPLATE_REFERENCE = /\{%-?\s*(?:import|include|extends|from)\s+(["'])([^"']+)\1/g;
+
+/** The database's templates: those under definitions/ and those themes name, with what they import or include. */
+async function templateFiles(root) {
+    const queue = [...(await walkTemplates(path.join(root, 'definitions'))).map(rel => `definitions/${rel}`), ...await themeTemplateFiles(root)];
+    const found = new Map();
+    while (queue.length) {
+        const rel = queue.shift();
+        if (found.has(rel)) {
+            continue;
         }
+        const text = await readIfExists(path.join(root, rel));
+        if (text === undefined) {
+            continue;
+        }
+        found.set(rel, text);
+        for (const [, , name] of text.matchAll(TEMPLATE_REFERENCE)) {
+            queue.push(`definitions/${name}`);
+        }
+    }
+    return [...found].sort(([a], [b]) => a.localeCompare(b));
+}
+
+/** A template's text in format 3: the keys the app reads are under `options.icv`. */
+export function upgradeTemplate(text) {
+    return text.replace(templateKeys(), `options.${APP_KEY}.$1`);
+}
+
+const templateKeys = () => new RegExp(`\\boptions\\.(${[...PAGE_KEYS, ...SECTION_KEYS].join('|')})\\b`, 'g');
+
+/** The pages that set one of the section keys in their own options, where format 2 left it for templates; by key. */
+function pagesOwningKeys(pages) {
+    const byKey = new Map();
+    for (const { path: where, data } of pages) {
+        const options = isMapping(data) && isMapping(data.options) ? data.options : {};
+        for (const key of SECTION_KEYS.filter(k => Object.hasOwn(options, k))) {
+            byKey.set(key, [...byKey.get(key) ?? [], where]);
+        }
+    }
+    return byKey;
+}
+
+async function planTemplates(root, pages) {
+    const owners = pagesOwningKeys(pages);
+    const changes = [];
+    for (const [rel, before] of await templateFiles(root)) {
+        const text = upgradeTemplate(before);
+        if (text === before) {
+            continue;
+        }
+        const read = new Set([...before.matchAll(templateKeys())].map(m => m[1]));
+        const notes = [...read].filter(key => owners.has(key)).map(key =>
+            `it read options.${key}, now options.${APP_KEY}.${key}; ${owners.get(key).join(', ')} set${owners.get(key).length === 1 ? 's' : ''} its own "${key}" in the page's options, which is not moved: if this template meant that one, read options.${key} again`);
+        changes.push({ op: 'write', path: rel, before, text, ...(notes.length ? { note: notes.join('; ') } : {}) });
     }
     return changes;
 }

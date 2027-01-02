@@ -489,7 +489,7 @@ async function themeTemplateFiles(root) {
 
 const TEMPLATE_REFERENCE = /\{%-?\s*(?:import|include|extends|from)\s+(["'])([^"']+)\1/g;
 
-/** The database's templates: those under definitions/ and those themes name, with what they import or include. */
+/** The database's templates: those under definitions/ and those themes name, with what they import or include from inside the database. */
 async function templateFiles(root) {
     const queue = [...(await walkTemplates(path.join(root, 'definitions'))).map(rel => `definitions/${rel}`), ...await themeTemplateFiles(root)];
     const found = new Map();
@@ -504,7 +504,10 @@ async function templateFiles(root) {
         }
         found.set(rel, text);
         for (const [, , name] of text.matchAll(TEMPLATE_REFERENCE)) {
-            queue.push(`definitions/${name}`);
+            const referenced = path.posix.normalize(`definitions/${name}`);
+            if (!referenced.startsWith('../') && !path.posix.isAbsolute(referenced)) {
+                queue.push(referenced);
+            }
         }
     }
     return [...found].sort(([a], [b]) => a.localeCompare(b));

@@ -162,7 +162,7 @@ A date format is one string, as in [date-fns](https://date-fns.org/docs/format):
 
 Other text goes in single quotes, and `''` is a quote mark: `d 'de' MMMM 'de' yyyy` gives *5 de marzo de 1938*. Text without letters needs none: `yyyy.MM`, `dd/MM/yyyy`, `yyyy年M月d日`. A word outside quotes that is not a part renders as it is, with a warning.
 
-Dates can be partial (`1938`, `1938-03`). A part the date does not have is left out with the text after it, or, when none follows, the text before it:
+Dates can be partial (`1938`, `1938-03`). A part the date does not have is left out with the text after it, or, when none follows or that text closes a bracket, the text before it; a bracket left without its partner goes too:
 
 | Format | `1938-03-05` | `1938-03` | `1938` |
 | --- | --- | --- | --- |
@@ -170,6 +170,7 @@ Dates can be partial (`1938`, `1938-03`). A part the date does not have is left 
 | `d 'de' MMMM 'de' yyyy` | 5 de marzo de 1938 | marzo de 1938 | 1938 |
 | `yyyy年M月d日` | 1938年3月5日 | 1938年3月 | 1938年 |
 | `dd/MM/yyyy` | 05/03/1938 | 03/1938 | 1938 |
+| `yyyy (MMM)` | 1938 (Mar) | 1938 (Mar) | 1938 |
 
 ## Macros
 

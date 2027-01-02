@@ -212,6 +212,8 @@ A block's `type` names its **block type**, a directory in `definitions/blocks/` 
 
 ## Upgrading the database
 
+A new database is only `db.yaml`, at the app's format: `init`, or `serve` when `general.dataDir` is an empty folder, writes it (files the system leaves, such as `.DS_Store`, don't count), and opening it makes `data/blocks` and `data/pages`. A folder that is missing, or has other files, is left alone with the reason, since it may be a typo in `dataDir` or someone's files; one holding `.obsidian` is pointed to `migrate`.
+
 `db.yaml` holds the database's `format`. The app opens only its own format: a newer one is refused, and an older one has to be upgraded first with `node src/app/cli.js upgrade`.
 
 - **Review first:** `upgrade --dry-run` runs every step on a scratch copy and prints what it would change (files moved, created, deleted, and a diff of each file written), followed by the checklist below. The database is not touched. A database that holds symbolic links is refused, since the scratch copy and the backup would keep the links and so write through them; one reached through a link is upgraded where it really is. `--as-patch <file>` writes the changes to a file instead, as a patch in git's format (folders that move are listed file by file), for a diff viewer or for `git apply`. Outside a git repository, run `git apply <file>` in the database folder. Inside one (a vault kept in git, say), run it from the repository's top folder as `git apply --directory=<the database folder's path in the repository> <file>`: run in the database folder, git skips every file and still reports success. Notes on files (one written out whole, say) are at the top of the patch, where `git apply` skips them, and printed too.

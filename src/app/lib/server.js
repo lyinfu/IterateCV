@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { Store, publicRecord } from './store.js';
 import { loadRegistry } from './registry.js';
 import { renderBlockPreview, renderPage, renderThemeSample, renderVariantsPreview } from './render.js';
+import { printSetHtml } from './print-set.js';
 import { BLOCKS, PAGES, Resolver, typeOfNew } from './resolve.js';
 import { planRefreshReferences, planRemoveReferences } from './port.js';
 import { applyChanges } from './changes.js';
@@ -51,6 +52,9 @@ export const APP_FILES = {
     '/preview-overlay.js': path.join(APP_DIR, 'preview-overlay.js'),
     '/preview-frame.js': path.join(APP_DIR, 'preview-frame.js'),
     '/preview.js': path.join(APP_DIR, 'preview.js'),
+    '/print-set.js': path.join(APP_DIR, 'lib', 'print-set.js'),
+    '/print-set-page.js': path.join(APP_DIR, 'print-set-page.js'),
+    '/print-set-tool.js': path.join(APP_DIR, 'print-set-tool.js'),
     '/record-filter.js': path.join(APP_DIR, 'lib', 'record-filter.js'),
     '/records.js': path.join(APP_DIR, 'records.js'),
     '/roles.js': path.join(APP_DIR, 'lib', 'roles.js'),
@@ -270,6 +274,18 @@ export async function handle(app, req, res) {
         const { html } = parts.length === 2 ? renderPage(ctx, parts[1]) : renderSavedBlock(ctx, parts[2], url.searchParams);
         const nonce = url.searchParams.has('pages') ? randomBytes(16).toString('base64') : null;
         return send(res, 200, nonce ? withPagedHead(html, nonce) : html, 'text/html; charset=utf-8',
+            { 'content-security-policy': renderPolicy(nonce) });
+    }
+
+    // Pages printed together, a frame for each of their sheets; sandboxed as /render is, as its frames show records.
+    if (method === 'GET' && parts[0] === 'print-set' && parts.length === 1) {
+        const ids = url.searchParams.getAll('p');
+        if (!ids.length) {
+            throw new AppError('name the pages to print: /print-set?p=<page>&p=<page>');
+        }
+        const members = ids.map(id => ({ id, title: store.require(PAGES, id).data?.title ?? id }));
+        const nonce = randomBytes(16).toString('base64');
+        return send(res, 200, printSetHtml(members, nonce), 'text/html; charset=utf-8',
             { 'content-security-policy': renderPolicy(nonce) });
     }
 

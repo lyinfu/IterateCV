@@ -107,7 +107,7 @@ To keep a CV in view while you work through its blocks, press **Pin** above the 
 
 Right-click a page or block in the sidebar for more: open it in a new tab, copy its link, duplicate it, make a variant, or delete it, without opening it first.
 
-**Tools** at the top of the sidebar lists the app's tools. To see how two blocks or pages differ, open **Compare** and drag them in from the sidebar, or right-click one and choose **Compare with…**. **Themes** checks each theme on a page: whether pages can adjust its sizes, and the fonts its text is set in on your computer.
+**Tools** at the top of the sidebar lists the app's tools. To see how two blocks or pages differ, open **Compare** and drag them in from the sidebar, or right-click one and choose **Compare with…**. **Themes** checks each theme on a page: whether pages can adjust its sizes, and the fonts its text is set in on your computer. **Print set (alpha)** prints several pages as one document, each in its own theme and language, such as a CV in two languages: drag them in from the sidebar, put them in order, and press **Print…**. In Safari, choose the paper size in the print dialog; sheets print slightly smaller there, as with **Print pages…**.
 
 ## Technical Design
 

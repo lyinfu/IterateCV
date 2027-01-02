@@ -88,6 +88,7 @@ import {
   describeDivider, describeDividers, divider,
 } from "/panels.js";
 import { connectThemesTool, showThemes } from "/themes-tool.js";
+import { connectPrintSetTool, showPrintSet } from "/print-set-tool.js";
 import { roleValue, rolesLookup } from "/roles.js";
 import { layered, pageOptions, themeOf } from "/options.js";
 
@@ -1034,9 +1035,16 @@ const themesTool = {
   show: showThemes,
 };
 
+const printSetTool = {
+  label: "Print set (alpha)",
+  description: "Print pages together as one document, each in its own theme and language: a CV in two languages, say.",
+  show: showPrintSet,
+};
+
 const TOOL_SECTIONS = [
   { title: "Check", tools: [doctorTool, themesTool] },
   { title: "Inspect", tools: [compareTool] },
+  { title: "Print", tools: [printSetTool] },
   { title: "Retire", tools: [retireTool, trashTool] },
 ];
 
@@ -1095,6 +1103,8 @@ connectCleanup({
 });
 
 connectThemesTool({ fileLink, showToolbar, rerun: () => openTool(themesTool) });
+
+connectPrintSetTool({ fileLink, showToolbar });
 
 connectCompare({
   compareTool, leaveOpenFile, listedRecord, openRecord, openTool, remove, reviewAndApply, setArchived, showToolbar,

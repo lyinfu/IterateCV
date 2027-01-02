@@ -343,6 +343,12 @@ textarea.f-input:focus { outline: 2px solid var(--accent); outline-offset: -1px;
 .theme-check-theme h3 { font-size: inherit; margin: 0 0 2px; }
 .theme-check-theme p { color: var(--muted); margin: 0 0 6px; }
 /* Pages measured for the Themes tool: on screen, as browsers pause frames that are hidden, but out of view. */
+.print-set-list { list-style: none; margin: 0 0 6px; padding: 0; display: grid; gap: 6px; max-width: 760px; }
+#print-set .compare-note { max-width: 760px; margin: 0 0 8px; }
+.print-set-summary { margin: 12px 0 8px; font-weight: 600; }
+.print-set-member-name { display: grid; min-width: 0; margin-right: auto; }
+.print-set-member-name small { color: var(--muted); }
+.print-set-drop { max-width: 760px; flex-wrap: wrap; }
 .measuring-host { position: fixed; inset: 0; opacity: 0; pointer-events: none; z-index: -1; overflow: hidden; }
 .measuring-host iframe { position: absolute; top: 0; left: 0; width: 1000px; height: 800px; border: 0; }
 dialog { border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); min-width: 340px; }

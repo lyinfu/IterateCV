@@ -18,10 +18,12 @@
 │   ├── form.js           the Fields view (form in the code): fields as a form laid out from the type's schema
 │   ├── panels.js         the dividers between the sidebar, the editor and the preview
 │   ├── page-adjust.js    the ▾ beside Pages on the preview bar: the page count, and Shrink to N pages
-│   ├── paged-preview.js  sets up Paged.js, for the preview's Pages mode and Print pages…
+│   ├── paged-preview.js  sets up Paged.js, for the preview's Pages mode, Print pages… and one sheet of a print set
 │   ├── preview.js        the preview: its bar, frame, zoom, pin and locating a block
 │   ├── preview-frame.js  runs inside the preview's frame and talks to the app, in both modes
 │   ├── preview-overlay.js the preview's hover box, Write button, double-click and locating
+│   ├── print-set-page.js runs in a print set (/print-set): a frame for each sheet of each page, printed together
+│   ├── print-set-tool.js the Print set tool (alpha): pages to print together, in order, and the sheets each takes
 │   ├── records.js        record helpers: wikilinks and {collection, id}
 │   ├── review.js         the review of a change set, loaded by app.html
 │   ├── shortcuts.js      keyboard shortcuts: an action names its keys, and they run it
@@ -386,6 +388,17 @@ An operation that changes files beyond the open one is planned first, as a chang
 - An empty `content` or `type` in an entry or variant showed the block's, so the block's is filled in.
 - A block nothing uses is refused: **Delete** removes it. So is a block that does not resolve from the database alone, as for **Make block**.
 
+### Printing pages together (alpha)
+
+**Tools › Print set (alpha)** prints several pages as one document, in the order given: a CV in two languages, say, or a letter before a CV. It is a stopgap until [PDF export](#pdf-export): the set is not a record, so the data model does not change.
+
+- **The set:** pages are dragged in from the sidebar, dropped before the slot they land on, or added from the list below; **↑ ↓** reorder them and **×** takes one out. A page already in the set moves rather than coming twice. Each slot says how many sheets the page takes, laid out out of sight one page at a time when the tool opens. The set is kept in this browser (`localStorage`), and pages deleted since drop out of it.
+- **Printing:** **Open in tab** and **Print…** open `/print-set?p=<page>&p=<page>` (see [API](#api)), which lays out each sheet of each page in a frame of its own, one after another: `/render/:page?pages&sheet=N`, which shows sheet N alone and reports the page's sheet count and size. So each page keeps its own theme, language, sizes and `@page` margins, and its page numbers start again. With `print`, the print dialog opens once every sheet is there. On screen, a line above the sheets says how many there are, and which pages could not be laid out (no report within 20 s) or have sheets of another size.
+- **One paper size:** every sheet prints on the first page's size, which the set gives `@page`.
+- **Safari** takes the paper size from the print dialog rather than `@page`, and prints within a ¼-inch margin of its own, whatever the paper's margins or *Scale to fit paper size* say: sheets print at about 94%, as Print pages… does there. A sheet as tall as the paper then runs onto the next one, so in Safari each frame is 7 mm shorter than its sheet, which cuts that much off the bottom margin (0.5 mm elsewhere). The tool and the printed set's screen say so; Chrome and Firefox print the sheets at their exact size.
+- **Sandboxing:** `/print-set` is served sandboxed, as `/render` is, and its frames inherit the sandbox; only its own script runs, by nonce.
+- **Cost:** each sheet is a layout of its own, so a page of N sheets is laid out N times.
+
 ### Modules
 
 `app.html` holds the markup and the core: opening, editing and saving a file, the actions on it, and the tools. Everything else is a browser module with no build step:
@@ -413,8 +426,9 @@ An operation that changes files beyond the open one is planned first, as a chang
 | `GET /api/trash` | `{enabled, items}`: whether the trash is on, and each trashed file as `{key, collection, id, title, deleted}`, newest first |
 | `POST /api/trash` | `{restore: key}` moves one back (409 if its id is taken); `{purge: [keys]}` or `{purge: "all"}` deletes for good |
 | `GET /api/events` | server-sent events when records or definitions change; a block's event names the block it uses as `base` |
-| `GET /render/:page` | the page as an HTML document; `?pages` lays it out with Paged.js, and `&print` then opens the print dialog |
-| `GET /builder.js`, `GET /context-menu.js`, `GET /writer.js`, `GET /form.js`, `GET /field-schema.js`, `GET /content-markdown.js`, `GET /top-level-key.js`, `GET /line-diff.js`, `GET /review.js`, `GET /section-lines.js`, `GET /paged-preview.js`, `GET /preview-overlay.js`, `GET /preview-frame.js`, `GET /record-filter.js`, `GET /vendor/js-yaml.mjs`, `GET /vendor/paged.polyfill.js` | scripts the app loads |
+| `GET /render/:page` | the page as an HTML document; `?pages` lays it out with Paged.js, and `&print` then opens the print dialog; in a frame, `&sheet=N` shows sheet N alone, edge to edge, and tells the page around it `{sheet, sheets, width, height}` (the sheet count, and the sheet's size in mm) |
+| `GET /print-set?p=<page>&p=<page>` | the pages printed together, in that order: one frame for each sheet of each, laid out one after another and sized from what it reports, at the first page's paper size; sandboxed as `/render` is. `&print` opens the print dialog once every sheet is there; in a frame, it tells the page around it `{printSet: {sheets, members}}`. In Safari each frame is 7 mm shorter than its sheet, since Safari prints within a margin of its own, and a note says so |
+| `GET /builder.js`, `GET /context-menu.js`, `GET /writer.js`, `GET /form.js`, `GET /field-schema.js`, `GET /content-markdown.js`, `GET /top-level-key.js`, `GET /line-diff.js`, `GET /review.js`, `GET /section-lines.js`, `GET /paged-preview.js`, `GET /print-set.js`, `GET /print-set-page.js`, `GET /print-set-tool.js`, `GET /preview-overlay.js`, `GET /preview-frame.js`, `GET /record-filter.js`, `GET /vendor/js-yaml.mjs`, `GET /vendor/paged.polyfill.js` | scripts the app loads |
 
 ## Options
 
@@ -480,6 +494,10 @@ The [built-in block types](built-in-types.md) are there; moving blocks onto them
 ### Documents
 
 A block type whose record body is its content, rendered as Markdown (`_document`), to attach a whole document to a CV; with a section option to start it on a new page. A record's body is reserved for this kind of use.
+
+### PDF export
+
+PDFs written by the app rather than the browser's print dialog, in place of [printing pages together](#printing-pages-together-alpha). It comes as `render <page> --pdf` in the CLI, then as a route and an **Export PDF** button.
 
 
 ## Not done yet

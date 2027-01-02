@@ -57,7 +57,13 @@ test('init: a missing folder, or one with files, is left alone and explained', a
 
     await fsp.mkdir(path.join(notes, '.obsidian'));
     await assert.rejects(openOrCreateDatabase(notes), /it looks like an Obsidian vault: for a v1 vault, run `migrate <vault> --to <folder>`/);
-    assert.deepEqual(await fsp.readdir(notes), ['.obsidian', 'todo.md'], 'nothing is written');
+    assert.deepEqual((await fsp.readdir(notes)).sort(), ['.obsidian', 'todo.md'], 'nothing is written');
+
+    const file = path.join(parent, 'cv.md');
+    await fsp.writeFile(file, 'mine');
+    assert.deepEqual(await databaseState(file), { kind: 'file' });
+    await assert.rejects(openOrCreateDatabase(file), /cv\.md is a file, not a folder: point general\.dataDir in config\.yaml at a database folder/);
+    assert.equal(await fsp.readFile(file, 'utf8'), 'mine');
 
     const opened = await new Store(notes).load().catch(e => e);
     assert.match(opened.message, /For a new one, point general\.dataDir at an empty folder and run `init` or `serve`/);

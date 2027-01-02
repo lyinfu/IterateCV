@@ -99,6 +99,11 @@ export function typeName(id) {
   return state.definitions.types.find(t => t.id === id)?.name || id;
 }
 
+/** A definition's name as lists show it: the app's own marked (built-in). */
+export function listedName(definition) {
+  return definition.builtIn ? `${definition.name} (built-in)` : definition.name;
+}
+
 /** The page type a page's `type` names, or undefined. */
 export function pageTypeOf(type) {
   return state.definitions.pageTypes.find(t => t.id === type);

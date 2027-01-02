@@ -1,6 +1,6 @@
 {
   "name": "iteratecv",
-  "version": "2.0.0-alpha.0",
+  "version": "2.3.0",
   "private": true,
   "description": "IterateCV v2: CVs from a directory of YAML records, rendered with Nunjucks and themed with CSS",
   "type": "module",

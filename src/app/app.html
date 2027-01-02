@@ -105,7 +105,7 @@ bindShortcuts(document, appActions);
 
 // Pages can be edited in the builder, both pages and blocks in the Write and the Fields views, and both as text.
 const EDITOR_VIEWS = {
-  pages: { storageKey: "iteratecv.pageView", fallback: "text", views: [["builder", "Build"], ["write", "Write"], ["form", "Fields"], ["text", "Raw"]] },
+  pages: { storageKey: "iteratecv.pageView", fallback: "builder", views: [["builder", "Build"], ["write", "Write"], ["form", "Fields"], ["text", "Raw"]] },
   blocks: { storageKey: "iteratecv.blockView", fallback: "write", views: [["write", "Write"], ["form", "Fields"], ["text", "Raw"]] },
 };
 for (const [collection, { storageKey, fallback, views }] of Object.entries(EDITOR_VIEWS)) {

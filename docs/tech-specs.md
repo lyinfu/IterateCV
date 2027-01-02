@@ -228,7 +228,7 @@ Unknown types, broken links, cycles, schema violations and template errors becom
 
 ## The app
 
-- **Pages open in a Build, a Write, a Fields or a Raw view**, with a switch above the editor; the choice is remembered. In the Build view you can:
+- **Pages open in a Build, a Write, a Fields or a Raw view**, with a switch above the editor; the choice is remembered, and Build is the default. In the Build view you can:
   - add a section (**+ Section**) and edit its heading in place;
   - on each block, **×** removes it from the page (the block itself is kept), and **⋯**, or a right-click on the row, opens its other actions: **Open block**, **Write bullets** (the Write view on the entry), **Edit fields** (the Fields view on the entry), **Make block…** (below) and **Edit in Raw**. A row says in one line what the entry is: its type, then whether it overrides fields or is written in this page, and *note* when it has remarks, shown on hover;
   - on each section, set its order with the menu on its heading, and **⚙** shows its other settings, one per line, or hides them again; the ⚙ is marked, and its tooltip names them, while any is set. **×** removes the section, asking first when it has blocks, and **⋯** (or a right-click on the heading) has **Edit in Raw**;

@@ -377,3 +377,17 @@ test('API: the preview marks a page\'s entries; a block\'s preview and saved pag
     assert.doesNotMatch(await preview({ block: 'speedwagon-parody-5mz1rk', variants: true }), /data-entry/);
     assert.doesNotMatch((await call('/render/default-en-3fr8ws')).body, /data-entry/, 'Open in tab and print are left as they were');
 });
+
+test("API: a page previews with sizes to try, or at its theme's", async t => {
+    const { call } = await serve(t);
+    const draft = { collection: 'pages', id: 'default-en-3fr8ws', yaml: 'type: _cv\noptions:\n  icv: {theme: default, compact: true, adjust: {fontSize: 9pt}}\nsections: []\n' };
+    const preview = async adjust => (await call('/api/preview', { method: 'POST', body: { page: 'default-en-3fr8ws', draft, ...adjust } })).body;
+    assert.match((await preview({})).html, /--icv-font-size: 9pt;/);
+    const tried = await preview({ adjust: { margin: '10mm' } });
+    assert.match(tried.html, /@page \{ margin: 10mm; \}/);
+    assert.doesNotMatch(tried.html, /--icv-font-size: 9pt;/);
+    assert.deepEqual(tried.warnings, []);
+    const theirs = await preview({ adjust: null });
+    assert.doesNotMatch(theirs.html, /options\.icv\.adjust/);
+    assert.match(theirs.html, /theme-default/, 'the other options are kept');
+});

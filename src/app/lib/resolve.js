@@ -39,17 +39,25 @@ export function mergeBlock(base, own) {
     };
 }
 
-/**
- * Whether a page's `settings.hiddenFields` hides a field of a block type.
- * Entries are a field name (hidden in every type) or "type.field".
- */
-export function isHiddenField(settings, type, field) {
-    const hidden = Array.isArray(settings?.hiddenFields) ? settings.hiddenFields : [];
-    return hidden.includes(field) || hidden.includes(`${type}.${field}`);
+/** What a page's `settings.references.exclude` leaves out of its `references`: {fields, types}. */
+function referenceExclusions(settings) {
+    const exclude = settings?.references?.exclude;
+    const list = value => (Array.isArray(value) ? value : []);
+    return { fields: list(exclude?.fields), types: list(exclude?.types) };
 }
 
-export function isHiddenType(settings, type) {
-    return Array.isArray(settings?.hiddenTypes) && settings.hiddenTypes.includes(type);
+/**
+ * Whether a page leaves a field of a block type out of its `references`.
+ * Entries are a field name (in every type) or "type.field".
+ */
+export function isExcludedField(settings, type, field) {
+    const { fields } = referenceExclusions(settings);
+    return fields.includes(field) || fields.includes(`${type}.${field}`);
+}
+
+/** Whether a page leaves copies of a block type out of its `references`. */
+export function isExcludedType(settings, type) {
+    return referenceExclusions(settings).types.includes(type);
 }
 
 /**
@@ -58,7 +66,7 @@ export function isHiddenType(settings, type) {
  */
 export function snapshot(block, settings = undefined) {
     const { id, chain, type, fields, content, ...rest } = block;
-    const kept = Object.fromEntries(Object.entries(fields ?? {}).filter(([k]) => !isHiddenField(settings, type, k)));
+    const kept = Object.fromEntries(Object.entries(fields ?? {}).filter(([k]) => !isExcludedField(settings, type, k)));
     // Written in the order people read a block: what it is, then its fields, then its content.
     return { type, ...rest, fields: kept, content };
 }

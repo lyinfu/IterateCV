@@ -3,7 +3,7 @@
 // no other record present, while it still links its blocks. `sections` and
 // every other key stay as written.
 // The page's `settings` control what is copied (see withReferences).
-import { Resolver, findReference, isHiddenType, snapshot } from './resolve.js';
+import { Resolver, findReference, isExcludedType, snapshot } from './resolve.js';
 import { toLink } from './links.js';
 import { dumpYaml, nameOf } from './record.js';
 import { spliceTopLevelKey } from './top-level-key.js';
@@ -20,8 +20,8 @@ export function replaceTopLevelKey(source, key, value) {
 
 /**
  * Returns the page's data with `references` rebuilt from the database.
- * `settings.hiddenTypes` leaves out copies of those types, and
- * `settings.hiddenFields` leaves fields out of the copies. A block that cannot
+ * `settings.references.exclude.types` leaves out copies of those types, and
+ * `.fields` leaves fields out of the copies. A block that cannot
  * be resolved keeps its old copy, if there is one, with a warning.
  * `overlay` stands in for one block, e.g. one that is only planned so far.
  */
@@ -36,7 +36,7 @@ export function withReferences(store, pageData, overlay = null) {
             block = resolver.block(id);
         } catch (e) {
             const old = findReference(pageData.references, id);
-            if (old && !isHiddenType(settings, old.value?.type)) {
+            if (old && !isExcludedType(settings, old.value?.type)) {
                 references[old.key] = old.value;
                 warnings.push(`${e.message}; keeping the old copy of "${id}"`);
             } else if (!old) {
@@ -44,7 +44,7 @@ export function withReferences(store, pageData, overlay = null) {
             }
             continue;
         }
-        if (!isHiddenType(settings, block.type)) {
+        if (!isExcludedType(settings, block.type)) {
             references[toLink(id)] = snapshot(block, settings);
         }
     }

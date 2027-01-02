@@ -188,7 +188,7 @@ test('edge cases: missing fields, attachments, own types, YAML CVs with referenc
     assert.deepEqual(ycv.sections[0].options, { icv: { sort: false, compact: true } }, 'in the shape of the current format');
     assert.match(warnings, /newlineHeight \(80%\) is not migrated/);
     assert.deepEqual(ycv.sections[0].blocks[2], { type: 'employment', fields: { FormalName: 'Inline', StartDate: '2021-01-01' } });
-    assert.deepEqual(ycv.settings, { hiddenFields: ['Mobile', 'profile.Email'], hiddenTypes: ['profile'] });
+    assert.deepEqual(ycv.settings, { references: { exclude: { fields: ['Mobile', 'profile.Email'], types: ['profile'] } } });
     assert.equal(ycv.references['[[empen1-acme-1.icv]]'].fields.FormalName, 'Acme', 'copies are rebuilt from the migrated blocks');
     assert.deepEqual(ycv.references['[[Gone.icv]]'], { type: 'skill', content: ['kept copy'] }, 'a missing block keeps its v1 copy');
 

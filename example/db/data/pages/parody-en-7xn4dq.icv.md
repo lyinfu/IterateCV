@@ -7,9 +7,11 @@ options:
   icv:
     theme: modern
 settings:
-  hiddenFields:
-    - Mobile
-    - profile.Address
+  references:
+    exclude:
+      fields:
+        - Mobile
+        - profile.Address
 sections:
   - blocks:
       - use: "[[joseph-joestar-4k7m2q.icv]]"

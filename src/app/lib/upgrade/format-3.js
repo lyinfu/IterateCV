@@ -2,6 +2,10 @@
 //   - the options the app reads go under `options.icv`: a page's `theme`, and
 //     a section's `sort`, `compact` and `class`; every other option is left
 //     where it is, for the theme
+//   - a page's `settings.hiddenFields` and `settings.hiddenTypes` become
+//     `settings.references.exclude.fields` and `.types`: they only ever said
+//     what is left out of the page's `references`, never what is hidden when
+//     it renders
 //   - the page type `cv` is named `_cv`, in pages (`type`) and themes (`pageType`)
 //   - each block type gets `roles` in its type.yml, unless it has them: the
 //     fields the app read by name (FormalName, StartDate, EndDate, EventDate)
@@ -12,8 +16,10 @@
 //   - templates read `options.icv.<key>` for those keys: those under
 //     definitions/, the files themes name, and what they import or include
 //
-// Names are spelled out here rather than taken from the app, so this step
-// stays as it is when later formats change them again.
+// Pages are upgraded where they are kept: data/pages, and the trash, so a
+// page restored later is in the new format too. Names are spelled out here
+// rather than taken from the app, so this step stays as it is when later
+// formats change them again.
 //
 // Files are edited as text, so comments and formatting are kept. Each edit is
 // checked by parsing the result: when it does not give the data expected, the
@@ -35,6 +41,8 @@ const ROLE_FIELDS = { title: 'FormalName', start: 'StartDate', end: 'EndDate', d
 const OLD_DEFAULT_THEME = 'default';
 const NEW_DEFAULT_THEME = '_default';
 const DATE_SORT = 'date';
+const TRASH_DIR = '.icv-trash';
+const OLD_SETTINGS = { hiddenFields: 'fields', hiddenTypes: 'types' };
 
 const isMapping = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 const indentOf = line => line.length - line.trimStart().length;
@@ -43,17 +51,18 @@ const isBlankOrComment = line => /^\s*(#.*)?$/.test(line);
 export const FORMAT_3 = {
     from: 2,
     to: 3,
-    summary: 'options.icv, cv → _cv, roles',
+    summary: 'options.icv, cv → _cv, roles, settings.references.exclude',
     checks: [
         'Your own templates are changed only where they read `options.theme`, `options.sort`, `options.compact` or `options.class` (now under `options.icv`); check them for other spellings, such as `options["sort"]`, and the notes on pages that set one of these keys for themselves.',
         'A page type of your own, in definitions/pages/, is not changed: its schema.json now says which keys go under `options.icv`, for its pages and their sections.',
+        'Pages kept outside the database, such as copies written by `port`, are not changed: the doctor names their old settings once they are back in it.',
     ],
     plan: planFormat3,
 };
 
 /** `defaultTheme` is config.yaml's `general.defaultTheme`; left out, the app's. */
 async function planFormat3(root, { defaultTheme = NEW_DEFAULT_THEME } = {}) {
-    const pages = await recordFiles(root, 'pages');
+    const pages = [...await recordFiles(root, 'pages'), ...await trashedRecordFiles(root, 'pages')];
     const blocks = await recordFiles(root, 'blocks');
     const keepsTheme = defaultTheme === NEW_DEFAULT_THEME && await readIfExists(path.join(root, 'definitions', 'themes', OLD_DEFAULT_THEME, 'theme.yml')) !== undefined;
     return [
@@ -89,13 +98,13 @@ async function readIfExists(file) {
 }
 
 /** A collection's records, as {path, text, data}; `data` is undefined when the frontmatter cannot be read. */
-async function recordFiles(root, collection) {
-    const files = (await listDir(path.join(root, 'data', collection)))
+async function recordFiles(root, collection, dir = `data/${collection}`) {
+    const files = (await listDir(path.join(root, dir)))
         .filter(e => e.isFile() && e.name.endsWith(EXT) && !e.name.startsWith('.'))
         .map(e => e.name)
         .sort();
     return Promise.all(files.map(async file => {
-        const rel = `data/${collection}/${file}`;
+        const rel = `${dir}/${file}`;
         const text = await fsp.readFile(path.join(root, rel), 'utf8');
         let parts;
         let data;
@@ -107,6 +116,60 @@ async function recordFiles(root, collection) {
         }
         return { path: rel, text, parts, data };
     }));
+}
+
+/** A collection's records in the trash, one folder per deletion, oldest first. */
+async function trashedRecordFiles(root, collection) {
+    const records = [];
+    for (const deletedAt of await subdirs(path.join(root, TRASH_DIR, collection))) {
+        records.push(...await recordFiles(root, collection, `${TRASH_DIR}/${collection}/${deletedAt}`));
+    }
+    return records;
+}
+
+/**
+ * A page's `settings` in format 3: the old keys become `references.exclude`,
+ * in the place of the first of them. Null when it has neither.
+ */
+export function upgradeSettings(settings, where) {
+    if (!isMapping(settings) || !Object.keys(OLD_SETTINGS).some(key => Object.hasOwn(settings, key))) {
+        return null;
+    }
+    const references = settings.references ?? {};
+    if (!isMapping(references) || (references.exclude !== undefined && !isMapping(references.exclude))) {
+        throw new Error(`${where}: settings.references is not a mapping with an "exclude" mapping; fix it, then upgrade`);
+    }
+    const exclude = { ...references.exclude };
+    for (const [oldKey, newKey] of Object.entries(OLD_SETTINGS)) {
+        if (!Object.hasOwn(settings, oldKey)) {
+            continue;
+        }
+        if (Object.hasOwn(exclude, newKey)) {
+            throw new Error(`${where}: has both settings.${oldKey} and settings.references.exclude.${newKey}; keep one, then upgrade`);
+        }
+        exclude[newKey] = settings[oldKey];
+    }
+    const upgraded = {};
+    for (const [key, value] of Object.entries(settings)) {
+        if (Object.hasOwn(OLD_SETTINGS, key) || key === 'references') {
+            upgraded.references ??= { ...references, exclude };
+        } else {
+            upgraded[key] = value;
+        }
+    }
+    return upgraded;
+}
+
+/** Whether the lines of the top-level `settings` key hold a comment. */
+function hasCommentsInSettings(yaml) {
+    const lines = yaml.split('\n');
+    const start = lines.findIndex(line => /^(["']?)settings\1\s*:/.test(line));
+    for (let i = start + 1; start >= 0 && i < lines.length && !/^[^\s#-]/.test(lines[i]); i++) {
+        if (/^\s*#/.test(lines[i]) || /\s#/.test(lines[i])) {
+            return true;
+        }
+    }
+    return false;
 }
 
 /** `options` with `keys` moved under `icv`, where the first of them was; throws when one is there already. */
@@ -164,6 +227,10 @@ export function upgradePageData(data, where, { theme = null } = {}) {
         out.sections = out.sections.map((section, si) => (isMapping(section) && section.options !== undefined
             ? { ...section, options: upgradeSectionOptions(section.options, `${where}, section ${si + 1}`) }
             : section));
+    }
+    const settings = upgradeSettings(out.settings, where);
+    if (settings) {
+        out.settings = settings;
     }
     return out;
 }
@@ -286,11 +353,16 @@ export function upgradePageText({ path: where, text, parts, data }, { theme = nu
     if (pinned) {
         edited = withThemeLines(edited, theme);
     }
+    const settingsMoved = !sameData(expected.settings, data.settings);
+    if (settingsMoved) {
+        edited = spliceTopLevelKey(edited, 'settings', dumpYaml({ settings: expected.settings }).replace(/\s+$/, '').split('\n'));
+    }
     const { text: yaml, note } = checkedYaml(edited, expected);
     const upgraded = `---\n${yaml.replace(/\s+$/, '')}\n---\n${parts.body}`;
     const notes = [
         note,
         pinned && `its theme was the default, your own "${theme}": it now says so, as the app's default is "${NEW_DEFAULT_THEME}"`,
+        !note && settingsMoved && hasCommentsInSettings(parts.yaml) && 'settings written out again: comments inside them are not kept',
     ].filter(Boolean);
     return notes.length ? { text: upgraded, note: notes.join('; ') } : { text: upgraded };
 }

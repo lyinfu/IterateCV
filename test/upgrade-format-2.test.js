@@ -75,7 +75,7 @@ test('format 2: an upgraded database opens, links up and renders', async t => {
     const page = store.get('pages', 'cv-3ccccc').data;
     assert.equal(page.sections[0].blocks[0].use, '[[variant-2bbbbb.icv|Variant]]');
     assert.deepEqual(page.sections[0].blocks[0].fields, { Year: 2021 });
-    assert.deepEqual(page.settings, { hiddenFields: ['Year'] });
+    assert.deepEqual(page.settings, { references: { exclude: { fields: ['Year'] } } }, 'hiddenMeta, renamed by format 2 and moved by format 3');
     assert.deepEqual(page.references['[[variant-2bbbbb.icv]]'].fields, { Name: 'Acme Ltd' });
 
     const { html, warnings } = renderPage({ store, registry, config: { general: {} } }, 'cv-3ccccc');

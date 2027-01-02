@@ -122,10 +122,13 @@ globalThis.previewFrame = (() => {
     // Each length doubled, so a value that is used surely moves something.
     const doubled = value => value.split(/\s+/).map(part => `calc(${part} * 2)`).join(' ');
 
-    /** Whether setting `property` to another value moves the layout; it is put back at once. */
-    function moves(property, value) {
+    /**
+     * Whether setting `property` to another value moves the layout away from
+     * `before`, its layoutSignature; it is put back at once, so the layout is
+     * `before` again for the next property.
+     */
+    function moves(property, value, before) {
         const root = document.documentElement;
-        const before = layoutSignature();
         const own = root.style.getPropertyValue(property);
         root.style.setProperty(property, doubled(value));
         const after = layoutSignature();
@@ -205,9 +208,10 @@ globalThis.previewFrame = (() => {
     function measureLayout(properties, { fonts = false } = {}) {
         const { scrollX: x, scrollY: y } = window;
         const computed = getComputedStyle(document.documentElement);
+        const before = layoutSignature();
         const sizes = Object.fromEntries(Object.entries(properties).map(([key, property]) => {
             const value = computed.getPropertyValue(property).trim();
-            return [key, { value, moves: !!value && moves(property, value) }];
+            return [key, { value, moves: !!value && moves(property, value, before) }];
         }));
         window.scrollTo(x, y);
         const layout = { pages: sheets().length, pageMargin: pageMargin(), sizes };

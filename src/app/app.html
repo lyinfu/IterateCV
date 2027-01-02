@@ -170,7 +170,7 @@ const STRUCTURED_VIEWS = {
       return mod.mountPageForm(container, {
         ...ctx,
         pageDescriptors: () => mod.pageDescriptors({
-          themes: state.definitions.themes.filter(t => t.pageType === pageTypeOf(state.open.record?.data?.type)?.id),
+          themes: state.definitions.themes.filter(t => t.pageType === pageTypeOf(state.open.record?.data?.type ?? state.definitions.defaultPageType)?.id),
           defaultTheme: state.definitions.defaultTheme,
           defaultLang: state.definitions.defaultLang,
         }),

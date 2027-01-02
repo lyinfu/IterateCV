@@ -220,3 +220,26 @@ test('format 3: a page that still has the old settings is told their new names',
         '/settings: unknown key "hiddenTypes"; it is settings.references.exclude.types now',
     ]);
 });
+
+test('format 3: an include outside the database is left alone, and a step that would write outside writes nothing', async t => {
+    const { root, backup } = await makeDatabase(t, {
+        'db.yaml': 'app: iteratecv\nformat: 2\n',
+        'definitions/blocks/note/template.njk': '{% include "../../outside.njk" %}{{ options.compact }}',
+        'data/pages/p-1aaaaa.icv.md': '---\ntype: cv\nsections: []\n---\n',
+    });
+    await fsp.writeFile(path.join(root, '..', 'outside.njk'), '{{ options.compact }}');
+    const plan = await planUpgrade(root);
+    assert.ok(!plan.steps[0].changes.some(c => c.path.includes('outside')));
+    await applyUpgrade(root, { backup });
+    assert.equal(await fsp.readFile(path.join(root, '..', 'outside.njk'), 'utf8'), '{{ options.compact }}');
+    assert.equal(await fsp.readFile(path.join(root, 'definitions/blocks/note/template.njk'), 'utf8'), '{% include "../../outside.njk" %}{{ options.icv.compact }}');
+
+    const page = path.join(root, 'data/pages/p-1aaaaa.icv.md');
+    const before = await fsp.readFile(page, 'utf8');
+    const stray = { from: 3, to: 4, summary: 'stray', plan: async () => [
+        { op: 'write', path: 'data/pages/p-1aaaaa.icv.md', before, text: 'changed' },
+        { op: 'write', path: '../stray.txt', before: null, text: 'x' },
+    ] };
+    await assert.rejects(applyUpgrade(root, { backup, upgrades: [stray], target: 4 }), /\.\.\/stray\.txt is outside the database/);
+    assert.equal(await fsp.readFile(page, 'utf8'), before, 'nothing of the step was written');
+});

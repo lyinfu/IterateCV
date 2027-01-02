@@ -101,6 +101,8 @@ async function runSteps(root, steps, context) {
     const done = [];
     for (const step of steps) {
         const changes = [...await step.plan(root, context), await formatBump(root, step.to)];
+        // Every path is checked before anything is written, so a step is not left half applied.
+        changes.flatMap(change => (change.op === 'move' ? [change.from, change.to] : [change.path])).forEach(rel => resolveInside(root, rel));
         for (const change of changes) {
             await applyChange(root, change);
         }

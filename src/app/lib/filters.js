@@ -20,6 +20,44 @@ const DATE_TOKENS = ['yyyy', 'yy', 'MMMM', 'MMM', 'MM', 'M', 'LLLL', 'LLL', 'dd'
 // Quoted text, or a run of one letter (as in date-fns), or any other text.
 const DATE_FORMAT_PIECES = /'(?:[^']|'')*'?|([A-Za-z])\1*|[^'A-Za-z]+/g;
 
+const BRACKETS = { '(': ')', '[': ']', '{': '}', '（': '）', '［': '］', '【': '】', '〔': '〕', '「': '」', '『': '』', '《': '》', '〈': '〉' };
+const CLOSERS = new Set(Object.values(BRACKETS));
+
+/** The positions of the brackets in `text` that have no partner. */
+function unpairedBrackets(text) {
+    const open = [];
+    const unpaired = [];
+    [...text].forEach((c, i) => {
+        if (Object.hasOwn(BRACKETS, c)) {
+            open.push(i);
+        } else if (CLOSERS.has(c)) {
+            const last = open.at(-1);
+            if (last !== undefined && BRACKETS[[...text][last]] === c) {
+                open.pop();
+            } else {
+                unpaired.push(i);
+            }
+        }
+    });
+    return [...open, ...unpaired];
+}
+
+/** `text` without brackets left unpaired, and the space on their outer side: "1937 (" is "1937". */
+function withoutUnpairedBrackets(text) {
+    const chars = [...text];
+    for (const i of unpairedBrackets(text).sort((a, b) => b - a)) {
+        let from = i;
+        let to = i + 1;
+        if (Object.hasOwn(BRACKETS, chars[i])) {
+            while (from > 0 && /\s/.test(chars[from - 1])) from--;
+        } else {
+            while (to < chars.length && /\s/.test(chars[to])) to++;
+        }
+        chars.splice(from, to - from);
+    }
+    return chars.join('');
+}
+
 /** The month's name in `lang`: as it reads after a day ("5 марта"), or on its own ("март"), in a long or short style. */
 function monthName(lang, date, style, afterDay) {
     const name = options => new Intl.DateTimeFormat(lang, { timeZone: 'UTC', ...options })
@@ -57,7 +95,8 @@ export function parseDateFormat(format) {
  * yyyy, yy, MMMM (March), MMM (Mar), MM, M, dd, d, and LLLL or LLL for a
  * month's name as it reads on its own; other text goes in single quotes.
  * Names follow `lang`. A part the date does not have is left out with the
- * text after it, or, when none follows, the text before it. Empty values
+ * text after it, or, when none follows or it closes a bracket, the text
+ * before it; a bracket left without its partner goes too. Empty values
  * give `fallback`; values that are not dates are returned as written.
  */
 export function formatDate(value, format = 'MMM yyyy', fallback = '', lang = 'en') {
@@ -87,10 +126,14 @@ export function formatDate(value, format = 'MMM yyyy', fallback = '', lang = 'en
     const values = parts.map((part, i) => (i % 2 ? tokens[part]() : part));
     for (let i = values.length - 2; i > 0; i -= 2) {
         if (values[i] === '') {
-            values[values[i + 1] !== '' ? i + 1 : i - 1] = '';
+            const after = values[i + 1];
+            values[after !== '' && !CLOSERS.has([...after][0]) ? i + 1 : i - 1] = '';
         }
     }
-    return values.join('');
+    const text = values.join('');
+    // Brackets the format pairs stay paired when a part between them goes.
+    const paired = !unpairedBrackets(parts.filter((part, i) => i % 2 === 0).join('')).length;
+    return paired ? withoutUnpairedBrackets(text) : text;
 }
 
 /**

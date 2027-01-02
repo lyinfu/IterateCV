@@ -95,6 +95,11 @@ test('filters: dates and content groups', () => {
         ['d MMMM yyyy', 'ru', '5 марта 1938', 'март 1938', '1938'],
         ['LLLL yyyy', 'ru', 'март 1938', 'март 1938', '1938'],
         ["yy 'o''clock'", 'en', "38 o'clock", "38 o'clock", "38 o'clock"],
+        ['yyyy (MMM)', 'en', '1938 (Mar)', '1938 (Mar)', '1938'],
+        ['yyyy年（M月）', 'zh', '1938年（3月）', '1938年（3月）', '1938年'],
+        ['yyyy [MMMM d]', 'en', '1938 [March 5]', '1938 [March]', '1938'],
+        ['(MMM) yyyy', 'en', '(Mar) 1938', '(Mar) 1938', '1938'],
+        ['yyyy)', 'en', '1938)', '1938)', '1938)'],
     ]) {
         assert.deepEqual(['1938-03-05', '1938-03', '1938'].map(date => formatDate(date, format, '', lang)), [day, month, year], `${format} (${lang})`);
     }

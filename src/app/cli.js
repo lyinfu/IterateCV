@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// iteratecv serve | doctor | render <page> [-o file.html] | port <page> [-o file.icv.md] | migrate <vault> --to <dir>
+// iteratecv serve | init | doctor | render <page> [-o file.html] | port <page> [-o file.icv.md] | migrate <vault> --to <dir>
 //           | upgrade --dry-run [--as-patch <file>] | upgrade --apply --backup <folder>
 import fsp from 'node:fs/promises';
 import path from 'node:path';
@@ -13,6 +13,7 @@ import { withReferences } from './lib/port.js';
 import { checkDatabase } from './lib/doctor.js';
 import { dumpYaml, joinRecordText } from './lib/record.js';
 import { startServer } from './lib/server.js';
+import { createDatabase, openOrCreateDatabase } from './lib/init.js';
 import { migrate, formatReport } from './lib/migrate/index.js';
 import readline from 'node:readline/promises';
 import { applyUpgrade, formatPlan, planNotes, planUpgrade, upgradeChecklist } from './lib/upgrade/index.js';
@@ -26,7 +27,8 @@ const DEFAULT_CONFIG = path.join(ROOT, 'config.yaml');
 
 const USAGE = `usage: node src/app/cli.js <command> [options]
 
-  serve                      start the app (default)
+  serve                      start the app (default); in an empty data folder, it makes a new database first
+  init                       make a new database in the data folder, which must exist and be empty
   doctor                     check the database for problems
   render <page> [-o file]    write a page as HTML (stdout without -o)
   port <page> [-o file]      write a portable copy of a page, carrying every block it uses
@@ -118,7 +120,16 @@ async function main() {
         return upgrade(config.general.dataDir, { dryRun: values['dry-run'], apply: values.apply, backup: values.backup, asPatch: values['as-patch'], defaultTheme: config.general.defaultTheme });
     }
 
+    if (command === 'init') {
+        await createDatabase(config.general.dataDir);
+        console.log(`Created a new database in ${config.general.dataDir}`);
+        return 0;
+    }
+
     if (command === 'serve') {
+        if ((await openOrCreateDatabase(config.general.dataDir)).created) {
+            console.log(`Created a new database in ${config.general.dataDir}`);
+        }
         await startServer(config);
         console.log(`IterateCV: http://localhost:${config.general.port}/  (data: ${config.general.dataDir})`);
         return null;

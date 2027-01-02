@@ -35,7 +35,7 @@ export async function readDbInfo(root) {
         info = parseYaml(text);
     } catch (e) {
         if (e.code === 'ENOENT') {
-            throw new AppError(`${file} not found: is ${path.resolve(root)} a database directory?`, 500);
+            throw new AppError(`${file} not found: is ${path.resolve(root)} a database directory? For a new one, point general.dataDir at an empty folder and run \`init\` or \`serve\``, 500);
         }
         throw new AppError(`${file}: ${e.message}`, 500);
     }

@@ -82,6 +82,8 @@ Then point `general.dataDir` at your database. It is relative to `config.yaml`, 
 npm start
 ```
 
+Starting fresh? Create an empty folder and point `general.dataDir` at it: `npm start` makes a new database there, ready for the app's own block types and theme. (`node src/app/cli.js init` does the same without starting the app.)
+
 New settings may be added to `config.example.yaml` over time. Settings missing from your `config.yaml` take their default values, so you only need to copy the ones you want to change.
 
 ### Useful Commands
@@ -89,6 +91,7 @@ New settings may be added to `config.example.yaml` over time. Settings missing f
 ```sh
 npm test
 npm run doctor                   # Check the whole database
+node src/app/cli.js init         # Make a new database in general.dataDir, an empty folder
 node src/app/cli.js render <page-id> -o cv.html
 node src/app/cli.js port <page-id> -o portable.icv.md
 node src/app/cli.js upgrade --dry-run   # After updating the app: show what upgrading your database would change

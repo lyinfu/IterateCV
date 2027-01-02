@@ -114,6 +114,8 @@ body { font: 1rem/var(--icv-line-height) serif; }
 @page { margin: 13mm 15mm 12mm; }
 ```
 
+With `--icv-font-size` on `html`, `rem` is a share of the theme's font size rather than the browser's 16px: a theme that extends one following the contract, such as `_default`, sizes in `rem` from it (`1.25rem` is 12.5pt on a 10pt page), and sets `--icv-line-height` for the line height.
+
 `@page` cannot read custom properties, so it repeats the margin; the app overrides both when a page sets its own, with [`options.icv.adjust`](tech-specs.md#adjusting-sizes). Sizes written as plain values, such as `font-size: 10pt` on `body`, stay as they are when a page adjusts them. How blocks break across pages is left to the theme.
 
 ## Checking a theme

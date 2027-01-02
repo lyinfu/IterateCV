@@ -2,7 +2,9 @@
 // rendered; the storage layer does not look at it. A page type is a
 // definition, like a block type (see ./registry.js): its schema.json checks the
 // keys it adds, such as a CV's `sections`, and `fields` when its pages have
-// them. The keys every page shares are checked here.
+// them. The keys every page shares are checked here, and `options.icv.adjust`,
+// the sizes of the theme contract's base part.
+import { ADJUST_SCHEMA } from './adjust.js';
 
 /** The page type of a page that names none, and of block previews. */
 export const DEFAULT_PAGE_TYPE = '_cv';
@@ -37,7 +39,7 @@ function sharedPageSchema(id, addedKeys) {
                 type: 'object',
                 description: 'How the page renders: what the app reads under icv (which the page type checks), anything else for the theme.',
                 properties: {
-                    icv: { type: 'object' },
+                    icv: { type: 'object', properties: { adjust: ADJUST_SCHEMA } },
                 },
             },
             settings: {

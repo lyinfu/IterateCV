@@ -413,7 +413,7 @@ An operation that changes files beyond the open one is planned first, as a chang
 
 ## Options
 
-A page's `options` say how it renders. The keys the app reads go under `options.icv`, which the page type checks (a CV takes `theme`, `sort` and `compact` for the page, and `sort`, `compact` and `class` for a section); every other key is the theme's, for its layout and templates. `icv` is the app's space inside a document, as in `.icv.md`; names starting with `_` are the app's own definitions.
+A page's `options` say how it renders. The keys the app reads go under `options.icv`, which the page type checks (a CV takes `theme`, `adjust`, `sort` and `compact` for the page, and `sort`, `compact` and `class` for a section); every other key is the theme's, for its layout and templates. `icv` is the app's space inside a document, as in `.icv.md`; names starting with `_` are the app's own definitions.
 
 ```yaml
 options:
@@ -439,13 +439,34 @@ section → page → the theme's defaults → the page type's defaults
 - **Defaults** are `options` in the page type's `type.yml` (a CV's: `sort: date`) and in the theme's `theme.yml`, and apply in every scope. A theme cannot choose the theme.
 - **Templates get the options in effect:** the layout the page's, and block templates their section's, as one mapping with its `icv`.
 
+### Adjusting sizes
+
+`options.icv.adjust` overrides the theme's sizes for one page, for example to fit it on fewer pages:
+
+```yaml
+options:
+  icv:
+    theme: default
+    adjust:
+      fitPages: 1           # the number of pages Shrink to N pages aims for
+      fontSize: 9.5pt
+      lineHeight: 1.2
+      margin: 11mm 13mm 10mm  # as CSS margin: one to four lengths
+      sectionGap: 3.5mm
+      blockGap: 1.8mm
+```
+
+- **Any page type:** it is checked for every page, as part of the theme contract's base part ([themes.md](themes.md#the-contract)); a page type whose schema allows no other keys under `icv` lists it. Sections do not take it, and a theme cannot set it: its sizes are in its style.
+- **Plain values only:** lengths are a number and a unit (`mm`, `cm`, `in`, `pt`, `pc`, `px`, `em`, `rem`), and `lineHeight` is a number. A value that is not is reported and left out.
+- **After the theme's style:** each value sets one of the theme's `--icv-*` properties, and `margin` also sets `@page`, so the margin works with any theme; the others need a theme that follows the contract, and a warning says so when it does not. Remove `adjust` to return to the theme's sizes.
+
 ## Planned
 
 The next steps, decided but not built yet.
 
 ### Theme contract
 
-A theme states the page type it lays out and the [contract](themes.md#the-contract) version it follows, which the page type defines; version 1, the base part, has the sizes a page can adjust as `--icv-*` properties. Still to come: `options.icv.adjust` setting them for a page (`fitPages`, `fontSize`, `lineHeight`, `margin`, `sectionGap`, `blockGap`), and **Shrink to N pages** finding them, for any page type.
+A theme states the page type it lays out and the [contract](themes.md#the-contract) version it follows, which the page type defines; version 1, the base part, has the sizes a page can adjust as `--icv-*` properties, which a page sets with [`options.icv.adjust`](#adjusting-sizes). Still to come: **Shrink to N pages** finding them, for any page type.
 
 ### Converting block types
 

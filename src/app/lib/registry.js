@@ -346,6 +346,9 @@ async function buildThemes(infos, types, pageTypes, env, errors) {
         if (options[APP_KEY] && Object.hasOwn(options[APP_KEY], 'theme')) {
             throw new Error(`"options.${APP_KEY}.theme": a theme cannot choose the theme`);
         }
+        if (options[APP_KEY] && Object.hasOwn(options[APP_KEY], 'adjust')) {
+            throw new Error(`"options.${APP_KEY}.adjust": a theme sets its sizes in its style`);
+        }
         const layout = info.layout !== undefined || !parent ? await read('layout', info.layout) : null;
         const style = info.style !== undefined || !parent ? await read('style', info.style) : null;
         const templates = new Map(parent?.templates ?? []);

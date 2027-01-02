@@ -9,9 +9,10 @@
         "icv": {
           "type": "object",
           "additionalProperties": false,
-          "description": "What the app reads for the page: its theme, and the sort and compact its sections take unless they set their own.",
+          "description": "What the app reads for the page: its theme, its sizes, and the sort and compact its sections take unless they set their own.",
           "properties": {
             "theme": { "type": "string" },
+            "adjust": { "description": "The page's own sizes; every page's shared check reads them." },
             "sort": { "$ref": "#/$defs/sort" },
             "compact": { "type": ["boolean", "null"] }
           }

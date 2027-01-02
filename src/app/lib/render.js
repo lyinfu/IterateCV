@@ -10,6 +10,7 @@ import { DEFAULT_PAGE_TYPE } from './pages.js';
 import { APP_KEY, layered, pageOptions, themeOf } from './options.js';
 import { DEFAULTS } from './config.js';
 import { archivedAt } from './record.js';
+import { adjustCss, adjustedSizes } from './adjust.js';
 
 const md = new MarkdownIt({ html: true, linkify: true });
 
@@ -123,6 +124,12 @@ export function renderPageData({ registry, config = {}, resolver }, pageId, data
         local: { app: pageType.localOptions, own: theme.localOptions },
     });
     const context = { page, lang, dir: textDirection(lang), defaultLang, theme: { id: theme.id, name: theme.name } };
+    const { adjust } = options.page[APP_KEY];
+    const unadjustable = Object.keys(adjustedSizes(adjust)).filter(key => key !== 'margin');
+    if (unadjustable.length && !theme.contract) {
+        warnings.push(`theme "${theme.id}" states no contract, so options.${APP_KEY}.adjust may not change ${unadjustable.join(', ')}`);
+    }
+    const style = [theme.css, adjustCss(adjust)].filter(Boolean).join('\n');
 
     const sections = (data.sections ?? []).map((section, index) => {
         const title = section?.title ?? '';
@@ -166,7 +173,7 @@ export function renderPageData({ registry, config = {}, resolver }, pageId, data
 
     let html;
     try {
-        html = theme.layout.render({ ...context, options: options.page, sections, baseCss: BASE_CSS, style: theme.css });
+        html = theme.layout.render({ ...context, options: options.page, sections, baseCss: BASE_CSS, style });
     } catch (e) {
         warnings.push(`theme "${theme.id}" layout: ${e.message}`);
         html = `<!doctype html><meta charset="utf-8">${errorHtml(`theme "${theme.id}" layout: ${e.message}`)}`;

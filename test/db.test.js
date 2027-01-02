@@ -317,7 +317,7 @@ test('lang: the page, then the app default, then English', async t => {
     await db.store.create('pages', { data: { type: '_cv', sections } }, { id: 'no-lang' });
 
     const zh = renderPage(db.ctx, 'zh-page').html;
-    assert.match(zh, /<html lang="zh">/);
+    assert.match(zh, /<html lang="zh" dir="ltr">/);
     assert.match(zh, /1938\.03 – 1939\.03/, "zh date format from locale.yml");
     assert.match(zh, /职位: Vampire Containment Specialist/, "the type's own zh label");
 

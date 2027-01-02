@@ -8,6 +8,11 @@
 html { background: #e9eef0; }
 body { margin: 0; color: var(--ink); font: 10pt/1.45 "Helvetica Neue", Helvetica, Arial, "PingFang SC", sans-serif; }
 a { color: var(--accent); text-decoration: none; }
+@media screen {
+  a { text-decoration: underline 1px var(--accent); text-underline-offset: 0.2em; }
+  a:hover, a:focus-visible { text-decoration-thickness: 2px; }
+  a:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+}
 
 .cv-page {
   background: #fff; max-width: 210mm; min-height: 297mm; margin: 24px auto; padding: 14mm 16mm;
@@ -31,19 +36,19 @@ a { color: var(--accent); text-decoration: none; }
 .cv-entry__header { display: flex; justify-content: space-between; align-items: flex-start; gap: 1em; }
 .cv-entry__title { font-size: 10.5pt; margin: 0; }
 .cv-entry__subtitle, .cv-entry__degree { color: var(--muted); }
-.cv-entry__aside { text-align: right; white-space: nowrap; color: var(--muted); font-size: 9pt; }
+.cv-entry__aside { text-align: end; white-space: nowrap; color: var(--muted); font-size: 9pt; }
 .cv-entry__aside span { display: block; }
 .cv-entry__dates { color: var(--muted); }
 
-.cv-content { margin: 0.25em 0 0; padding-left: 1.1em; }
+.cv-content { margin: 0.25em 0 0; padding-inline-start: 1.1em; }
 .cv-content li { margin: 0.1em 0; }
 .cv-content li::marker { color: var(--accent); }
-p.cv-content { padding-left: 0; }
+p.cv-content { padding-inline-start: 0; }
 .cv-content__heading { font-size: 9.5pt; margin: 0.3em 0 0; }
 
-/* The photo sits top right, beside the name, as in v1. */
+/* The photo sits beside the name, at the end of the line: top right, as in v1, or top left for right-to-left. */
 .cv-block--profile { position: relative; }
-.cv-profile__avatar { position: absolute; top: 0; right: 0; max-width: 28mm; max-height: 32mm; border-radius: 50%; }
+.cv-profile__avatar { position: absolute; top: 0; inset-inline-end: 0; max-width: 28mm; max-height: 32mm; border-radius: 50%; }
 :lang(zh) .cv-entry__dates { font-style: normal; }
 
 @media print {

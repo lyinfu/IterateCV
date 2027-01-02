@@ -17,7 +17,7 @@ app: iteratecv
 format: ${DB_FORMAT}
 `;
 
-/** What is at `root`: a database, an empty folder, nothing, or a folder of other files ("files", with `vault` when it is an Obsidian vault). */
+/** What is at `root`: a database, an empty folder, nothing, a file, or a folder of other files ("files", with `vault` when it is an Obsidian vault). */
 export async function databaseState(root) {
     let names;
     try {
@@ -27,7 +27,7 @@ export async function databaseState(root) {
             return { kind: 'missing' };
         }
         if (e.code === 'ENOTDIR') {
-            return { kind: 'files' };
+            return { kind: 'file' };
         }
         throw e;
     }
@@ -42,6 +42,9 @@ export async function databaseState(root) {
 function notADatabase(root, state) {
     if (state.kind === 'missing') {
         return `${root} does not exist: for a new database, create it as an empty folder; otherwise check general.dataDir in config.yaml`;
+    }
+    if (state.kind === 'file') {
+        return `${root} is a file, not a folder: point general.dataDir in config.yaml at a database folder, or at an empty one for a new database`;
     }
     const vault = state.vault ? '; it looks like an Obsidian vault: for a v1 vault, run `migrate <vault> --to <folder>`' : '';
     return `${root} has files but no db.yaml, so it is not a database, and a new one is only made in an empty folder${vault}`;

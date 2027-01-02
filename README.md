@@ -101,13 +101,13 @@ node src/app/cli.js upgrade --apply --backup <folder>   # Confirm a checklist, c
 
 Each command reads `config.yaml`. Add `-c config.example.yaml` to run it against the example database instead, e.g. `node src/app/cli.js render default-en-3fr8ws -c config.example.yaml -o cv.html`.
 
-To see where the pages break before printing, switch the preview from **Sheet** to **Pages**; you can zoom it from the same bar. To export a PDF, use **Print pages…** in the same bar and choose *Save as PDF* in the print dialog: the pages break exactly as in the **Pages** view. (**Open in tab** opens the page as is; printed from there, the browser decides where pages break.) The theme's stylesheet sets the paper size and margins using `@page`.
+To see where the pages break before printing, switch the preview from **Sheet** to **Pages**; you can zoom it from the same bar. To export a PDF, use **Print pages…** in the same bar and choose *Save as PDF* in the print dialog: the pages break exactly as in the **Pages** view. (**Open in tab** opens the page as is; printed from there, the browser decides where pages break.) The theme's stylesheet sets the paper size and margins using `@page`. When a page runs over by a little, the **▾** beside **Pages** says how many pages it takes and can shrink it to fewer, making the gaps, margins, line height and text only as much smaller as it takes; save the result, or reset it from the same menu.
 
 To keep a CV in view while you work through its blocks, press **Pin** above the preview, or right-click the CV in the sidebar and choose **Pin in preview**: it stays on that CV as you open other files, and still updates as you edit anything it shows. **Current file** switches the preview back to what you are editing without losing the pin; **×** removes it.
 
 Right-click a page or block in the sidebar for more: open it in a new tab, copy its link, duplicate it, make a variant, or delete it, without opening it first.
 
-**Tools** at the top of the sidebar lists the app's tools. To see how two blocks or pages differ, open **Compare** and drag them in from the sidebar, or right-click one and choose **Compare with…**.
+**Tools** at the top of the sidebar lists the app's tools. To see how two blocks or pages differ, open **Compare** and drag them in from the sidebar, or right-click one and choose **Compare with…**. **Themes** checks each theme on a page: whether pages can adjust its sizes, and the fonts its text is set in on your computer.
 
 ## Technical Design
 

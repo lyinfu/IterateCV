@@ -32,6 +32,16 @@ const NUMBER = /^\d+(\.\d+)?$/;
 
 const rounded = (value, digits) => String(Number(value.toFixed(digits)));
 
+/** `value` rounded to `digits`, rounding up instead where rounding would take it below `least`. */
+function roundedNotBelow(value, least, digits) {
+    const near = Number(value.toFixed(digits));
+    if (near >= least) {
+        return String(near);
+    }
+    const scale = 10 ** digits;
+    return rounded(Math.ceil(least * scale - 1e-9) / scale, digits);
+}
+
 /** A length `progress` of the way from `length` to its floor, in its own unit; as it is when already at or under the floor. */
 function shrinkLength(length, floor, progress) {
     const [, amount, unit] = length.match(LENGTH);
@@ -40,7 +50,7 @@ function shrinkLength(length, floor, progress) {
     if (from <= least) {
         return length;
     }
-    return `${rounded(from - progress * (from - least), DIGITS[unit])}${unit}`;
+    return `${roundedNotBelow(from - progress * (from - least), least, DIGITS[unit])}${unit}`;
 }
 
 function shrinkSize(key, value, progress) {

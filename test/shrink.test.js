@@ -32,6 +32,12 @@ test('sizes keep their own units, and never grow from under their floors', () =>
     assert.deepEqual(sizesAt({ fontSize: '16px' }, 1), { fontSize: '12px' });
 });
 
+test('rounding never takes a size below its floor', () => {
+    assert.deepEqual(sizesAt({ margin: '0.75in 0.75in 0.75in 0.75in' }, 1), { margin: '0.4in' }, '10mm is 0.3937in: 0.39in would be under it');
+    assert.deepEqual(sizesAt({ margin: '4pc 4pc 4pc 4pc' }, 1), { margin: '2.37pc' }, '10mm is 2.362pc');
+    assert.deepEqual(sizesAt({ margin: '20mm 20mm 20mm 20mm' }, 1), { margin: '10mm' }, 'a floor that rounds to itself stays');
+});
+
 test('shrinking finds the least density that fits, within about three percent', async () => {
     const GRID = [...Array(33).keys()].map(i => i / 32);
     const densityOf = sizes => GRID.find(d => JSON.stringify(sizesAt(DEFAULT_START, d)) === JSON.stringify(sizes));

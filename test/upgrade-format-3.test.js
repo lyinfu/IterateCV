@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import fsp from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { legacyRoles, upgradePageData, upgradeTemplate } from '../src/app/lib/upgrade/format-3.js';
+import { load as yamlLoad } from 'js-yaml';
+import { legacyRoles, upgradePageData, upgradePageText, upgradeSettings, upgradeTemplate } from '../src/app/lib/upgrade/format-3.js';
 import { applyUpgrade, planUpgrade } from '../src/app/lib/upgrade/index.js';
 import { Store } from '../src/app/lib/store.js';
 import { loadRegistry } from '../src/app/lib/registry.js';
@@ -166,4 +167,56 @@ test('format 3: templates themes name anywhere in the database, and what they im
     assert.match(layout.note, /^it read options\.class, now options\.icv\.class; data\/pages\/p-1aaaaa\.icv\.md sets its own "class"/);
     assert.equal(changeOf(plan, 'definitions/helpers.html').text, '{% macro tight() %}{{ options.icv.compact }}{% endmacro %}');
     assert.equal(changeOf(plan, 'definitions/themes/plain/job.jinja'), undefined, 'unchanged');
+});
+
+test('format 3: hiddenFields and hiddenTypes move under settings.references.exclude, in the place of the first', () => {
+    assert.deepEqual(upgradeSettings({ a: 1, hiddenTypes: ['p'], b: 2, hiddenFields: ['M'] }, 'here'),
+        { a: 1, references: { exclude: { types: ['p'], fields: ['M'] } }, b: 2 });
+    assert.deepEqual(upgradeSettings({ references: { other: true }, hiddenFields: [] }, 'here'),
+        { references: { other: true, exclude: { fields: [] } } });
+    assert.equal(upgradeSettings({ references: { exclude: { fields: ['M'] } } }, 'here'), null, 'already format 3');
+    assert.equal(upgradeSettings(undefined, 'here'), null);
+    assert.throws(() => upgradeSettings({ hiddenFields: ['A'], references: { exclude: { fields: ['B'] } } }, 'cv.icv.md'),
+        /cv\.icv\.md: has both settings\.hiddenFields and settings\.references\.exclude\.fields/);
+    assert.throws(() => upgradeSettings({ hiddenTypes: ['A'], references: 'x' }, 'cv.icv.md'), /settings\.references is not a mapping/);
+});
+
+const SETTINGS_PAGE = '---\n# the page\ntype: cv\nsettings:\n  hiddenTypes: [profile]\n  hiddenFields:\n    - Mobile\nsections: [] # none yet\n---\nBody.\n';
+const pageFile = text => {
+    const [, yaml, body] = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(text);
+    return { path: 'cv.icv.md', text, parts: { yaml, body }, data: yaml ? JSON.parse(JSON.stringify(yamlLoad(yaml))) : {} };
+};
+
+test('format 3: settings are rewritten in place, and comments in them are reported', () => {
+    const { text, note } = upgradePageText(pageFile(SETTINGS_PAGE));
+    assert.equal(text, '---\n# the page\ntype: _cv\nsettings:\n  references:\n    exclude:\n      fields:\n        - Mobile\n      types:\n        - profile\nsections: [] # none yet\n---\nBody.\n');
+    assert.equal(note, undefined);
+    const commented = upgradePageText(pageFile(SETTINGS_PAGE.replace('  hiddenTypes: [profile]', '  # why\n  hiddenTypes: [profile]')));
+    assert.equal(commented.note, 'settings written out again: comments inside them are not kept');
+});
+
+test('format 3: pages in the trash are upgraded too', async t => {
+    const trashed = '.icv-trash/pages/2026-12-30T10-00-00-000Z/old-5eeeee.icv.md';
+    const { root, backup } = await makeDatabase(t, {
+        'db.yaml': 'app: iteratecv\nformat: 2\n',
+        'data/pages/cv-3ccccc.icv.md': SETTINGS_PAGE,
+        [trashed]: '---\ntype: cv\noptions:\n  theme: plain\nsettings:\n  hiddenFields: [Email]\nsections:\n  - options:\n      compact: true\n    blocks: []\n---\n',
+    });
+    const plan = await planUpgrade(root);
+    assert.deepEqual(plan.steps[0].changes.map(c => c.path), ['data/pages/cv-3ccccc.icv.md', trashed, 'db.yaml']);
+    await applyUpgrade(root, { backup });
+    assert.equal(await fsp.readFile(path.join(root, trashed), 'utf8'),
+        '---\ntype: _cv\noptions:\n  icv:\n    theme: plain\nsettings:\n  references:\n    exclude:\n      fields:\n        - Email\nsections:\n  - options:\n      icv:\n        compact: true\n    blocks: []\n---\n');
+    const store = await new Store(root).load();
+    assert.deepEqual(store.get('pages', 'cv-3ccccc').data.settings, { references: { exclude: { types: ['profile'], fields: ['Mobile'] } } });
+    store.close?.();
+});
+
+test('format 3: a page that still has the old settings is told their new names', async t => {
+    const { root } = await makeDatabase(t, { 'db.yaml': 'app: iteratecv\nformat: 3\n' });
+    const cv = (await loadRegistry(root)).pageTypes.get('_cv');
+    assert.deepEqual(cv.check({ type: '_cv', sections: [], settings: { hiddenFields: ['A'], hiddenTypes: ['b'] } }), [
+        '/settings: unknown key "hiddenFields"; it is settings.references.exclude.fields now',
+        '/settings: unknown key "hiddenTypes"; it is settings.references.exclude.types now',
+    ]);
 });

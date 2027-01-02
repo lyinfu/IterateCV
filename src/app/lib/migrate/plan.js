@@ -631,22 +631,22 @@ export async function planMigration(vault, {
             }),
         };
         if (isMapping(cv.settings)) {
-            const settings = {};
+            const exclude = {};
             const field = f => {
                 const dot = f.indexOf('.');
                 return dot > 0 ? `${mapType(f.slice(0, dot), types).type}.${f.slice(dot + 1)}` : f;
             };
             if (Array.isArray(cv.settings.hiddenMeta) && cv.settings.hiddenMeta.length) {
-                settings.hiddenFields = [...new Set(cv.settings.hiddenMeta.map(String).map(field))];
+                exclude.fields = [...new Set(cv.settings.hiddenMeta.map(String).map(field))];
             }
             if (Array.isArray(cv.settings.hiddenTypes) && cv.settings.hiddenTypes.length) {
-                settings.hiddenTypes = [...new Set(cv.settings.hiddenTypes.map(t => mapType(String(t), types).type))];
+                exclude.types = [...new Set(cv.settings.hiddenTypes.map(t => mapType(String(t), types).type))];
             }
-            if (settings.hiddenTypes) {
-                w('settings.hiddenTypes now names v2 types, which cover every language (PRFEN and PRFZH are both "profile")');
+            if (exclude.types) {
+                w('settings.references.exclude.types (v1 hiddenTypes) now names v2 types, which cover every language (PRFEN and PRFZH are both "profile")');
             }
-            if (Object.keys(settings).length) {
-                data.settings = settings;
+            if (Object.keys(exclude).length) {
+                data.settings = { references: { exclude } };
             }
         }
         if (isMapping(cv.references)) {

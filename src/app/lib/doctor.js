@@ -1,10 +1,10 @@
 // Checks the whole database: unreadable files, notes that are not records,
 // unknown types and themes, broken `use` links and cycles, schema
-// violations, and stale, unused or hidden page references.
+// violations, and stale, unused or excluded page references.
 import fs from 'node:fs';
 import path from 'node:path';
 import { EXT, isRecordFile } from './record.js';
-import { BLOCKS, PAGES, Resolver, isHiddenType } from './resolve.js';
+import { BLOCKS, PAGES, Resolver, isExcludedType } from './resolve.js';
 import { parseLink } from './links.js';
 import { renderPage } from './render.js';
 
@@ -68,8 +68,8 @@ export function checkDatabase({ store, registry, config }) {
                 const id = parseLink(key) ?? key;
                 if (!used.includes(id)) {
                     add('warning', PAGES, record.id, `the reference copy of "${id}" is not used by any section`);
-                } else if (isHiddenType(record.data.settings, references[key]?.type)) {
-                    add('warning', PAGES, record.id, `the reference copy of "${id}" is of a hidden type; refresh references to remove it`);
+                } else if (isExcludedType(record.data.settings, references[key]?.type)) {
+                    add('warning', PAGES, record.id, `the reference copy of "${id}" is of a type its settings.references.exclude leaves out; refresh references to remove it`);
                 }
             }
         }

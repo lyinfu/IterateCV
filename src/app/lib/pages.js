@@ -45,16 +45,36 @@ function sharedPageSchema(id, addedKeys) {
                 description: 'How the app treats the page; not page content.',
                 additionalProperties: false,
                 properties: {
-                    hiddenFields: { type: 'array', items: { type: 'string' } },
-                    hiddenTypes: { type: 'array', items: { type: 'string' } },
+                    references: {
+                        type: 'object',
+                        description: 'How the app writes the page\'s references.',
+                        additionalProperties: false,
+                        properties: {
+                            exclude: {
+                                type: 'object',
+                                description: 'What is left out of the copies: field names (or type.field), and whole block types.',
+                                additionalProperties: false,
+                                properties: {
+                                    fields: { type: 'array', items: { type: 'string' } },
+                                    types: { type: 'array', items: { type: 'string' } },
+                                },
+                            },
+                        },
+                    },
                 },
             },
         },
     };
 }
 
+// Settings of format 2, which a page written by hand or brought back from elsewhere may still have.
+const RENAMED_SETTINGS = {
+    '/settings/hiddenFields': '; it is settings.references.exclude.fields now',
+    '/settings/hiddenTypes': '; it is settings.references.exclude.types now',
+};
+
 const problemsOf = errors => (errors ?? []).map(e => (e.keyword === 'additionalProperties'
-    ? `${e.instancePath || '/'}: unknown key "${e.params.additionalProperty}"`
+    ? `${e.instancePath || '/'}: unknown key "${e.params.additionalProperty}"${RENAMED_SETTINGS[`${e.instancePath}/${e.params.additionalProperty}`] ?? ''}`
     : `${e.instancePath || '/'} ${e.message}`));
 
 /**

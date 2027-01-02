@@ -290,21 +290,21 @@ test('remarks are notes: never inherited, rendered or copied', async t => {
     assert.equal(data.remarks, db.store.get('pages', 'default-en-3fr8ws').data.remarks, "the page's own remarks stay");
 });
 
-test('settings: hidden fields and types are left out of reference copies', async t => {
+test('settings: excluded fields and types are left out of reference copies', async t => {
     const db = await tempDb();
     t.after(db.cleanup);
     const page = db.store.get('pages', 'parody-en-7xn4dq');
     const { data } = withReferences(db.store, page.data);
     const profile = data.references['[[joseph-joestar-4k7m2q.icv]]'];
-    assert.equal(profile.fields.Mobile, undefined, 'Mobile is hidden in every type');
-    assert.equal(profile.fields.Address, undefined, 'profile.Address is hidden');
+    assert.equal(profile.fields.Mobile, undefined, 'Mobile is excluded in every type');
+    assert.equal(profile.fields.Address, undefined, 'profile.Address is excluded');
     assert.equal(profile.fields.Email, 'joseph.joestar@hamonmail.com');
 
-    const hidden = withReferences(db.store, { ...page.data, settings: { hiddenTypes: ['profile'] } }).data;
-    assert.equal(hidden.references['[[joseph-joestar-4k7m2q.icv]]'], undefined);
-    assert.ok(hidden.references['[[speedwagon-parody-5mz1rk.icv]]']);
+    const excluded = withReferences(db.store, { ...page.data, settings: { references: { exclude: { types: ['profile'] } } } }).data;
+    assert.equal(excluded.references['[[joseph-joestar-4k7m2q.icv]]'], undefined);
+    assert.ok(excluded.references['[[speedwagon-parody-5mz1rk.icv]]']);
 
-    // Saved with the copies, the page is up to date: hidden fields don't count as differences.
+    // Saved with the copies, the page is up to date: excluded fields don't count as differences.
     await db.store.update('pages', page.id, { data }, { rev: page.rev });
     assert.deepEqual(renderPage(db.ctx, page.id).warnings, []);
 });

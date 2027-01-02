@@ -24,7 +24,7 @@ function blockFor(resolver, page, id, warnings) {
             warnings.push(`${e.message}, and the page has no copy, so its entry stays linked`);
             return null;
         }
-        warnings.push(`${e.message}; its entry is written from the page's copy, which leaves out any fields hidden by settings.hiddenFields`);
+        warnings.push(`${e.message}; its entry is written from the page's copy, which leaves out any fields its settings.references.exclude names`);
         return copy.value;
     }
 }

@@ -1,7 +1,8 @@
 name: Modern
 description: Sans-serif with an accent colour; employment shows the location under the dates.
-layout: ../default/layout.njk   # the same HTML as Default
+layout: ../default/layout.njk
 style: style.css
-templates:                      # this theme's own HTML for some block types
+templates:
   employment: templates/employment.njk
 pageType: _cv
+contract: 1

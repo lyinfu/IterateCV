@@ -11,3 +11,5 @@ options:
     sort: date
 # Options under icv that a page or section keeps to itself
 localOptions: [class]
+# The theme contract it defines: 1 is the base part, the sizes a page can adjust
+contract: 1

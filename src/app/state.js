@@ -14,6 +14,8 @@ export const state = {
   previewTimer: null, previewSeq: 0, lastPreviewHtml: "",
   // Pages mode: the layout under way, {frame, inPlace}, and the newest HTML waiting for it to finish.
   pagedLayout: null, queuedPagesHtml: null,
+  // Pages mode: how many pages the last layout took, {target, pages}; and while Shrink to N pages works, {done, total} layouts.
+  pageCount: null, shrinking: null,
   // The file the preview stays on, {collection, id}, whichever file is open; null to follow the open file.
   pinned: null,
   // Whether the preview shows the pinned file; while false, it shows the open file and the pin waits.

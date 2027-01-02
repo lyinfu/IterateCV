@@ -35,6 +35,7 @@ const PAGEDJS_DIST = path.join(path.dirname(fileURLToPath(import.meta.resolve('p
 export const APP_FILES = {
     '/app.css': path.join(APP_DIR, 'app.css'),
     '/actions.js': path.join(APP_DIR, 'actions.js'),
+    '/adjust.js': path.join(APP_DIR, 'lib', 'adjust.js'),
     '/builder.js': path.join(APP_DIR, 'builder.js'),
     '/context-menu.js': path.join(APP_DIR, 'context-menu.js'),
     '/cleanup.js': path.join(APP_DIR, 'cleanup.js'),
@@ -45,6 +46,7 @@ export const APP_FILES = {
     '/field-schema.js': path.join(APP_DIR, 'lib', 'field-schema.js'),
     '/line-diff.js': path.join(APP_DIR, 'lib', 'line-diff.js'),
     '/panels.js': path.join(APP_DIR, 'panels.js'),
+    '/page-adjust.js': path.join(APP_DIR, 'page-adjust.js'),
     '/paged-preview.js': path.join(APP_DIR, 'paged-preview.js'),
     '/preview-overlay.js': path.join(APP_DIR, 'preview-overlay.js'),
     '/preview-frame.js': path.join(APP_DIR, 'preview-frame.js'),
@@ -56,6 +58,7 @@ export const APP_FILES = {
     '/review.js': path.join(APP_DIR, 'review.js'),
     '/section-lines.js': path.join(APP_DIR, 'lib', 'section-lines.js'),
     '/shortcuts.js': path.join(APP_DIR, 'shortcuts.js'),
+    '/shrink.js': path.join(APP_DIR, 'lib', 'shrink.js'),
     '/sidebar.js': path.join(APP_DIR, 'sidebar.js'),
     '/state.js': path.join(APP_DIR, 'state.js'),
     '/text-editor.js': path.join(APP_DIR, 'text-editor.js'),

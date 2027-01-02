@@ -300,6 +300,8 @@ textarea.f-input:focus { outline: 2px solid var(--accent); outline-offset: -1px;
 /* Pages being laid out sit under the version shown. Kept on screen, as browsers pause frames that are hidden. */
 .preview-frame iframe.laying-out { z-index: 0; pointer-events: none; }
 #layout-status { color: var(--muted); }
+#pages-status { color: var(--muted); white-space: nowrap; }
+#pages-status.over { color: var(--warn); }
 .empty { display: grid; place-items: center; color: var(--muted); grid-area: 1 / 1 / -1 / -1; }
 .tool-page { padding: 16px 22px; overflow: auto; grid-area: 1 / 1 / -1 / -1; }
 .tool-section h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 8px; }

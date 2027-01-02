@@ -58,6 +58,7 @@ The layout gets:
 | `page` | the page's data, with its `id` |
 | `options` | the page's options in effect, with the defaults |
 | `lang`, `theme` | the page's language, and the theme (`id`, `name`) |
+| `dir` | the language's direction, `ltr` or `rtl` (Arabic, Persian, Hebrew, Urdu, …): put it on `<html dir="{{ dir }}">`, as browsers take the direction from there, not from `lang` |
 | `sections` | each with `title`, `options` (in effect), `classes`, and `blocks`, each already rendered to `html` |
 | `baseCss` | the app's own styles, for the boxes that show a block that cannot be rendered |
 | `style` | the theme's CSS, with that of the themes it extends |

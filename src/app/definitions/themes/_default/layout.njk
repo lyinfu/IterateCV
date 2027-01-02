@@ -2,12 +2,13 @@
   The layout: the page's HTML around its sections. It gets:
     page      the page's data, plus its id
     options   the page's options; lang and theme are also given on their own
+    dir       the language's direction: ltr, or rtl (ar, fa, he, ur, …)
     sections  each with title, options, classes, and blocks already rendered to html
     baseCss   the app's own styles (error boxes)
     style     the theme's CSS
 -#}
 <!doctype html>
-<html lang="{{ lang }}">
+<html lang="{{ lang }}" dir="{{ dir }}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">

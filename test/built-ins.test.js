@@ -86,3 +86,13 @@ test('built-in block types follow the page\'s language, and report a date format
     const bad = renderPageData(reloaded, 'p', page('es'));
     assert.deepEqual(bad.warnings, [`an inline _work block (_work): date format "MMMM de yyyy": put text in single quotes, as 'de'`]);
 });
+
+test('the built-in theme sets the text direction from the page\'s language', async t => {
+    const db = await tempDb();
+    t.after(db.cleanup);
+    const ctx = { ...db.ctx, resolver: new Resolver(db.store) };
+    const page = lang => ({ type: '_cv', lang, options: { icv: { theme: '_default' } }, sections: [] });
+    assert.match(renderPageData(ctx, 'p', page('ar')).html, /<html lang="ar" dir="rtl">/);
+    assert.match(renderPageData(ctx, 'p', page('en')).html, /<html lang="en" dir="ltr">/);
+    assert.match(renderPageData(ctx, 'p', page('not a tag')).html, /dir="ltr"/, 'a tag Intl cannot read is left to right');
+});

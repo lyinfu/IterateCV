@@ -244,6 +244,10 @@ async function loadPageTypes(sources, ajv, errors) {
                     continue;
                 }
                 const schema = await readOptional(path.join(dir, 'schema.json'), JSON.parse);
+                const options = parseDefaultOptions(info.options);
+                if (options[APP_KEY] && Object.hasOwn(options[APP_KEY], 'adjust')) {
+                    throw new Error(`"options.${APP_KEY}.adjust": a page type cannot set the sizes of its pages; a page sets its own`);
+                }
                 const contract = parseContract(info.contract);
                 if (contract > THEME_CONTRACT) {
                     errors.push(`${where}: "contract" ${contract} is newer than this app knows (${THEME_CONTRACT})`);
@@ -254,7 +258,7 @@ async function loadPageTypes(sources, ajv, errors) {
                     description: info.description ?? '',
                     builtIn: source.builtIn,
                     skeleton: info.skeleton ?? {},
-                    options: parseDefaultOptions(info.options),
+                    options,
                     localOptions: parseLocalOptions(info.localOptions),
                     contract,
                     schema: schema ?? null,

@@ -73,6 +73,17 @@ test('a theme with no contract renders the margin, and says the other sizes may 
     assert.deepEqual(sized.warnings, ['theme "plain" states no contract, so options.icv.adjust may not change fontSize, blockGap']);
 });
 
+test('a page type cannot set the sizes of its pages', async t => {
+    const db = await tempDb();
+    t.after(db.cleanup);
+    const dir = `${db.dir}/definitions/pages/letter`;
+    await fsp.mkdir(dir, { recursive: true });
+    await fsp.writeFile(`${dir}/type.yml`, 'name: Letter\noptions: { icv: { adjust: { fontSize: 9pt } } }\n');
+    const registry = await loadRegistry(db.dir);
+    assert.ok(!registry.pageTypes.has('letter'));
+    assert.match(registry.errors.join('\n'), /pages\/letter: "options.icv.adjust": a page type cannot set the sizes of its pages/);
+});
+
 test('a theme cannot set the sizes of a page', async t => {
     const db = await tempDb();
     t.after(db.cleanup);

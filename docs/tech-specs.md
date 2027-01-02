@@ -461,7 +461,7 @@ options:
       blockGap: 1.8mm
 ```
 
-- **Any page type:** it is checked for every page, as part of the theme contract's base part ([themes.md](themes.md#the-contract)); a page type whose schema allows no other keys under `icv` lists it. Sections do not take it, and a theme cannot set it: its sizes are in its style.
+- **Any page type:** it is checked for every page, as part of the theme contract's base part ([themes.md](themes.md#the-contract)); a page type whose schema allows no other keys under `icv` lists it. Sections do not take it, and neither a page type nor a theme can set it by default: a theme's sizes are in its style, and Shrink to N pages starts from them.
 - **Plain values only:** lengths are a number and a unit (`mm`, `cm`, `in`, `pt`, `pc`, `px`, `em`, `rem`), and `lineHeight` is a number. A value that is not is reported and left out.
 - **After the theme's style:** each value sets one of the theme's `--icv-*` properties, and `margin` also sets `@page`, so the margin works with any theme; the others need a theme that follows the contract, and a warning says so when it does not. Remove `adjust` to return to the theme's sizes.
 

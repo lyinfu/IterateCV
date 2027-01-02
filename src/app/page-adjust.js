@@ -86,17 +86,20 @@ function pagesSummary(pages) {
 
 /**
  * The menu's sections: the page count over Shrink to each number of pages
- * fewer than now, then Recalculate and Reset when the page has its own sizes.
+ * fewer than now and Recalculate for the page's fitPages, in place of Shrink
+ * to that number; then Reset when the page has its own sizes.
  */
 function menuSections(pages) {
   const adjust = draftAdjust();
   const target = fitPagesOf(adjust);
-  const fewer = Array.from({ length: Math.max(0, pages - 1) }, (_, i) => pages - 1 - i);
-  const shrink = fewer.flatMap(n => adjustActions.items(["shrink"], { pages: n }));
+  const fewer = Array.from({ length: Math.max(0, pages - 1) }, (_, i) => pages - 1 - i).filter(n => n !== target);
+  const items = [
+    ...fewer.flatMap(n => adjustActions.items(["shrink"], { pages: n })),
+    ...(target ? adjustActions.items(["recalculate"], { pages: target }) : []),
+  ];
   const none = { label: "Shrink to fewer pages", disabled: true, title: "The page already takes a single page", run: () => {} };
   return [
-    [{ label: pagesSummary(pages).text, items: shrink.length ? shrink : [none] }],
-    target && pages <= target ? adjustActions.items(["recalculate"], { pages: target }) : [],
+    [{ label: pagesSummary(pages).text, items: items.length ? items : [none] }],
     adjust ? adjustActions.items(["reset"], {}) : [],
   ];
 }

@@ -317,7 +317,8 @@ export async function handle(app, req, res) {
             ...result, warnings: [...archivedLinkNotes(store, collection, id, overlay), ...result.warnings ?? []],
         });
         if (body.page) {
-            return send(res, 200, withArchiveNotes(PAGES, body.page, renderPage(ctx, body.page, { overlay, markEntries: true })));
+            const adjust = Object.hasOwn(body, 'adjust') ? body.adjust : undefined;
+            return send(res, 200, withArchiveNotes(PAGES, body.page, renderPage(ctx, body.page, { overlay, markEntries: true, adjust })));
         }
         if (body.block) {
             const renderBlock = body.variants ? renderVariantsPreview : renderBlockPreview;

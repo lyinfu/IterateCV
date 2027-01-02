@@ -86,7 +86,11 @@ export function renderBlock(registry, resolved, context, warnings, theme = null,
  * where it is written in the page: data-entry="section:entry", counted from 0
  * in the written order, whatever order the section is sorted in.
  */
-export function renderPage({ store, registry, config = {} }, pageId, { overlay = null, markEntries = false } = {}) {
+/**
+ * Given `adjust`, the page is rendered with those sizes in place of its own
+ * options.icv.adjust, or with its theme's when it is null, to try sizes out.
+ */
+export function renderPage({ store, registry, config = {} }, pageId, { overlay = null, markEntries = false, adjust } = {}) {
     const resolver = new Resolver(store, overlay);
     const record = resolver.record(PAGES, pageId);
     if (!record) {
@@ -95,7 +99,18 @@ export function renderPage({ store, registry, config = {} }, pageId, { overlay =
     if (record.error) {
         throw new AppError(`page "${pageId}" cannot be read: ${record.error}`);
     }
-    return renderPageData({ store, registry, config, resolver }, pageId, record.data, { markEntries });
+    const data = adjust === undefined ? record.data : withAdjust(record.data, adjust);
+    return renderPageData({ store, registry, config, resolver }, pageId, data, { markEntries });
+}
+
+const isMapping = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+
+/** `data` with `adjust` as its options.icv.adjust, or with none when it is null. */
+function withAdjust(data, adjust) {
+    const options = isMapping(data.options) ? data.options : {};
+    const app = { ...(isMapping(options[APP_KEY]) ? options[APP_KEY] : {}) };
+    delete app.adjust;
+    return { ...data, options: { ...options, [APP_KEY]: adjust === null ? app : { ...app, adjust } } };
 }
 
 export function renderPageData({ registry, config = {}, resolver }, pageId, data, { markEntries = false } = {}) {

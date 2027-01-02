@@ -73,7 +73,7 @@ import { actionRegistry } from "/actions.js";
 import { mountTextEditor } from "/text-editor.js";
 import { bindShortcuts, keysLabel } from "/shortcuts.js";
 import {
-  connectSidebar, copyLink, listedItem, listedName, loadLists, locateInSidebar, pageTypeOf, recordVisit, renderLists,
+  connectSidebar, copyLink, listedItem, listedName, loadLists, ownFirst, locateInSidebar, pageTypeOf, recordVisit, renderLists,
 } from "/sidebar.js";
 import {
   connectPreview, applyZoom, createPreviewFrame, locateFromWriter, preview, previewDependsOn, previewDraft, renderPreviewbar, renderZoombar, setPinned,
@@ -170,7 +170,7 @@ const STRUCTURED_VIEWS = {
       return mod.mountPageForm(container, {
         ...ctx,
         pageDescriptors: () => mod.pageDescriptors({
-          themes: state.definitions.themes.filter(t => t.pageType === pageTypeOf(state.open.record?.data?.type ?? state.definitions.defaultPageType)?.id)
+          themes: ownFirst(state.definitions.themes.filter(t => t.pageType === pageTypeOf(state.open.record?.data?.type ?? state.definitions.defaultPageType)?.id))
             .map(t => ({ ...t, name: listedName(t) })),
           defaultTheme: state.definitions.defaultTheme,
           defaultLang: state.definitions.defaultLang,
@@ -815,7 +815,7 @@ function skeletonFields(fields, type) {
 $("#new-block").onclick = async () => {
   if (!await settleUnsaved()) return;
   const typeOf = id => state.definitions.types.find(t => t.id === id);
-  const select = el("select", {}, ...state.definitions.types.map(t => el("option", { value: t.id, textContent: listedName(t) })));
+  const select = el("select", {}, ...ownFirst(state.definitions.types).map(t => el("option", { value: t.id, textContent: listedName(t) })));
   // It scrolls when long, so it takes the focus too, for scrolling from the keyboard.
   const preview = el("section", { className: "type-preview", ariaLive: "polite", tabIndex: 0 });
   select.addEventListener("change", () => renderTypePreview(preview, typeOf(select.value)));
@@ -838,9 +838,9 @@ $("#new-page").onclick = async () => {
   if (!await settleUnsaved()) return;
   const { pageTypes } = state.definitions;
   if (!pageTypes.length) { banner("No page types are defined: see Doctor.", { error: true }); return; }
-  const typeSelect = el("select", {}, ...pageTypes.map(t => el("option", { value: t.id, textContent: listedName(t) })));
+  const typeSelect = el("select", {}, ...ownFirst(pageTypes).map(t => el("option", { value: t.id, textContent: listedName(t), selected: t.id === state.definitions.defaultPageType })));
   const theme = el("select");
-  const listThemes = () => theme.replaceChildren(...state.definitions.themes.filter(t => t.pageType === typeSelect.value)
+  const listThemes = () => theme.replaceChildren(...ownFirst(state.definitions.themes.filter(t => t.pageType === typeSelect.value))
     .map(t => el("option", { value: t.id, textContent: listedName(t), selected: t.id === state.definitions.defaultTheme })));
   typeSelect.addEventListener("change", listThemes);
   listThemes();

@@ -104,6 +104,11 @@ export function listedName(definition) {
   return definition.builtIn ? `${definition.name} (built-in)` : definition.name;
 }
 
+/** Definitions to choose from: the database's own first, then the app's, each in the order given. */
+export function ownFirst(definitions) {
+  return [...definitions.filter(d => !d.builtIn), ...definitions.filter(d => d.builtIn)];
+}
+
 /** The page type a page's `type` names, or undefined. */
 export function pageTypeOf(type) {
   return state.definitions.pageTypes.find(t => t.id === type);

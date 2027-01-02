@@ -244,7 +244,12 @@ async function reportShrunk(outcome, target, o) {
       if (!sameRecord(state.open ?? {}, o) || !await setDraftAdjust(outcome.smallest)) return;
       banner("The smallest sizes are in options.icv.adjust: tune them by hand, or shorten the page. Save to keep them, or Reset them from the ▾ beside Pages.");
     };
-    banner(`Even at the smallest sizes (9pt text, 10mm margins), the page takes ${pagesLabel(outcome.pages)}, so its sizes were left as they were.`,
+    const smallest = describeSizes(outcome.smallest);
+    if (!smallest) {
+      banner(`The page takes ${pagesLabel(outcome.pages)}, and its layout gave no sizes to shrink: not even its margins are plain lengths (see Tools → Themes).`);
+      return;
+    }
+    banner(`Even at the smallest sizes (${smallest}), the page takes ${pagesLabel(outcome.pages)}, so its sizes were left as they were.`,
       { actions: [["Use the smallest sizes", useSmallest]] });
   } else if (outcome.result === "fitsAlready") {
     const own = draftAdjust();

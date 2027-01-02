@@ -6,10 +6,12 @@
 //
 // Once the frame is ready, it says {ready}: Sheet mode once its document has
 // loaded, scrolled back to `restore`; Pages mode when paged-preview.js says it is
-// laid out, and the app then answers {scrollTo} and {shown}. From then on it
-// reports its scroll position, with `byUser` when it follows the reader's own
-// input rather than the app or the layout, answers {locate} with {located}, and
-// {measurePaper} with {paper: {width, scrollbar}} (see paperWidth). Given
+// laid out, with the number of `pages`, and the app then answers {scrollTo} and
+// {shown}. From then on it reports its scroll position, with `byUser` when it
+// follows the reader's own input rather than the app or the layout, answers
+// {locate} with {located}, {measurePaper} with {paper: {width, scrollbar}} (see
+// paperWidth), and in Pages mode {measureLayout: {properties}, request} with
+// {layout, request} (see measureLayout). Given
 // {endRoom}, it leaves that many pixels below its content, so the end can
 // scroll clear of what the app lays over the frame.
 // A classic script, as the frame cannot load modules: it sets `globalThis.previewFrame`.
@@ -106,6 +108,67 @@ globalThis.previewFrame = (() => {
         return measured || null;
     }
 
+    // Where the theme's blocks, titles and sheets sit: what a size that is used moves.
+    const LAID_OUT = '.pagedjs_page, .cv-page, .cv-section__title, .cv-block';
+
+    function layoutSignature() {
+        const boxes = [...document.querySelectorAll(LAID_OUT)].map(element => {
+            const { left, top, width, height } = element.getBoundingClientRect();
+            return [left, top, width, height].map(Math.round).join(',');
+        });
+        return `${document.documentElement.scrollHeight}|${boxes.join(';')}`;
+    }
+
+    // Each length doubled, so a value that is used surely moves something.
+    const doubled = value => value.split(/\s+/).map(part => `calc(${part} * 2)`).join(' ');
+
+    /** Whether setting `property` to another value moves the layout; it is put back at once. */
+    function moves(property, value) {
+        const root = document.documentElement;
+        const before = layoutSignature();
+        const own = root.style.getPropertyValue(property);
+        root.style.setProperty(property, doubled(value));
+        const after = layoutSignature();
+        if (own) {
+            root.style.setProperty(property, own);
+        } else {
+            root.style.removeProperty(property);
+        }
+        return after !== before;
+    }
+
+    const sheets = () => document.querySelectorAll('.pagedjs_page');
+
+    /** The first sheet's margins, top right bottom left as @page set them; null when there is none. */
+    function pageMargin() {
+        const [sheet] = sheets();
+        if (!sheet) {
+            return null;
+        }
+        const computed = getComputedStyle(sheet);
+        return ['top', 'right', 'bottom', 'left'].map(side => computed.getPropertyValue(`--pagedjs-margin-${side}`).trim()).join(' ');
+    }
+
+    /**
+     * The layout in Pages mode: the number of `pages`, the first one's
+     * `pageMargin`, and for each of `properties` ({key: custom property}) the
+     * `value` the page gives it, '' when none, and whether it `moves` the
+     * layout. The margin is usually @page's rather than a property's in print
+     * styles, so it may not move here.
+     */
+    function measureLayout(properties) {
+        const { scrollX: x, scrollY: y } = window;
+        const computed = getComputedStyle(document.documentElement);
+        const sizes = Object.fromEntries(Object.entries(properties).map(([key, property]) => {
+            const value = computed.getPropertyValue(property).trim();
+            return [key, { value, moves: !!value && moves(property, value) }];
+        }));
+        window.scrollTo(x, y);
+        return { pages: sheets().length, pageMargin: pageMargin(), sizes };
+    }
+
+    const inPagesMode = () => !!window.Paged;
+
     let readyReported = false;
 
     function ready() {
@@ -113,7 +176,7 @@ globalThis.previewFrame = (() => {
             return;
         }
         readyReported = true;
-        tell({ ready: true });
+        tell(inPagesMode() ? { ready: true, pages: sheets().length } : { ready: true });
         window.addEventListener('scroll', reportScroll, { passive: true });
         reportScroll();
     }
@@ -133,6 +196,10 @@ globalThis.previewFrame = (() => {
         if (Number.isFinite(to?.x) && Number.isFinite(to?.y)) {
             window.scrollTo(to.x, to.y);
             tell({ scrolled: true });
+        }
+        const properties = event.data?.measureLayout?.properties;
+        if (inPagesMode() && properties && typeof properties === 'object') {
+            tell({ layout: measureLayout(properties), request: event.data.request });
         }
         if (event.data?.measurePaper) {
             tell({ paper: { width: paperWidth(), scrollbar: window.innerWidth - document.documentElement.clientWidth } });

@@ -1,4 +1,5 @@
-// A print set: pages printed together as one document, served at /print-set?p=<page>&p=<page>.
+// A print set: pages printed together as one document, served at /print-set?p=<page>&p=<page>,
+// and the set as the Print set tool keeps it (see print-set-tool.js).
 // Each sheet of each page is a frame of its own (see print-set-page.js), so each page keeps its theme,
 // language and sizes.
 
@@ -46,4 +47,26 @@ export function printSetHtml(members, nonce) {
 </body>
 </html>
 `;
+}
+
+/** Where the set of pages `ids` prints, in that order; with `print`, it opens the print dialog once laid out. */
+export function printSetPath(ids, { print = false } = {}) {
+    const query = ids.map(id => `p=${encodeURIComponent(id)}`);
+    return `/print-set?${[...query, ...(print ? ['print'] : [])].join('&')}`;
+}
+
+/** `ids` with `id` at `at` (the end when left out); a page already in the set moves there instead. */
+export function withMember(ids, id, at = ids.length) {
+    const from = ids.indexOf(id);
+    const rest = ids.filter(other => other !== id);
+    const place = Math.max(0, Math.min(from >= 0 && from < at ? at - 1 : at, rest.length));
+    return [...rest.slice(0, place), id, ...rest.slice(place)];
+}
+
+/** `ids` with the page at `from` moved by `step` places, within the set. */
+export function movedMember(ids, from, step) {
+    const to = Math.max(0, Math.min(from + step, ids.length - 1));
+    const moved = ids.filter((_, i) => i !== from);
+    moved.splice(to, 0, ids[from]);
+    return moved;
 }

@@ -114,4 +114,4 @@ body { font: 1rem/var(--icv-line-height) serif; }
 @page { margin: 13mm 15mm 12mm; }
 ```
 
-`@page` cannot read custom properties, so it repeats the margin; the app overrides both when a page sets its own. Sizes written as plain values, such as `font-size: 10pt` on `body`, stay as they are when a page adjusts them. How blocks break across pages is left to the theme.
+`@page` cannot read custom properties, so it repeats the margin; the app overrides both when a page sets its own, with [`options.icv.adjust`](tech-specs.md#adjusting-sizes). Sizes written as plain values, such as `font-size: 10pt` on `body`, stay as they are when a page adjusts them. How blocks break across pages is left to the theme.

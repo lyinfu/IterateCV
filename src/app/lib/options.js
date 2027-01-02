@@ -10,11 +10,15 @@
 // - A value replaces the parent's whole: lists and mappings are not merged.
 // - A scope passes every option down, except the keys its definitions mark
 //   local: the page type's `localOptions` (keys under `icv`) and the theme's
-//   (keys of its own). Defaults apply in every scope.
+//   (keys of its own), and `adjust`, the sizes of the whole page (see
+//   ./adjust.js). Defaults apply in every scope.
 //
 // Shared by the server and the browser.
 
 export const APP_KEY = 'icv';
+
+/** Keys under `icv` that only a page has, whatever its type. */
+const PAGE_ONLY = ['adjust'];
 
 const isMapping = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 
@@ -52,7 +56,7 @@ export function passedDown(options, local = {}) {
  */
 export function pageOptions(page, { defaults = {}, local = {} } = {}) {
     const inPage = layered(defaults, page?.options);
-    const inherited = passedDown(inPage, local);
+    const inherited = passedDown(inPage, { ...local, app: [...(local.app ?? []), ...PAGE_ONLY] });
     return {
         page: inPage,
         section: section => layered(defaults, inherited, section?.options),

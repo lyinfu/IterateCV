@@ -39,7 +39,7 @@ A JSON Schema (2020-12) for the keys a page of this type adds to the ones every 
 ```
 
 - The keys in its `properties` are the ones the type adds; any other key that is not shared is reported. A type without a schema adds none.
-- It says which options the app reads go under `options.icv`, for its pages and, if it has them, their sections: the shared check only requires `options.icv` to be a mapping. `_cv`'s takes `theme`, `sort` and `compact` for a page, and `sort`, `compact` and `class` for a section, so each is reported where it means nothing.
+- It says which options the app reads go under `options.icv`, for its pages and, if it has them, their sections: the shared check only requires `options.icv` to be a mapping. `_cv`'s takes `theme`, `adjust` (which the shared check reads, see [Adjusting sizes](tech-specs.md#adjusting-sizes)), `sort` and `compact` for a page, and `sort`, `compact` and `class` for a section, so each is reported where it means nothing.
 - `fields` is the page's own content. The shared check only requires it to be a mapping; the type says what goes in it.
 - It can refer to the shared schemas in `definitions/schemas/`, as a block type's can.
 - A page that does not match still renders: each problem is a warning, shown next to the editor and by **Doctor**.

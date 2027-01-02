@@ -169,9 +169,19 @@ globalThis.previewFrame = (() => {
         return sampleContext.measureText(SAMPLE_TEXT).width;
     };
 
+    const FALLBACKS = ['monospace', 'serif', 'sans-serif'];
+    let fallbackWidths = null;
+    // What this computer has does not change while the frame lives; whether the page's own fonts loaded may, so only this is kept.
+    const installed = new Map();
+
     /** Whether this computer has `family`: text set in it, with a generic fallback, differs from the fallback alone. */
-    const isInstalled = family => ['monospace', 'serif', 'sans-serif']
-        .some(generic => sampleWidth(`72px ${JSON.stringify(family)}, ${generic}`) !== sampleWidth(`72px ${generic}`));
+    function isInstalled(family) {
+        if (!installed.has(family)) {
+            fallbackWidths ??= FALLBACKS.map(generic => sampleWidth(`72px ${generic}`));
+            installed.set(family, FALLBACKS.some((generic, at) => sampleWidth(`72px ${JSON.stringify(family)}, ${generic}`) !== fallbackWidths[at]));
+        }
+        return installed.get(family);
+    }
 
     /** What `family` is: generic, web (the page's own, loaded), failed (the page's own, not loaded), installed or missing. */
     function fontKind(family) {

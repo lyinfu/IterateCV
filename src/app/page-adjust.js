@@ -104,7 +104,7 @@ function menuSections(pages) {
 /** The pages the preview shows the open page on, as last laid out; null in Sheet mode or while they are laid out. */
 function shownPages() {
   const counted = state.pageCount;
-  return state.previewMode === "pages" && counted && sameRecord(counted.target, app.previewTarget()) ? counted.pages : null;
+  return state.previewMode === "pages" && counted && !counted.stale && sameRecord(counted.target, app.previewTarget()) ? counted.pages : null;
 }
 
 /** The ▾ beside Pages, for the open page; null when the preview shows anything else. */
@@ -162,6 +162,16 @@ export function notePageCount(target, pages) {
   refreshAdjustControl();
 }
 
+/**
+ * The preview rendered the same HTML again, so the page count stands; it
+ * was held back while the page's sizes changed (see setDraftAdjust).
+ */
+export function keepPageCount() {
+  if (!state.pageCount?.stale) return;
+  state.pageCount = { ...state.pageCount, stale: false };
+  refreshAdjustControl();
+}
+
 function setShrinking(progress) {
   state.shrinking = progress;
   refreshAdjustControl();
@@ -175,8 +185,9 @@ async function setDraftAdjust(adjust) {
     banner("The page's options cannot be read as a mapping, so its sizes were left as they were; change them in the Raw view.", { error: true });
     return false;
   }
-  // The pages are counted again, with the new sizes.
-  notePageCount(null, null);
+  // Until the preview renders the new sizes, the count may not hold for them: a new layout counts again, and the same HTML keeps it.
+  if (state.pageCount) state.pageCount = { ...state.pageCount, stale: true };
+  refreshAdjustControl();
   app.setEditorText(changed);
   return true;
 }

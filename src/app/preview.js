@@ -4,7 +4,7 @@
 import { $, el, api, banner } from "/ui.js";
 import { linkedId, sameRecord } from "/records.js";
 import { state } from "/state.js";
-import { connectPageAdjust, notePageCount, refreshAdjustControl, renderPagesMenu, renderPagesStatus } from "/page-adjust.js";
+import { connectPageAdjust, keepPageCount, notePageCount, refreshAdjustControl, renderPagesMenu, renderPagesStatus } from "/page-adjust.js";
 
 let app;
 
@@ -333,6 +333,7 @@ export async function preview() {
     state.lastPreviewHtml = result.html;
     showPreview(result.html);
   } else {
+    keepPageCount();
     runPendingLocate();
   }
   app.renderNotes([], result.warnings);

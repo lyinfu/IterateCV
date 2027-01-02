@@ -18,6 +18,16 @@ const escapeHtml = s => String(s).replace(/[&<>"']/g, c => ({
 }[c]));
 
 /** Sorts a section's entries by its `sort` in effect (see ./sort.js). A bad rule keeps the written order, with a warning. */
+/** "rtl" for a language written right to left (ar, fa, he, ur, …), else "ltr". */
+export function textDirection(lang) {
+    try {
+        const locale = new Intl.Locale(lang);
+        return (locale.getTextInfo?.() ?? locale.textInfo)?.direction === 'rtl' ? 'rtl' : 'ltr';
+    } catch {
+        return 'ltr';
+    }
+}
+
 function sortSection(entries, sort, lang, rolesOf, warnings, title) {
     let keys;
     try {
@@ -112,7 +122,7 @@ export function renderPageData({ registry, config = {}, resolver }, pageId, data
         defaults: layered(pageType.options, theme.options),
         local: { app: pageType.localOptions, own: theme.localOptions },
     });
-    const context = { page, lang, defaultLang, theme: { id: theme.id, name: theme.name } };
+    const context = { page, lang, dir: textDirection(lang), defaultLang, theme: { id: theme.id, name: theme.name } };
 
     const sections = (data.sections ?? []).map((section, index) => {
         const title = section?.title ?? '';

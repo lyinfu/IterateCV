@@ -12,7 +12,7 @@
   --font-text: "Cambria", "Times New Roman", serif;
   --font-text-zh: "Source Han Sans CN", "Microsoft YaHei", "PingFang SC", "STXihei", sans-serif;
   --ink: #353a42;
-  --accent: hsl(258, 88%, 66%);
+  --accent: hsl(258, 88%, 60%);
   --marker: #a0a6ae;
   --sheet-shadow: #dae3eac9;
   --line-height: 1.25;
@@ -42,6 +42,11 @@ body {
 }
 
 a { color: inherit; text-decoration: none; }
+@media screen {
+  a { text-decoration: underline 1px var(--accent); text-underline-offset: 0.2em; }
+  a:hover, a:focus-visible { text-decoration-thickness: 2px; }
+  a:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+}
 
 h1, h2, h3, h4, p { margin: 0; }
 
@@ -62,7 +67,7 @@ h1, h2, h3, h4, p { margin: 0; }
 .cv-profile__label, .cv-profile__contacts, .cv-profile__address { text-align: center; }
 .cv-profile__label { font-style: italic; margin-bottom: 1mm; }
 .cv-profile__contacts:empty { display: none; }
-.cv-profile__contacts span + span::before { content: ""; margin-left: 1.2em; }
+.cv-profile__contacts span + span::before { content: ""; margin-inline-start: 1.2em; }
 
 .cv-entry__header { display: flex; justify-content: space-between; align-items: baseline; gap: 1em; }
 .cv-entry__title { font-size: 10.5pt; }
@@ -71,17 +76,17 @@ h1, h2, h3, h4, p { margin: 0; }
 .cv-entry__subtitle { font-weight: bold; display: flex; justify-content: space-between; gap: 1em; }
 .cv-entry__location { font-weight: normal; font-style: italic; }
 .cv-entry__summary { margin: 0.5mm 0; }
-blockquote.cv-entry__summary { margin: 0 0 0.5mm 2em; font-style: italic; }
+blockquote.cv-entry__summary { margin-block: 0 0.5mm; margin-inline: 2em 0; font-style: italic; }
 
-.cv-content { margin: 0; padding-left: 2em; }
-.cv-content li { padding-left: 0; }
+.cv-content { margin: 0; padding-inline-start: 2em; }
+.cv-content li { padding-inline-start: 0; }
 .cv-content li::marker { color: var(--marker); }
-p.cv-content { padding-left: 0; }
+p.cv-content { padding-inline-start: 0; }
 .cv-content__heading { font-size: 10pt; }
 
-/* The photo sits top right, beside the name, as in v1. */
+/* The photo sits beside the name, at the end of the line: top right, as in v1, or top left for right-to-left. */
 .cv-block--_basics { position: relative; }
-.cv-profile__avatar { position: absolute; top: 0; right: 0; height: 30mm; border-radius: 50%; }
+.cv-profile__avatar { position: absolute; top: 0; inset-inline-end: 0; height: 30mm; border-radius: 50%; }
 
 @media print {
   html { background: none; }

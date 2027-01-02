@@ -322,8 +322,8 @@ test('lang: the page, then the app default, then English', async t => {
     assert.match(zh, /职位: Vampire Containment Specialist/, "the type's own zh label");
 
     const zhDefault = renderPage({ ...db.ctx, config: { general: { defaultLang: 'zh' } } }, 'no-lang').html;
-    assert.match(zhDefault, /<html lang="zh">/, 'a page without lang uses the app default');
-    assert.match(renderPage(db.ctx, 'no-lang').html, /<html lang="en">/);
+    assert.match(zhDefault, /<html lang="zh"[ >]/, 'a page without lang uses the app default');
+    assert.match(renderPage(db.ctx, 'no-lang').html, /<html lang="en"[ >]/);
 
     // A label missing in the page's language falls back to the default language, then English.
     assert.deepEqual(db.registry.labels('employment', 'fr', 'zh').present, '至今');

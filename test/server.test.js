@@ -312,7 +312,8 @@ test('the app sandboxes the preview: never scripts together with same-origin acc
     for (const [route, source] of sources) {
         assert.doesNotMatch(source, /\.sandbox\s*=/, `${route}: the sandbox is set once, when the frame is made`);
         assert.doesNotMatch(source, /contentDocument|contentWindow\.document/, `${route}: the app never reaches into the frame`);
-        if (route !== '/preview.js') {
+        // /print-set-page.js runs only in /print-set, sandboxed as a whole, so the sheets' frames it makes are too.
+        if (route !== '/preview.js' && route !== '/print-set-page.js') {
             assert.doesNotMatch(source, /el\(\s*["']iframe["']|createElement\(\s*["']iframe["']/, `${route}: the preview makes the only frame`);
         }
     }
@@ -402,4 +403,31 @@ test('API: a theme renders a sample page to check it with, and the definitions c
     const { themes, pageTypes } = (await call('/api/definitions')).body;
     assert.equal(themes.find(theme => theme.id === 'modern').contract, 1);
     assert.equal(pageTypes.find(type => type.id === '_cv').contract, 1);
+});
+
+test('Print set: pages printed together, a sandboxed document that names them in order', async t => {
+    const { call } = await serve(t);
+
+    const set = await call('/print-set?p=parody-en-7xn4dq&p=default-en-3fr8ws');
+    assert.equal(set.status, 200);
+    assert.match(set.body, /<title>Print set: Joseph Joestar — Parody \(EN\) \+ Joseph Joestar — Default \(EN\)<\/title>/);
+    const members = JSON.parse(/<script type="application\/json" id="print-set-members">(.*?)<\/script>/.exec(set.body)[1]);
+    assert.deepEqual(members, [
+        { id: 'parody-en-7xn4dq', title: 'Joseph Joestar — Parody (EN)' },
+        { id: 'default-en-3fr8ws', title: 'Joseph Joestar — Default (EN)' },
+    ]);
+    const nonce = /<script nonce="([^"]+)" src="\/print-set-page\.js" defer><\/script>/.exec(set.body)?.[1];
+    assert.ok(nonce);
+    const policy = set.headers.get('content-security-policy');
+    assert.match(policy, /\bsandbox allow-scripts allow-modals\b/);
+    assert.doesNotMatch(policy, /allow-same-origin/);
+    assert.ok(policy.includes(`script-src 'nonce-${nonce}'`));
+    assert.match((await call('/print-set-page.js')).body, /print-set-members/);
+
+    assert.equal((await call('/print-set')).status, 400);
+    assert.equal((await call('/print-set?p=default-en-3fr8ws&p=nothing')).status, 404);
+
+    // Each sheet's frame is the page's Pages view: paged-preview.js reads `sheet` in the browser.
+    const sheet = await call('/render/default-en-3fr8ws?pages&sheet=2');
+    assert.equal(withoutNonces(sheet.body), withoutNonces((await call('/render/default-en-3fr8ws?pages')).body));
 });

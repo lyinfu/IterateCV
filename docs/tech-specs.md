@@ -22,6 +22,7 @@
 │   ├── preview.js        the preview: its bar, frame, zoom, pin and locating a block
 │   ├── preview-frame.js  runs inside the preview's frame and talks to the app, in both modes
 │   ├── preview-overlay.js the preview's hover box, Write button, double-click and locating
+│   ├── print-set-page.js runs in a print set (/print-set): a frame for each sheet of each page, printed together
 │   ├── records.js        record helpers: wikilinks and {collection, id}
 │   ├── review.js         the review of a change set, loaded by app.html
 │   ├── shortcuts.js      keyboard shortcuts: an action names its keys, and they run it
@@ -414,7 +415,8 @@ An operation that changes files beyond the open one is planned first, as a chang
 | `POST /api/trash` | `{restore: key}` moves one back (409 if its id is taken); `{purge: [keys]}` or `{purge: "all"}` deletes for good |
 | `GET /api/events` | server-sent events when records or definitions change; a block's event names the block it uses as `base` |
 | `GET /render/:page` | the page as an HTML document; `?pages` lays it out with Paged.js, and `&print` then opens the print dialog; in a frame, `&sheet=N` shows sheet N alone, edge to edge, and tells the page around it `{sheet, sheets, width, height}` (the sheet count, and the sheet's size in mm) |
-| `GET /builder.js`, `GET /context-menu.js`, `GET /writer.js`, `GET /form.js`, `GET /field-schema.js`, `GET /content-markdown.js`, `GET /top-level-key.js`, `GET /line-diff.js`, `GET /review.js`, `GET /section-lines.js`, `GET /paged-preview.js`, `GET /preview-overlay.js`, `GET /preview-frame.js`, `GET /record-filter.js`, `GET /vendor/js-yaml.mjs`, `GET /vendor/paged.polyfill.js` | scripts the app loads |
+| `GET /print-set?p=<page>&p=<page>` | the pages printed together, in that order: one frame for each sheet of each, laid out one after another and sized from what it reports, at the first page's paper size; sandboxed as `/render` is. `&print` opens the print dialog once every sheet is there; in a frame, it tells the page around it `{printSet: {sheets, members}}`. In Safari each frame is 7 mm shorter than its sheet, since Safari prints within a margin of its own, and a note says so |
+| `GET /builder.js`, `GET /context-menu.js`, `GET /writer.js`, `GET /form.js`, `GET /field-schema.js`, `GET /content-markdown.js`, `GET /top-level-key.js`, `GET /line-diff.js`, `GET /review.js`, `GET /section-lines.js`, `GET /paged-preview.js`, `GET /print-set-page.js`, `GET /preview-overlay.js`, `GET /preview-frame.js`, `GET /record-filter.js`, `GET /vendor/js-yaml.mjs`, `GET /vendor/paged.polyfill.js` | scripts the app loads |
 
 ## Options
 

@@ -1,4 +1,4 @@
-{% import "_macros.njk" as icv %}
+{% import "_macros.njk" as icv with context %}
 {% set f = block.fields %}
 {% set own = ["name", "label", "image", "email", "phone", "url", "summary", "address", "postalCode", "city", "region", "countryCode"] %}
 {% if f.image %}<img class="cv-profile__avatar" src="{{ f.image }}" alt="">{% endif %}

@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import { tempDb } from './helpers.js';
 import { renderPageData } from '../src/app/lib/render.js';
 import { Resolver } from '../src/app/lib/resolve.js';
+import { loadRegistry } from '../src/app/lib/registry.js';
+import fs from 'node:fs/promises';
+import path from 'node:path';
 
 const BLOCKS = [
     { type: '_basics', fields: { name: 'Joseph Joestar', label: 'Hamon user', email: 'jojo@example.com', phone: '+44 1', linkedin: 'in/jojo', mastodon: '@jojo', address: '1 Road', postalCode: 'NW1', city: 'London', countryCode: 'GB' } },
@@ -60,4 +63,26 @@ test('built-in block types: roles, labels in Chinese, and fields the Fields view
         const block = { type: type.id, ...structuredClone(type.skeleton) };
         assert.ok(Array.isArray(block.content), `${type.id}: a skeleton with content`);
     }
+});
+
+test('built-in block types follow the page\'s language, and report a date format with unquoted text', async t => {
+    const db = await tempDb();
+    t.after(db.cleanup);
+    const work = fields => ({ type: '_work', fields: { name: 'Fundación Speedwagon', position: 'Agente', ...fields } });
+    const page = lang => ({ type: '_cv', lang, options: { icv: { theme: '_default', sort: false } }, sections: [{ blocks: [
+        work({ startDate: '1938-03', endDate: null }),
+        work({ startDate: null, endDate: null }),
+        { type: '_education', fields: { institution: 'Academia Hamon', courses: ['Ondas'] } },
+    ] }] });
+    const ctx = { ...db.ctx, resolver: new Resolver(db.store) };
+    const { html, warnings } = renderPageData(ctx, 'p', page('es'));
+    assert.deepEqual(warnings, []);
+    assert.ok(html.includes('<span class="cv-entry__dates">mar 1938 – Actualidad</span>'), 'month names and labels in Spanish');
+    assert.ok(html.includes('<strong>Cursos</strong>: Ondas'));
+    assert.equal(html.match(/<span class="cv-entry__dates">/g).length, 1, 'no dates, no dates line');
+
+    await fs.writeFile(path.join(db.dir, 'definitions', 'locale.yml'), 'es:\n  dateFormat: "MMMM de yyyy"\n');
+    const reloaded = { ...ctx, registry: await loadRegistry(db.dir) };
+    const bad = renderPageData(reloaded, 'p', page('es'));
+    assert.deepEqual(bad.warnings, [`an inline _work block (_work): date format "MMMM de yyyy": put text in single quotes, as 'de'`]);
 });

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { joinRecordText, parseRecordText, splitFrontmatter } from '../src/app/lib/record.js';
 import { generateId, isSafeName, slugify } from '../src/app/lib/ids.js';
 import { parseLink, toLink } from '../src/app/lib/links.js';
-import { formatDate, groupContent } from '../src/app/lib/filters.js';
+import { formatDate, groupContent, parseDateFormat } from '../src/app/lib/filters.js';
 import { mergeBlock } from '../src/app/lib/resolve.js';
 import { replaceTopLevelKey } from '../src/app/lib/port.js';
 import { appendToTopLevelKey, spliceTopLevelKey } from '../src/app/lib/top-level-key.js';
@@ -84,6 +84,23 @@ test('filters: dates and content groups', () => {
     assert.equal(formatDate('1937', 'MMM. yyyy'), '1937', 'a part the date lacks goes, with the text before the next part');
     assert.equal(formatDate('1937-05', 'd MMM yyyy'), 'May 1937');
     assert.equal(formatDate('1937', '(yyyy)'), '(1937)', 'text around the whole date stays');
+    const spanish = "d 'de' MMMM 'de' yyyy";
+    for (const [format, lang, day, month, year] of [
+        [spanish, 'es', '5 de marzo de 1938', 'marzo de 1938', '1938'],
+        ['MMMM d, yyyy', 'en', 'March 5, 1938', 'March 1938', '1938'],
+        ['yyyy年M月d日', 'zh', '1938年3月5日', '1938年3月', '1938年'],
+        ['MMM dd yyyy', 'en', 'Mar 05 1938', 'Mar 1938', '1938'],
+        ['yyyy-MM-dd', 'en', '1938-03-05', '1938-03', '1938'],
+        ['dd/MM/yyyy', 'es', '05/03/1938', '03/1938', '1938'],
+        ['d MMMM yyyy', 'ru', '5 марта 1938', 'март 1938', '1938'],
+        ['LLLL yyyy', 'ru', 'март 1938', 'март 1938', '1938'],
+        ["yy 'o''clock'", 'en', "38 o'clock", "38 o'clock", "38 o'clock"],
+    ]) {
+        assert.deepEqual(['1938-03-05', '1938-03', '1938'].map(date => formatDate(date, format, '', lang)), [day, month, year], `${format} (${lang})`);
+    }
+    assert.deepEqual(parseDateFormat('d de MMMM de yyyy').unknown, ['de'], 'unquoted words are reported');
+    assert.deepEqual(parseDateFormat(`${spanish} MMMMM`).unknown, ['MMMMM']);
+    assert.deepEqual(parseDateFormat(spanish).unknown, []);
     assert.deepEqual(groupContent(['a', 'b', { H: ['c'] }, { '-Hidden': ['d'] }, 'e']), [
         { heading: null, items: ['a', 'b'] },
         { heading: 'H', items: ['c'] },

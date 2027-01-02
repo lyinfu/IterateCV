@@ -4,6 +4,9 @@ labels:
   en:
     roles: "Roles"
     keywords: "Keywords"
+  es:
+    roles: "Funciones"
+    keywords: "Palabras clave"
   zh:
     roles: "角色"
     keywords: "关键词"

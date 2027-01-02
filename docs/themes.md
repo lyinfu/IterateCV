@@ -34,7 +34,7 @@ localOptions: [band]
 | `layout` | the Nunjucks template that produces the page's HTML |
 | `style` | the theme's CSS |
 | `templates` | replaces the template of a block type, for pages in this theme |
-| `options` | default options, for every page and section in this theme that does not set them; under `icv`, any the app reads but `theme` (see [Options](tech-specs.md#options)) |
+| `options` | default options, for every page and section in this theme that does not set them; under `icv`, any the app reads but `theme` and `adjust`, which are the page's (see [Options](tech-specs.md#options)) |
 | `localOptions` | the theme's own option keys that a page does not pass down to its sections |
 | `extends` | another theme, to take what this file leaves out from, see below |
 

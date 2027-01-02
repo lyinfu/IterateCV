@@ -327,16 +327,24 @@ textarea.f-input:focus { outline: 2px solid var(--accent); outline-offset: -1px;
 .compare-result { display: grid; gap: 8px; }
 .compare-summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .compare-diff { border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
-#doctor table, #trash table, #retire table { border-collapse: collapse; width: 100%; }
+#doctor table, #trash table, #retire table, #theme-check table { border-collapse: collapse; width: 100%; }
 #trash th, #retire th { text-align: left; color: var(--muted); font-weight: 500; padding: 4px 8px; }
 #trash td, #retire td { border-bottom: 1px solid var(--line); padding: 6px 8px; vertical-align: top; }
 #trash td small, #retire td small:not(.archived-mark) { color: var(--muted); font-family: var(--mono); }
 .trash-actions { white-space: nowrap; text-align: right; }
 .trash-actions button + button { margin-left: 4px; }
 .trash-off { color: var(--warn); }
-#doctor td { border-bottom: 1px solid var(--line); padding: 4px 8px; vertical-align: top; }
-#doctor td.level-error { color: var(--err); }
-#doctor td.level-warning { color: var(--warn); }
+#doctor td, #theme-check td { border-bottom: 1px solid var(--line); padding: 4px 8px; vertical-align: top; }
+#doctor td.level-error, #theme-check td.level-error { color: var(--err); }
+#doctor td.level-warning, #theme-check td.level-warning { color: var(--warn); }
+#theme-check td.level-info { color: var(--muted); }
+#theme-check td:first-child { width: 72px; }
+.theme-check-theme + .theme-check-theme { margin-top: 20px; }
+.theme-check-theme h3 { font-size: inherit; margin: 0 0 2px; }
+.theme-check-theme p { color: var(--muted); margin: 0 0 6px; }
+/* Pages measured for the Themes tool: on screen, as browsers pause frames that are hidden, but out of view. */
+.measuring-host { position: fixed; inset: 0; opacity: 0; pointer-events: none; z-index: -1; overflow: hidden; }
+.measuring-host iframe { position: absolute; top: 0; left: 0; width: 1000px; height: 800px; border: 0; }
 dialog { border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); min-width: 340px; }
 dialog form { display: grid; gap: 10px; }
 .dialog-title { font-size: inherit; margin: 0; }

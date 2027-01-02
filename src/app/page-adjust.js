@@ -15,8 +15,7 @@ let app;
 
 /**
  * `ctx`: editorText(), setEditorText(text), isReadOnly(), previewTarget(),
- * showSplitMenu(button, sections), and pagesFrame(html), a preview frame not
- * yet placed that lays `html` out as printed.
+ * showSplitMenu(button, sections), and measurePages(html, options) (see /preview.js).
  */
 export function connectPageAdjust(ctx) {
   app = ctx;
@@ -182,45 +181,6 @@ async function setDraftAdjust(adjust) {
   return true;
 }
 
-// How long one layout may take before shrinking gives up on it.
-const MEASURE_TIMEOUT = 15000;
-
-/**
- * Lays `html` out as printed in a frame of its own, under the preview shown,
- * and resolves to its {measureLayout} answer for `properties` (see
- * /preview-frame.js); rejects when it is not laid out in time.
- */
-function measurePages(html, properties = {}) {
-  const host = $("#preview-frame");
-  if (!host) return Promise.reject(new Error("the preview is closed"));
-  const frame = app.pagesFrame(html);
-  // Kept on screen, under the preview, as browsers pause frames that are hidden.
-  frame.classList.add("laying-out", "measuring");
-  frame.setAttribute("aria-hidden", "true");
-  frame.tabIndex = -1;
-  return new Promise((resolve, reject) => {
-    const finish = () => {
-      clearTimeout(timer);
-      window.removeEventListener("message", onMessage);
-      frame.remove();
-    };
-    const timer = setTimeout(() => {
-      finish();
-      reject(new Error("the page was not laid out in time"));
-    }, MEASURE_TIMEOUT);
-    const onMessage = e => {
-      if (e.source !== frame.contentWindow) return;
-      if (e.data?.ready) frame.contentWindow.postMessage({ measureLayout: { properties } }, "*");
-      if (e.data?.layout) {
-        finish();
-        resolve(e.data.layout);
-      }
-    };
-    window.addEventListener("message", onMessage);
-    host.append(frame);
-  });
-}
-
 const SIZE_NAMES = { fontSize: "text", lineHeight: "line height", margin: "margins", sectionGap: "section gap", blockGap: "block gap" };
 
 const describeSizes = adjust => Object.entries(adjust).filter(([key]) => SIZE_NAMES[key]).map(([key, value]) => `${SIZE_NAMES[key]} ${value}`).join(", ");
@@ -236,7 +196,7 @@ async function shrinkTo(target) {
   const text = app.editorText();
   const layOut = async (adjust, properties) => {
     const { html } = await api("/api/preview", { method: "POST", body: { page: o.id, draft: { collection: o.collection, id: o.id, yaml: text }, adjust } });
-    return measurePages(html, properties);
+    return app.measurePages(html, { properties });
   };
   banner("");
   // The layout at the theme's sizes comes first.

@@ -115,3 +115,13 @@ body { font: 1rem/var(--icv-line-height) serif; }
 ```
 
 `@page` cannot read custom properties, so it repeats the margin; the app overrides both when a page sets its own, with [`options.icv.adjust`](tech-specs.md#adjusting-sizes). Sizes written as plain values, such as `font-size: 10pt` on `body`, stay as they are when a page adjusts them. How blocks break across pages is left to the theme.
+
+## Checking a theme
+
+**Tools → Themes** lays each theme out as printed, on a page that uses it or else another of its page type, at the theme's own sizes, and reports:
+
+- sizes a theme with a contract does not set, sets to something other than a plain length (or, for the line height, a number), or sets but never uses; the margins are laid out by `@page` in print, so only whether `--icv-page-margin` is set, and to a plain value, is checked;
+- a theme that uses the sizes without stating a contract;
+- fonts that did not load from their `@font-face`, that are not installed, or that come from the computer rather than the theme, so another computer may set the page in a different font and lay it out differently.
+
+The fonts are checked on the computer the app is open on.

@@ -1,5 +1,9 @@
 name: Default
 description: A single-column A4 CV in a serif face, close to the v1 export.
-layout: layout.njk      # the page's HTML (Nunjucks)
-style: style.css        # the page's CSS
+# the page's HTML (Nunjucks)
+layout: layout.njk
+# the page's CSS
+style: style.css
 pageType: _cv
+# follows its page type's sizes a page can adjust
+contract: 1

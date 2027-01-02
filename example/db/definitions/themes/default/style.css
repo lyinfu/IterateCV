@@ -15,18 +15,23 @@
   --accent: hsl(258, 88%, 60%);
   --marker: #a0a6ae;
   --sheet-shadow: #dae3eac9;
-  --line-height: 1.25;
   color-scheme: light;
+  /* Sizes a page can adjust (see docs/themes.md); @page keeps its own copy of the margin. */
+  --icv-font-size: 10pt;
+  --icv-line-height: 1.25;
+  --icv-page-margin: 13mm 15mm 12mm;
+  --icv-section-gap: 5mm;
+  --icv-block-gap: 2.5mm;
 }
 
 * { box-sizing: border-box; }
 
-html { background: #f4f6f8; }
+html { background: #f4f6f8; font-size: var(--icv-font-size); }
 
 body {
   margin: 0;
   color: var(--ink);
-  font: 10pt/var(--line-height) var(--font-text);
+  font: 1rem/var(--icv-line-height) var(--font-text);
   text-align: justify;
 }
 
@@ -37,7 +42,7 @@ body {
   max-width: 210mm;
   min-height: 297mm;
   margin: 24px auto;
-  padding: 13mm 15mm 12mm;
+  padding: var(--icv-page-margin);
   box-shadow: 0 0 4mm 0 var(--sheet-shadow);
 }
 
@@ -52,23 +57,23 @@ h1, h2, h3, h4, p { margin: 0; }
 
 .cv-section__title {
   color: var(--accent);
-  font-size: 12.5pt;
+  font-size: 1.25rem;
   line-height: 1;
   border-bottom: 1px solid var(--accent);
   padding: 1mm 0;
-  margin: 5mm 0 2.3mm;
+  margin: var(--icv-section-gap) 0 2.3mm;
   break-after: avoid;
 }
 
-.cv-block { margin-bottom: 2.5mm; break-inside: avoid; }
+.cv-block { margin-bottom: var(--icv-block-gap); break-inside: avoid; }
 .cv-section--compact .cv-block { margin-bottom: 0; }
 
-.cv-profile__name { text-align: center; font-size: 20pt; line-height: 1; margin-bottom: 1.4mm; }
+.cv-profile__name { text-align: center; font-size: 2rem; line-height: 1; margin-bottom: 1.4mm; }
 .cv-profile__contacts, .cv-profile__address { text-align: center; }
 .cv-profile__contacts span + span::before { content: ""; margin-inline-start: 1.2em; }
 
 .cv-entry__header { display: flex; justify-content: space-between; align-items: baseline; gap: 1em; }
-.cv-entry__title { font-size: 10.5pt; }
+.cv-entry__title { font-size: 1.05rem; }
 .cv-entry__dates { white-space: nowrap; font-style: italic; }
 :lang(zh) .cv-entry__dates { font-style: normal; }
 .cv-entry__subtitle { font-weight: bold; }
@@ -77,7 +82,7 @@ h1, h2, h3, h4, p { margin: 0; }
 .cv-content li { padding-inline-start: 0; }
 .cv-content li::marker { color: var(--marker); }
 p.cv-content { padding-inline-start: 0; }
-.cv-content__heading { font-size: 10pt; }
+.cv-content__heading { font-size: 1rem; }
 
 /* The photo sits beside the name, at the end of the line: top right, as in v1, or top left for right-to-left. */
 .cv-block--profile { position: relative; }

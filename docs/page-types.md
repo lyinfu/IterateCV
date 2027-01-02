@@ -19,9 +19,11 @@ options:
     sort: date
 # Options under icv that a page or section keeps to itself
 localOptions: [class]
+# The theme contract it defines: 1 is the base part, the sizes a page can adjust
+contract: 1
 ```
 
-`options` and `localOptions` take part in looking options up, see [Options](tech-specs.md#options).
+`options` and `localOptions` take part in looking options up, see [Options](tech-specs.md#options). `contract` is the version of the [contract](themes.md#the-contract) its themes can follow, `0` (none) when left out; the app knows version 1.
 
 ## `schema.json` (optional)
 

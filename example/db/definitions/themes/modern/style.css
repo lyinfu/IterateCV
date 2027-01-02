@@ -2,11 +2,16 @@
 
 @page { size: A4; margin: 14mm 16mm; }
 
-:root { --ink: #1f2328; --muted: #59636e; --accent: #1f6f78; color-scheme: light; }
+:root {
+  --ink: #1f2328; --muted: #59636e; --accent: #1f6f78; color-scheme: light;
+  /* Sizes a page can adjust (see docs/themes.md); @page keeps its own copy of the margin. */
+  --icv-font-size: 10pt; --icv-line-height: 1.45; --icv-page-margin: 14mm 16mm;
+  --icv-section-gap: 1.1rem; --icv-block-gap: 0.7rem;
+}
 
 * { box-sizing: border-box; }
-html { background: #e9eef0; }
-body { margin: 0; color: var(--ink); font: 10pt/1.45 "Helvetica Neue", Helvetica, Arial, "PingFang SC", sans-serif; }
+html { background: #e9eef0; font-size: var(--icv-font-size); }
+body { margin: 0; color: var(--ink); font: 1rem/var(--icv-line-height) "Helvetica Neue", Helvetica, Arial, "PingFang SC", sans-serif; }
 a { color: var(--accent); text-decoration: none; }
 @media screen {
   a { text-decoration: underline 1px var(--accent); text-underline-offset: 0.2em; }
@@ -15,28 +20,28 @@ a { color: var(--accent); text-decoration: none; }
 }
 
 .cv-page {
-  background: #fff; max-width: 210mm; min-height: 297mm; margin: 24px auto; padding: 14mm 16mm;
+  background: #fff; max-width: 210mm; min-height: 297mm; margin: 24px auto; padding: var(--icv-page-margin);
   box-shadow: 0 1px 6px rgba(0, 0, 0, 0.12);
 }
 
-.cv-section { margin-top: 1.1em; }
+.cv-section { margin-top: var(--icv-section-gap); }
 .cv-section__title {
-  color: var(--accent); font-size: 9.5pt; font-weight: 700; letter-spacing: 0.12em;
+  color: var(--accent); font-size: 0.95rem; font-weight: 700; letter-spacing: 0.12em;
   text-transform: uppercase; margin: 0 0 0.5em; break-after: avoid;
 }
 
-.cv-block { margin-bottom: 0.7em; break-inside: avoid; }
+.cv-block { margin-bottom: var(--icv-block-gap); break-inside: avoid; }
 .cv-section--compact .cv-block { margin-bottom: 0.1em; }
 .cv-block p { margin: 0.1em 0; }
 
-.cv-profile__name { font-size: 24pt; font-weight: 300; margin: 0; }
+.cv-profile__name { font-size: 2.4rem; font-weight: 300; margin: 0; }
 .cv-profile__contacts, .cv-profile__address { color: var(--muted); margin: 0.1em 0; }
 .cv-profile__contacts span + span::before { content: "|"; margin: 0 0.6em; color: #c4ccd2; }
 
 .cv-entry__header { display: flex; justify-content: space-between; align-items: flex-start; gap: 1em; }
-.cv-entry__title { font-size: 10.5pt; margin: 0; }
+.cv-entry__title { font-size: 1.05rem; margin: 0; }
 .cv-entry__subtitle, .cv-entry__degree { color: var(--muted); }
-.cv-entry__aside { text-align: end; white-space: nowrap; color: var(--muted); font-size: 9pt; }
+.cv-entry__aside { text-align: end; white-space: nowrap; color: var(--muted); font-size: 0.9rem; }
 .cv-entry__aside span { display: block; }
 .cv-entry__dates { color: var(--muted); }
 
@@ -44,7 +49,7 @@ a { color: var(--accent); text-decoration: none; }
 .cv-content li { margin: 0.1em 0; }
 .cv-content li::marker { color: var(--accent); }
 p.cv-content { padding-inline-start: 0; }
-.cv-content__heading { font-size: 9.5pt; margin: 0.3em 0 0; }
+.cv-content__heading { font-size: 0.95rem; margin: 0.3em 0 0; }
 
 /* The photo sits beside the name, at the end of the line: top right, as in v1, or top left for right-to-left. */
 .cv-block--profile { position: relative; }

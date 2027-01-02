@@ -11,6 +11,8 @@ name: Modern
 description: Sans-serif with an accent colour.
 # The type of page it lays out; _cv when left out. The app offers a theme only for pages of its type.
 pageType: _cv
+# The version of its page type's contract it follows, see below
+contract: 1
 # Paths are relative to the theme's directory
 layout: ../default/layout.njk
 style: style.css
@@ -28,6 +30,7 @@ localOptions: [band]
 | --- | --- |
 | `name`, `description` | shown in the app |
 | `pageType` | the [page type](page-types.md) it lays out, `_cv` when left out |
+| `contract` | the version of its page type's [contract](#the-contract) it follows; `0` (none) when left out |
 | `layout` | the Nunjucks template that produces the page's HTML |
 | `style` | the theme's CSS |
 | `templates` | replaces the template of a block type, for pages in this theme |
@@ -47,7 +50,7 @@ extends: modern
 style: style.css
 ```
 
-It takes the other theme's layout, templates, options and page type, unless it gives its own: its `layout` replaces the other's, its `templates` and `options` replace the other's one at a time, its `localOptions` add to the other's, and its `style` comes after the other's CSS. So a theme that changes a few things only holds those: here, a stylesheet that sets a different accent colour. The other theme can extend another in turn. A theme cannot extend one for another page type, and a circle of themes is reported.
+It takes the other theme's layout, templates, options, page type and contract, unless it gives its own: its `layout` replaces the other's, its `templates` and `options` replace the other's one at a time, its `localOptions` add to the other's, and its `style` comes after the other's CSS. So a theme that changes a few things only holds those: here, a stylesheet that sets a different accent colour. The other theme can extend another in turn. A theme cannot extend one for another page type, and a circle of themes is reported.
 
 ## The layout
 
@@ -86,3 +89,29 @@ The style is inlined into the page, so a rendered page is a single file. The exa
 Style blocks by the class names that block templates share (`cv-entry__title`, `cv-content`, …, listed in [block-types.md](block-types.md#html-classes)), and by `cv-block--<type>` for one type only. A theme styled this way works with block types written after it.
 
 Pages are printed with [Paged.js](https://pagedjs.org) in the app's Pages mode and for **Print pages…**, so `@page` rules (size, margins) apply. Keep the page readable on screen too: the plain preview shows the HTML as it is.
+
+## The contract
+
+A page type defines a contract, in its `type.yml` (see [page-types.md](page-types.md)): what a theme for it takes from the app, so the app can change the page without knowing the theme's CSS. A theme says which version it follows with `contract`; one newer than its page type defines is reported. Version 1 is the base part, which every page type for paged documents includes: the sizes a page can adjust, for example to fit on fewer pages.
+
+### Sizes a page can adjust
+
+A theme takes these sizes from CSS custom properties, set on `:root`:
+
+| Property | | `_default` |
+| --- | --- | --- |
+| `--icv-font-size` | the base font size, on `html`; the theme's other sizes are relative to it, in `rem` or `em` | `10pt` |
+| `--icv-line-height` | the body's line height, a number | `1.25` |
+| `--icv-page-margin` | the page margins on screen, as `padding` | `13mm 15mm 12mm` |
+| `--icv-section-gap` | the space before a section | `5mm` |
+| `--icv-block-gap` | the space after a block | `2.5mm` |
+
+```css
+:root { --icv-font-size: 10pt; --icv-line-height: 1.25; --icv-page-margin: 13mm 15mm 12mm; }
+html { font-size: var(--icv-font-size); }
+body { font: 1rem/var(--icv-line-height) serif; }
+.cv-page { padding: var(--icv-page-margin); }
+@page { margin: 13mm 15mm 12mm; }
+```
+
+`@page` cannot read custom properties, so it repeats the margin; the app overrides both when a page sets its own. Sizes written as plain values, such as `font-size: 10pt` on `body`, stay as they are when a page adjusts them. How blocks break across pages is left to the theme.

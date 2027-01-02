@@ -3,3 +3,4 @@ description: "The app's own theme, for its block types and yours: a single-colum
 pageType: _cv
 layout: layout.njk
 style: style.css
+contract: 1

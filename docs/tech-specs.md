@@ -445,7 +445,7 @@ The next steps, decided but not built yet.
 
 ### Theme contract
 
-A theme states the page type it lays out and the contract version it follows. The page type defines the contract; all of them include a base part for paged documents (font size, line height, margins, gaps as `--icv-*` properties, with `options.icv.fit` setting them), so shrinking to N pages works for any page type. `fit` is an option under `icv` of the page, in place of the obsolete `options.adjust`.
+A theme states the page type it lays out and the [contract](themes.md#the-contract) version it follows, which the page type defines; version 1, the base part, has the sizes a page can adjust as `--icv-*` properties. Still to come: `options.icv.adjust` setting them for a page (`fitPages`, `fontSize`, `lineHeight`, `margin`, `sectionGap`, `blockGap`), and **Shrink to N pages** finding them, for any page type.
 
 ### Converting block types
 

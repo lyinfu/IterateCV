@@ -77,3 +77,40 @@ test('options: sections take the page\'s and the theme\'s, but not local keys; a
     assert.match(html, /class="cv-section cv-section--1 cv-section--compact"/, 'compact from the theme\'s defaults; the page\'s class stays on the page');
     assert.match(html, /class="cv-section cv-section--2 mine"/, 'the section\'s own win');
 });
+
+test('a theme states the contract it follows, which a theme that extends it inherits', async t => {
+    const db = await tempDb();
+    t.after(db.cleanup);
+    const theme = name => `${db.dir}/definitions/themes/${name}`;
+    for (const [name, yml] of [
+        ['child', 'extends: modern\n'],
+        ['plain', 'layout: ../default/layout.njk\nstyle: ../default/style.css\n'],
+        ['future', 'extends: modern\ncontract: 9\n'],
+        ['bad-contract', 'extends: modern\ncontract: one\n'],
+    ]) {
+        await fsp.mkdir(theme(name));
+        await fsp.writeFile(`${theme(name)}/theme.yml`, yml);
+    }
+    const registry = await loadRegistry(db.dir);
+    assert.equal(registry.pageTypes.get('_cv').contract, 1);
+    assert.equal(registry.themes.get('_default').contract, 1);
+    assert.equal(registry.themes.get('default').contract, 1);
+    assert.equal(registry.themes.get('child').contract, 1);
+    assert.equal(registry.themes.get('plain').contract, 0);
+    assert.equal(registry.themes.get('future').contract, 9);
+    assert.ok(!registry.themes.has('bad-contract'));
+    const errors = registry.errors.join('\n');
+    assert.match(errors, /themes\/future: "contract" 9 is newer than page type "_cv" defines \(1\)/);
+    assert.match(errors, /themes\/bad-contract: "contract" must be a version number/);
+});
+
+test('a page type cannot define a contract newer than the app knows', async t => {
+    const db = await tempDb();
+    t.after(db.cleanup);
+    const dir = `${db.dir}/definitions/pages/letter`;
+    await fsp.mkdir(dir, { recursive: true });
+    await fsp.writeFile(`${dir}/type.yml`, 'name: Letter\ncontract: 2\n');
+    const registry = await loadRegistry(db.dir);
+    assert.equal(registry.pageTypes.get('letter').contract, 2);
+    assert.match(registry.errors.join('\n'), /pages\/letter: "contract" 2 is newer than this app knows \(1\)/);
+});

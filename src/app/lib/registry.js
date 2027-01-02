@@ -6,11 +6,13 @@
 //   blocks/<type>/template.njk     required: renders one block to HTML
 //   blocks/<type>/schema.json      optional: JSON Schema for a resolved block; its fields shape the Fields view
 //   blocks/<type>/type.yml         optional: name, description, labels, skeleton, roles (see ./roles.js)
-//   pages/<type>/type.yml          required: a page type's name, description, skeleton, options, localOptions
+//   pages/<type>/type.yml          required: a page type's name, description, skeleton, options, localOptions,
+//                                  and optionally the theme contract it defines
 //   pages/<type>/schema.json       optional: JSON Schema for the keys its pages add (see ./pages.js)
 //   themes/<theme>/theme.yml       required: name, description, and the files below
 //     extends: <theme>             optional: take what is left out from that theme
 //     pageType: _cv                the type of page it lays out; _cv when left out
+//     contract: 1                  optional: the version of its page type's contract it follows
 //     options, localOptions        optional: its default options, and its own keys a scope keeps (see ./options.js)
 //     layout: layout.njk           the page's HTML (Nunjucks)
 //     style: style.css             the page's CSS, after the CSS of the theme it extends
@@ -35,6 +37,9 @@ import { APP_KEY, layered } from './options.js';
 
 export const DEFINITIONS_DIR = 'definitions';
 export const BUILT_IN_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', DEFINITIONS_DIR);
+
+/** The newest theme contract the app knows: version 1 is the base part, the --icv-* sizes (docs/themes.md). */
+export const THEME_CONTRACT = 1;
 
 /** Names the app keeps for its own block types, themes, schemas and templates. */
 export const isBuiltInName = name => String(name).startsWith('_');
@@ -217,6 +222,14 @@ function parseLocalOptions(keys) {
     return keys;
 }
 
+/** A contract version, checked: 0 (none) when left out. Throws with a message. */
+function parseContract(contract = 0) {
+    if (!Number.isInteger(contract) || contract < 0) {
+        throw new Error('"contract" must be a version number, e.g. 1');
+    }
+    return contract;
+}
+
 async function loadPageTypes(sources, ajv, errors) {
     const pageTypes = new Map();
     for (const source of sources) {
@@ -231,6 +244,10 @@ async function loadPageTypes(sources, ajv, errors) {
                     continue;
                 }
                 const schema = await readOptional(path.join(dir, 'schema.json'), JSON.parse);
+                const contract = parseContract(info.contract);
+                if (contract > THEME_CONTRACT) {
+                    errors.push(`${where}: "contract" ${contract} is newer than this app knows (${THEME_CONTRACT})`);
+                }
                 pageTypes.set(id, {
                     id,
                     name: info.name ?? id,
@@ -239,6 +256,7 @@ async function loadPageTypes(sources, ajv, errors) {
                     skeleton: info.skeleton ?? {},
                     options: parseDefaultOptions(info.options),
                     localOptions: parseLocalOptions(info.localOptions),
+                    contract,
                     schema: schema ?? null,
                     check: pageCheck(ajv, id, schema ?? null),
                 });
@@ -319,6 +337,11 @@ async function buildThemes(infos, types, pageTypes, env, errors) {
         if (parent && parent.pageType !== pageType) {
             throw new Error(`it lays out "${pageType}" pages, but "${info.extends}" lays out "${parent.pageType}" pages`);
         }
+        const contract = info.contract !== undefined ? parseContract(info.contract) : parent?.contract ?? 0;
+        const offered = pageTypes.get(pageType).contract;
+        if (contract > offered) {
+            errors.push(`${where}: "contract" ${contract} is newer than page type "${pageType}" defines (${offered}); its sizes may not adjust as the theme expects`);
+        }
         const options = parseDefaultOptions(info.options);
         if (options[APP_KEY] && Object.hasOwn(options[APP_KEY], 'theme')) {
             throw new Error(`"options.${APP_KEY}.theme": a theme cannot choose the theme`);
@@ -340,6 +363,7 @@ async function buildThemes(infos, types, pageTypes, env, errors) {
             builtIn: source.builtIn,
             extends: parent?.id ?? null,
             pageType,
+            contract,
             options: layered(parent?.options, options),
             localOptions: [...new Set([...(parent?.localOptions ?? []), ...parseLocalOptions(info.localOptions)])],
             layout: layout ? compile(layout.text, env, layout.full) : parent.layout,

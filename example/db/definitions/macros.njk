@@ -1,4 +1,4 @@
-{#- Shared helpers. In a type template: {% import "macros.njk" as cv %} -#}
+{#- Shared helpers. In a type template: {% import "macros.njk" as cv with context %} -#}
 
 {% macro dates(fields, labels) -%}
 {{ fields.StartDate | date(labels.dateFormat, labels.undated) }} – {{ fields.EndDate | date(labels.dateFormat, labels.present) }}

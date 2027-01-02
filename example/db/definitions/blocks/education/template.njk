@@ -1,4 +1,4 @@
-{% import "macros.njk" as cv %}
+{% import "macros.njk" as cv with context %}
 {% set m = block.fields %}
 <header class="cv-entry__header">
   <h3 class="cv-entry__title">{{ m.FormalName | mdi }}</h3>

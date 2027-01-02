@@ -1,4 +1,4 @@
-{% import "_macros.njk" as icv %}
+{% import "_macros.njk" as icv with context %}
 {% set f = block.fields %}
 {{ icv.header(f.organization, icv.period(f.startDate, f.endDate, labels), f.url) }}
 {{ icv.subtitle(f.position) }}

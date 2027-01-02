@@ -1,4 +1,4 @@
-{% import "_macros.njk" as icv %}
+{% import "_macros.njk" as icv with context %}
 {% set f = block.fields %}
 {{ icv.header(f.institution, icv.period(f.startDate, f.endDate, labels), f.url) }}
 {% set degree = [f.studyType, f.area] | compact %}

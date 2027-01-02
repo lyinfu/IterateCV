@@ -1,4 +1,4 @@
-{#- Helpers for the app's block types. In a template: {% import "_macros.njk" as icv %} -#}
+{#- Helpers for the app's block types. In a template: {% import "_macros.njk" as icv with context %}, so dates follow the page's language. -#}
 
 {#- From start to end, "Present" while there is no end; the end alone when there is no start. -#}
 {% macro period(start, end, labels) -%}
@@ -14,7 +14,7 @@
 {% macro header(title, when, url) -%}
 <header class="cv-entry__header">
   <h3 class="cv-entry__title">{% if url %}<a href="{{ url }}">{{ title | mdi }}</a>{% else %}{{ title | mdi }}{% endif %}</h3>
-  {% if when | trim %}<span class="cv-entry__dates">{{ when }}</span>{% endif %}
+  {% if when | trim | length %}<span class="cv-entry__dates">{{ when }}</span>{% endif %}
 </header>
 {%- endmacro %}
 

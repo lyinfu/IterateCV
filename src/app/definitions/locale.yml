@@ -5,6 +5,11 @@ en:
   present: Present
   undated: n.d.
   listSeparator: ", "
+es:
+  dateFormat: "MMM yyyy"
+  present: Actualidad
+  undated: s. f.
+  listSeparator: ", "
 zh:
   dateFormat: "yyyy.MM"
   present: 至今

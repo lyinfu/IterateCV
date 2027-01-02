@@ -16,46 +16,81 @@ export function parseDate(value) {
     return { year: +m[1], month: m[2] ? +m[2] : null, day: m[3] ? +m[3] : null };
 }
 
+const DATE_TOKENS = ['yyyy', 'yy', 'MMMM', 'MMM', 'MM', 'M', 'LLLL', 'LLL', 'dd', 'd'];
+// Quoted text, or a run of one letter (as in date-fns), or any other text.
+const DATE_FORMAT_PIECES = /'(?:[^']|'')*'?|([A-Za-z])\1*|[^'A-Za-z]+/g;
+
+/** The month's name in `lang`: as it reads after a day ("5 марта"), or on its own ("март"), in a long or short style. */
+function monthName(lang, date, style, afterDay) {
+    const name = options => new Intl.DateTimeFormat(lang, { timeZone: 'UTC', ...options })
+        .formatToParts(new Date(Date.UTC(date.year, date.month - 1, date.day ?? 1)))
+        .find(part => part.type === 'month').value;
+    const inDate = afterDay ? name({ day: 'numeric', month: style }) : null;
+    return inDate && !/^\d+$/.test(inDate) ? inDate : name({ month: style });
+}
+
 /**
- * Formats a date with yyyy, MMMM (January), MMM (Jan), MM, M, dd, d.
- * Month names follow `lang`. Empty values give `fallback`; values that are
- * not dates are returned as written.
+ * The parts of a date format, as `[text, part, text, …, part, text]`. Text in
+ * single quotes is kept as written ('' is a quote mark); `unknown` lists
+ * letters outside quotes that are not date parts.
+ */
+export function parseDateFormat(format) {
+    const parts = [''];
+    let unquoted = '';
+    for (const [piece] of format.matchAll(DATE_FORMAT_PIECES)) {
+        if (DATE_TOKENS.includes(piece)) {
+            parts.push(piece, '');
+            unquoted += piece;
+            continue;
+        }
+        const quoted = piece.startsWith("'");
+        parts[parts.length - 1] += quoted ? piece.replace(/^'|'$/g, '').replaceAll("''", "'") || "'" : piece;
+        unquoted += quoted ? ' ' : piece;
+    }
+    const unknown = (unquoted.match(/[A-Za-z]+/g) ?? [])
+        .filter(word => word.match(/([A-Za-z])\1*/g).some(run => !DATE_TOKENS.includes(run)));
+    return { parts, unknown: [...new Set(unknown)] };
+}
+
+/**
+ * Formats a "yyyy", "yyyy-mm" or "yyyy-mm-dd" date with a format of
+ * yyyy, yy, MMMM (March), MMM (Mar), MM, M, dd, d, and LLLL or LLL for a
+ * month's name as it reads on its own; other text goes in single quotes.
+ * Names follow `lang`. A part the date does not have is left out with the
+ * text after it, or, when none follows, the text before it. Empty values
+ * give `fallback`; values that are not dates are returned as written.
  */
 export function formatDate(value, format = 'MMM yyyy', fallback = '', lang = 'en') {
     if (value === null || value === undefined || value === '') {
         return fallback;
     }
-    const d = parseDate(value);
-    if (!d) {
+    const date = parseDate(value);
+    if (!date) {
         return String(value);
     }
-    const monthName = style => {
-        if (!d.month) {
-            return '';
-        }
-        return new Intl.DateTimeFormat(lang, { month: style, timeZone: 'UTC' })
-            .format(new Date(Date.UTC(d.year, d.month - 1, 1)));
-    };
+    const { parts } = parseDateFormat(format);
+    const hasDay = date.day !== null && parts.some((part, i) => i % 2 && part.startsWith('d'));
+    const named = (style, afterDay) => (date.month ? monthName(lang, date, style, afterDay) : '');
+    const numbered = (n, width) => (n ? String(n).padStart(width, '0') : '');
     const tokens = {
-        yyyy: () => String(d.year),
-        MMMM: () => monthName('long'),
-        MMM: () => monthName('short'),
-        MM: () => (d.month ? String(d.month).padStart(2, '0') : ''),
-        M: () => (d.month ? String(d.month) : ''),
-        dd: () => (d.day ? String(d.day).padStart(2, '0') : ''),
-        d: () => (d.day ? String(d.day) : ''),
+        yyyy: () => String(date.year),
+        yy: () => String(date.year % 100).padStart(2, '0'),
+        MMMM: () => named('long', hasDay),
+        MMM: () => named('short', hasDay),
+        LLLL: () => named('long', false),
+        LLL: () => named('short', false),
+        MM: () => numbered(date.month, 2),
+        M: () => numbered(date.month, 1),
+        dd: () => numbered(date.day, 2),
+        d: () => numbered(date.day, 1),
     };
-    // A part the date does not have is left out, with the text between it and the next part.
-    const parts = format.split(/(yyyy|MMMM|MMM|MM|M|dd|d)/);
     const values = parts.map((part, i) => (i % 2 ? tokens[part]() : part));
-    const lastToken = values.length - 2;
-    return values.filter((value, i) => {
-        if (i % 2) {
-            return value !== '';
+    for (let i = values.length - 2; i > 0; i -= 2) {
+        if (values[i] === '') {
+            values[values[i + 1] !== '' ? i + 1 : i - 1] = '';
         }
-        const between = i > 0 && i <= lastToken;
-        return !between || (values[i - 1] !== '' && values[i + 1] !== '');
-    }).join('');
+    }
+    return values.join('');
 }
 
 /**
@@ -88,6 +123,10 @@ export function installFilters(env) {
     env.addFilter('md', s => safe(md.render(String(s ?? ''))));
     env.addFilter('mdi', s => safe(md.renderInline(String(s ?? ''))));
     env.addFilter('date', function (value, format, fallback) {
+        const unknown = typeof format === 'string' ? parseDateFormat(format).unknown : [];
+        if (unknown.length) {
+            this.ctx?.warn?.(`date format "${format}": put text in single quotes, as '${unknown.join("', '")}'`);
+        }
         return formatDate(value, format, fallback, this.ctx?.lang ?? 'en');
     });
     env.addFilter('quoteComma', s => (String(s).includes(',') ? `“${s}”` : s));

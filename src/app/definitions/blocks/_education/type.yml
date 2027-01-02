@@ -4,6 +4,9 @@ labels:
   en:
     score: "Score"
     courses: "Courses"
+  es:
+    score: "Nota"
+    courses: "Cursos"
   zh:
     score: "成绩"
     courses: "课程"

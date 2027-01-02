@@ -129,6 +129,9 @@ en:
   dateFormat: "MMM. yyyy"
   present: Present
   undated: n.d.
+es:
+  dateFormat: "d 'de' MMMM 'de' yyyy"
+  present: Actualidad
 zh:
   dateFormat: "yyyy.MM"
   present: 至今
@@ -140,14 +143,37 @@ zh:
 | --- | --- |
 | `md` | Markdown, as blocks (paragraphs, lists) |
 | `mdi` | Markdown, inline: for titles and list items |
-| `date(format, fallback)` | a date string in a format of `yyyy`, `MMMM`, `MMM`, `MM`, `M`, `dd`, `d`; month names follow the page's language. `fallback` is used when there is no date (e.g. `labels.present` for an end date) |
+| `date(format, fallback)` | a date in a [date format](#date-formats); `fallback` is used when there is no date (e.g. `labels.present` for an end date) |
 | `groups` | content grouped by heading, as `block.groups` |
 | `compact` | a list without empty values |
 | `quoteComma` | quotes a value that holds a comma |
 
+### Date formats
+
+A date format is one string, as in [date-fns](https://date-fns.org/docs/format): letters stand for parts of the date, and names follow the page's language.
+
+| Part | | `1938-03-05` in en, es, zh |
+| --- | --- | --- |
+| `yyyy`, `yy` | year | 1938, 38 |
+| `MMMM`, `MMM` | month name, long or short | March, Mar; marzo, mar; 三月, 3月 |
+| `LLLL`, `LLL` | the same, as the name reads on its own | for languages such as Russian: `d MMMM` is 5 марта, `LLLL` is март |
+| `MM`, `M` | month number | 03, 3 |
+| `dd`, `d` | day | 05, 5 |
+
+Other text goes in single quotes, and `''` is a quote mark: `d 'de' MMMM 'de' yyyy` gives *5 de marzo de 1938*. Text without letters needs none: `yyyy.MM`, `dd/MM/yyyy`, `yyyy年M月d日`. A word outside quotes that is not a part renders as it is, with a warning.
+
+Dates can be partial (`1938`, `1938-03`). A part the date does not have is left out with the text after it, or, when none follows, the text before it:
+
+| Format | `1938-03-05` | `1938-03` | `1938` |
+| --- | --- | --- | --- |
+| `MMMM d, yyyy` | March 5, 1938 | March 1938 | 1938 |
+| `d 'de' MMMM 'de' yyyy` | 5 de marzo de 1938 | marzo de 1938 | 1938 |
+| `yyyy年M月d日` | 1938年3月5日 | 1938年3月 | 1938年 |
+| `dd/MM/yyyy` | 05/03/1938 | 03/1938 | 1938 |
+
 ## Macros
 
-Put helpers several types share in a file of their own and import it: `{% import "macros.njk" as cv %}`. The example database's `macros.njk` has `cv.dates(fields, labels)` (start – end, with "Present" for no end) and `cv.content(groups, asList=true)` (content as lists, each group under its heading).
+Put helpers several types share in a file of their own and import it `with context`, so that dates in it follow the page's language: `{% import "macros.njk" as cv with context %}`. Without it, a macro does not see the page, and month names are in English. The example database's `macros.njk` has `cv.dates(fields, labels)` (start – end, with "Present" for no end) and `cv.content(groups, asList=true)` (content as lists, each group under its heading).
 
 ## HTML classes
 

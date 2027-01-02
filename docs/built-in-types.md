@@ -25,4 +25,4 @@ The app ships block types of its own, in `src/app/definitions/blocks/`, next to 
 
 In `_basics`, a field it does not list is a profile: its name is the network, and its value is shown with the contacts, as written (a URL is linked).
 
-Labels for the words the templates add (`Score`, `Courses`, `Roles`, `Keywords`, `Present`, the date format, the list separator) are in English and Chinese, in the app's `locale.yml` and each type's `type.yml`; your database's `locale.yml` overrides them. The templates share `_macros.njk`, which your templates can import too: `{% import "_macros.njk" as icv %}`.
+Labels for the words the templates add (`Score`, `Courses`, `Roles`, `Keywords`, `Present`, the date format, the list separator) are in English, Spanish and Chinese, in the app's `locale.yml` and each type's `type.yml`; your database's `locale.yml` overrides them. The templates share `_macros.njk`, which your templates can import too: `{% import "_macros.njk" as icv with context %}`.

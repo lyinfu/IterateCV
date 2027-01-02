@@ -56,6 +56,7 @@ export function renderBlock(registry, resolved, context, warnings, theme = null,
             ...context,
             block: view,
             labels: registry.labels(block.type, context.lang, context.defaultLang),
+            warn: message => warnings.push(`${label} (${block.type}): ${message}`),
         });
         const idAttr = block.id ? ` data-id="${escapeHtml(block.id)}"` : '';
         return `<div class="cv-block cv-block--${escapeHtml(block.type)}"${idAttr}${attributes}>${inner}</div>`;

@@ -1,4 +1,4 @@
-{% import "_macros.njk" as icv %}
+{% import "_macros.njk" as icv with context %}
 {% set f = block.fields %}
 {{ icv.header(f.title, icv.day(f.date, labels)) }}
 {{ icv.subtitle(f.awarder) }}

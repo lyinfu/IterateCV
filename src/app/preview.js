@@ -4,11 +4,16 @@
 import { $, el, api, banner } from "/ui.js";
 import { linkedId, sameRecord } from "/records.js";
 import { state } from "/state.js";
+import { connectPageAdjust, notePageCount, refreshAdjustControl, renderPagesMenu, renderPagesStatus } from "/page-adjust.js";
 
 let app;
 
 export function connectPreview(ctx) {
   app = ctx;
+  connectPageAdjust({
+    editorText: ctx.editorText, setEditorText: ctx.setEditorText, isReadOnly: ctx.isReadOnly, showSplitMenu: ctx.showSplitMenu,
+    previewTarget, pagesFrame,
+  });
 }
 
 export function renderPreviewbar() {
@@ -19,10 +24,11 @@ export function renderPreviewbar() {
     const b = el("button", { textContent: label, title, onclick: () => setPreviewMode(mode) });
     b.dataset.mode = mode;
     b.setAttribute("aria-pressed", String(mode === state.previewMode));
-    modes.append(b);
+    const menu = mode === "pages" && renderPagesMenu();
+    modes.append(menu ? el("span", { className: "split-button" }, b, menu) : b);
   }
   const layoutStatus = el("span", { id: "layout-status", className: "gap", role: "status", textContent: "Laying out…", hidden: !state.pagedLayout });
-  bar.append(modes, layoutStatus, renderPinControl());
+  bar.append(modes, layoutStatus, renderPagesStatus(), renderPinControl());
   if (target.collection === "blocks") {
     const variantsToggle = el("button", {
       id: "variants-toggle", className: "gap", textContent: "All variants",
@@ -365,6 +371,7 @@ function setPreviewMode(mode) {
   const openInTab = $("#open-in-tab");
   if (openInTab) describeOpenInTab(openInTab);
   cancelPagedLayout();
+  refreshAdjustControl();
   if (state.lastPreviewHtml) showPreview(state.lastPreviewHtml);
 }
 
@@ -433,6 +440,13 @@ export function createPreviewFrame() {
   return el("iframe", { title: "Preview", sandbox: PREVIEW_SANDBOX });
 }
 
+/** A preview frame, not yet placed, that lays `html` out as printed. */
+function pagesFrame(html) {
+  const frame = createPreviewFrame();
+  frame.srcdoc = withFrameHead(html, "pages");
+  return frame;
+}
+
 function shownPreviewFrame() {
   return $("#preview-frame iframe:not(.laying-out)");
 }
@@ -461,7 +475,7 @@ function layOutPages(html) {
   if (!shown) return;
   const { x, y } = rememberedScroll();
   const inPlace = "blank" in shown.dataset && x === 0 && y === 0;
-  const frame = createPreviewFrame();
+  const frame = pagesFrame(html);
   if (inPlace) {
     shown.replaceWith(frame);
   } else {
@@ -470,8 +484,8 @@ function layOutPages(html) {
     frame.tabIndex = -1;
     shown.after(frame);
   }
-  frame.srcdoc = withFrameHead(html, "pages");
-  setPagedLayout({ frame, inPlace });
+  notePageCount(null, null);
+  setPagedLayout({ frame, inPlace, target: previewTarget() });
 }
 
 function onPagesLaidOut(layout) {
@@ -480,7 +494,8 @@ function onPagesLaidOut(layout) {
 }
 
 function revealLaidOutPages(layout) {
-  for (const old of $("#preview-frame").querySelectorAll("iframe")) {
+  // Frames measuring pages for Shrink to N pages (see /page-adjust.js) finish on their own.
+  for (const old of $("#preview-frame").querySelectorAll("iframe:not(.measuring)")) {
     if (old !== layout.frame) old.remove();
   }
   layout.frame.classList.remove("laying-out");
@@ -515,6 +530,7 @@ window.addEventListener("message", e => {
   const layout = state.pagedLayout;
   if (layout && e.source === layout.frame.contentWindow) {
     if (e.data?.ready) {
+      notePageCount(layout.target, e.data.pages);
       sendEndRoom(layout.frame);
       onPagesLaidOut(layout);
     }

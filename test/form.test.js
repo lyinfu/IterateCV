@@ -218,3 +218,17 @@ test('form: a page\'s details are taken out when emptied, and the theme is one o
     assert.equal(form.valueFromInput('', fields[0], 'Old'), undefined, 'an emptied title is taken out, not written "title:"');
     assert.equal(form.valueFromInput('', { kind: 'text' }, 'Old'), null, 'an emptied field is still written empty');
 });
+
+test("form: a page's own sizes are read from options.icv.adjust, and written there with its other options kept", () => {
+    const text = 'type: _cv\ntitle: CV\noptions:\n  icv:\n    theme: modern\n  accent: red\nsections: []\n';
+    assert.equal(form.pageAdjustOf(text), null);
+    const shrunk = form.withPageAdjust(text, { fitPages: 1, fontSize: '9.5pt' });
+    assert.equal(shrunk, 'type: _cv\ntitle: CV\noptions:\n  icv:\n    theme: modern\n    adjust:\n      fitPages: 1\n      fontSize: 9.5pt\n  accent: red\nsections: []\n');
+    assert.deepEqual(form.pageAdjustOf(shrunk), { fitPages: 1, fontSize: '9.5pt' });
+    assert.equal(form.withPageAdjust(shrunk, null), text);
+    assert.equal(form.withPageAdjust('type: _cv\noptions:\n  icv:\n    adjust: {margin: 10mm}\nsections: []\n', null), 'type: _cv\nsections: []\n', 'options left empty are taken out');
+    assert.equal(form.withPageAdjust('type: _cv\nsections: []\n', { margin: '10mm' }), 'type: _cv\noptions:\n  icv:\n    adjust:\n      margin: 10mm\nsections: []\n');
+    assert.equal(form.withPageAdjust('type: _cv\noptions: [a]\n', { margin: '10mm' }), null);
+    assert.equal(form.withPageAdjust('type: [', { margin: '10mm' }), null);
+    assert.equal(form.pageAdjustOf('type: ['), null);
+});

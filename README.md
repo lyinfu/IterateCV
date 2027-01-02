@@ -174,6 +174,7 @@ Reuse a block's content with the `use` keyword. Entries in `fields` can be parti
 - [Custom block types](docs/block-types.md)
 - [Custom themes](docs/themes.md)
 - [Sorting options](docs/tech-specs.md#sorting)
+- [Shrink to N pages](docs/tech-specs.md#adjusting-sizes), from the **▾** beside **Pages** above the preview, when a page runs over by a little
 - [Portable pages](docs/tech-specs.md#portable-pages-references), which carry copies of their blocks, for taking a page elsewhere and back
 - [Archiving](docs/tech-specs.md#archiving), [retiring](docs/tech-specs.md#retiring-in-bulk) and [replacing](docs/tech-specs.md#replacing-a-block) blocks, so old pages and blocks can step aside without being lost; deleted files go to a [trash](docs/tech-specs.md#deleting) first
 - [Filtering the sidebar](docs/tech-specs.md#the-app), in the style of Obsidian's search (`type:award -is:archived`)

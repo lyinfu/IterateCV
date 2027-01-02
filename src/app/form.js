@@ -211,13 +211,13 @@ function withPageKey(text, key, value) {
     return spliceTopLevelKey(text, key, lines, { before: PAGE_KEY_ORDER.slice(PAGE_KEY_ORDER.indexOf(key) + 1) });
 }
 
-/** `options` with `options.icv.theme` set, or taken out when `theme` is undefined; undefined when nothing is left. */
-function withTheme(options, theme) {
+/** `options` with `options.icv[key]` set, or taken out when `value` is undefined; undefined when nothing is left. */
+function withAppOption(options, key, value) {
     const icv = { ...options.icv };
-    if (theme === undefined) {
-        delete icv.theme;
+    if (value === undefined) {
+        delete icv[key];
     } else {
-        icv.theme = theme;
+        icv[key] = value;
     }
     const out = { ...options, icv };
     if (!Object.keys(icv).length) {
@@ -245,13 +245,39 @@ export const pageDetails = {
             }
         }
         const options = page.options ?? {};
-        if (!sameData(details.theme, before.theme) && isMapping(options) && (options.icv === undefined || isMapping(options.icv))) {
-            written = withPageKey(written, 'options', withTheme(options, details.theme));
+        if (!sameData(details.theme, before.theme) && writableOptions(options)) {
+            written = withPageKey(written, 'options', withAppOption(options, 'theme', details.theme));
         }
         return written;
     },
     line: text => Math.max(0, text.split('\n').findIndex(line => /^title\s*:/.test(line))),
 };
+
+/** Whether the page's options can be rewritten: a mapping, with `icv` a mapping too, or none. */
+const writableOptions = options => isMapping(options) && (options.icv === undefined || isMapping(options.icv));
+
+/**
+ * The page's own sizes, options.icv.adjust, as `text` gives them: a mapping,
+ * or null when it has none, or they, or the text, cannot be read.
+ */
+export function pageAdjustOf(text) {
+    const adjust = readYaml(text, 'Fields').data?.options?.icv?.adjust;
+    return isMapping(adjust) ? adjust : null;
+}
+
+/**
+ * `text` with `adjust` as the page's options.icv.adjust, or without it when
+ * null; `options` is rewritten, its other keys kept. Null when the text or
+ * its options cannot be read as mappings, so the Raw view is needed.
+ */
+export function withPageAdjust(text, adjust) {
+    const { data: page } = readYaml(text, 'Fields');
+    const options = page?.options ?? {};
+    if (!isMapping(page) || !writableOptions(options)) {
+        return null;
+    }
+    return withPageKey(text, 'options', withAppOption(options, 'adjust', adjust ?? undefined));
+}
 
 /**
  * How the form lays out a page's details. `themes` are those for the page's

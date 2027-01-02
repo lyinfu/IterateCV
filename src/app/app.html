@@ -488,7 +488,11 @@ function showInText(line) {
   if (line >= 0) textEditor.selectLine(line);
 }
 
-connectPreview({ editorText, openRecord, showView, renderNotes, setNotesFolded, describeDividers, listedItem });
+connectPreview({
+  editorText, openRecord, showView, renderNotes, setNotesFolded, describeDividers, listedItem, showSplitMenu,
+  setEditorText: text => { setEditorText(text); shownStructuredView()?.render(); },
+  isReadOnly: () => !!openIsArchived(),
+});
 
 function setNotesFolded(folded) {
   state.notesFolded = folded;

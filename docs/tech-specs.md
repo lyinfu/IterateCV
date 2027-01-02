@@ -17,6 +17,7 @@
 │   ├── diff-view.js      line diffs, side by side or inline, for the review and Compare
 │   ├── form.js           the Fields view (form in the code): fields as a form laid out from the type's schema
 │   ├── panels.js         the dividers between the sidebar, the editor and the preview
+│   ├── page-adjust.js    the ▾ beside Pages on the preview bar: the page count, and Shrink to N pages
 │   ├── paged-preview.js  sets up Paged.js, for the preview's Pages mode and Print pages…
 │   ├── preview.js        the preview: its bar, frame, zoom, pin and locating a block
 │   ├── preview-frame.js  runs inside the preview's frame and talks to the app, in both modes
@@ -460,13 +461,17 @@ options:
 - **Plain values only:** lengths are a number and a unit (`mm`, `cm`, `in`, `pt`, `pc`, `px`, `em`, `rem`), and `lineHeight` is a number. A value that is not is reported and left out.
 - **After the theme's style:** each value sets one of the theme's `--icv-*` properties, and `margin` also sets `@page`, so the margin works with any theme; the others need a theme that follows the contract, and a warning says so when it does not. Remove `adjust` to return to the theme's sizes.
 
+**Shrink to N pages** works these sizes out for you, from the **▾** beside **Pages** in the preview's bar, for the open page in Pages mode: that is where the pages are laid out as printed. Its menu says how many pages the page takes (`2 pages`, `1 page, shrunk to fit`, `1 page, own sizes`), and offers to shrink it to each number of pages fewer. The bar itself says so only when the page needs a look: `2 pages, over 1` once it has grown past its `fitPages`, and how far shrinking has got while it works. Shrinking starts from the theme's sizes every time and makes the gaps smaller first, then the margins, the line height, and the font size last, as little as it takes; it never goes below 9pt text, a line height of 1.15, 10mm margins and half the theme's gaps. Each try is laid out by Paged.js in a frame of its own, out of sight, from the page's unsaved text, which is left alone until the sizes are found: they go in it as `options.icv.adjust`, with `fitPages`, as if typed, so you can look at them, tune them, save them, or take them out with **Reset to the theme's sizes**. A page that changes while it is being shrunk keeps its sizes.
+
+Shrinking again starts from the theme's sizes too, so it never shrinks twice over: after the content changes, **Recalculate** works them out again for `fitPages`, shrinking a page that grew further or loosening one that got shorter. A page that fits at the theme's sizes loses its own; one that does not fit even at the smallest sizes is left as it is, and the banner offers **Use the smallest sizes**, to tune by hand or shorten the page from.
+
 ## Planned
 
 The next steps, decided but not built yet.
 
 ### Theme contract
 
-A theme states the page type it lays out and the [contract](themes.md#the-contract) version it follows, which the page type defines; version 1, the base part, has the sizes a page can adjust as `--icv-*` properties, which a page sets with [`options.icv.adjust`](#adjusting-sizes). Still to come: **Shrink to N pages** finding them, for any page type.
+A theme states the page type it lays out and the [contract](themes.md#the-contract) version it follows, which the page type defines; version 1, the base part, has the sizes a page can adjust as `--icv-*` properties, which a page sets with [`options.icv.adjust`](#adjusting-sizes). [**Shrink to N pages**](#adjusting-sizes) finds them, for any page type. Still to come: a theme check in **Tools**, laying each theme out on a page of its type to report the sizes it leaves unset or unused, and the fonts it is set in.
 
 ### Converting block types
 

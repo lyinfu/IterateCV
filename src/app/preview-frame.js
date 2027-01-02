@@ -10,8 +10,8 @@
 // {shown}. From then on it reports its scroll position, with `byUser` when it
 // follows the reader's own input rather than the app or the layout, answers
 // {locate} with {located}, {measurePaper} with {paper: {width, scrollbar}} (see
-// paperWidth), and in Pages mode {measureLayout: {properties}, request} with
-// {layout, request} (see measureLayout). Given
+// paperWidth), and in Pages mode {measureLayout: {properties, fonts?}, request}
+// with {layout, request} (see measureLayout). Given
 // {endRoom}, it leaves that many pixels below its content, so the end can
 // scroll clear of what the app lays over the frame.
 // A classic script, as the frame cannot load modules: it sets `globalThis.previewFrame`.
@@ -149,14 +149,60 @@ globalThis.previewFrame = (() => {
         return ['top', 'right', 'bottom', 'left'].map(side => computed.getPropertyValue(`--pagedjs-margin-${side}`).trim()).join(' ');
     }
 
+    const GENERIC_FAMILIES = new Set(['serif', 'sans-serif', 'monospace', 'cursive', 'fantasy', 'math', 'emoji', 'fangsong',
+        'system-ui', 'ui-serif', 'ui-sans-serif', 'ui-monospace', 'ui-rounded']);
+
+    /** A computed font-family, as its family names, unquoted. */
+    const familiesOf = list => (list.match(/"[^"]*"|'[^']*'|[^,]+/g) ?? [])
+        .map(name => name.trim().replace(/^["']|["']$/g, ''))
+        .filter(Boolean);
+
+    const SAMPLE_TEXT = 'mmmmmmmmmmlli WW@#';
+    let sampleContext = null;
+
+    const sampleWidth = font => {
+        sampleContext ??= document.createElement('canvas').getContext('2d');
+        sampleContext.font = font;
+        return sampleContext.measureText(SAMPLE_TEXT).width;
+    };
+
+    /** Whether this computer has `family`: text set in it, with a generic fallback, differs from the fallback alone. */
+    const isInstalled = family => ['monospace', 'serif', 'sans-serif']
+        .some(generic => sampleWidth(`72px ${JSON.stringify(family)}, ${generic}`) !== sampleWidth(`72px ${generic}`));
+
+    /** What `family` is: generic, web (the page's own, loaded), failed (the page's own, not loaded), installed or missing. */
+    function fontKind(family) {
+        if (GENERIC_FAMILIES.has(family.toLowerCase())) {
+            return 'generic';
+        }
+        const faces = [...document.fonts].filter(face => face.family.replace(/^["']|["']$/g, '') === family);
+        if (faces.some(face => face.status === 'loaded')) {
+            return 'web';
+        }
+        if (faces.some(face => face.status === 'error')) {
+            return 'failed';
+        }
+        return isInstalled(family) ? 'installed' : 'missing';
+    }
+
+    /** The font stacks the page's text is set in, each as its families with their kind (see fontKind). */
+    function fontStacks() {
+        const root = document.querySelector('.pagedjs_pages') ?? document.body;
+        const lists = new Set([...root.querySelectorAll('*')]
+            .filter(element => [...element.childNodes].some(node => node.nodeType === Node.TEXT_NODE && node.textContent.trim()))
+            .map(element => getComputedStyle(element).fontFamily));
+        return [...lists].map(list => familiesOf(list).map(family => ({ family, kind: fontKind(family) })));
+    }
+
     /**
      * The layout in Pages mode: the number of `pages`, the first one's
      * `pageMargin`, and for each of `properties` ({key: custom property}) the
      * `value` the page gives it, '' when none, and whether it `moves` the
-     * layout. The margin is usually @page's rather than a property's in print
-     * styles, so it may not move here.
+     * layout; with `fonts`, also the `fontStacks` its text is set in. The
+     * margin is usually @page's rather than a property's in print styles, so
+     * it may not move here.
      */
-    function measureLayout(properties) {
+    function measureLayout(properties, { fonts = false } = {}) {
         const { scrollX: x, scrollY: y } = window;
         const computed = getComputedStyle(document.documentElement);
         const sizes = Object.fromEntries(Object.entries(properties).map(([key, property]) => {
@@ -164,7 +210,8 @@ globalThis.previewFrame = (() => {
             return [key, { value, moves: !!value && moves(property, value) }];
         }));
         window.scrollTo(x, y);
-        return { pages: sheets().length, pageMargin: pageMargin(), sizes };
+        const layout = { pages: sheets().length, pageMargin: pageMargin(), sizes };
+        return fonts ? { ...layout, fontStacks: fontStacks() } : layout;
     }
 
     const inPagesMode = () => !!window.Paged;
@@ -199,7 +246,7 @@ globalThis.previewFrame = (() => {
         }
         const properties = event.data?.measureLayout?.properties;
         if (inPagesMode() && properties && typeof properties === 'object') {
-            tell({ layout: measureLayout(properties), request: event.data.request });
+            tell({ layout: measureLayout(properties, { fonts: event.data.measureLayout.fonts === true }), request: event.data.request });
         }
         if (event.data?.measurePaper) {
             tell({ paper: { width: paperWidth(), scrollbar: window.innerWidth - document.documentElement.clientWidth } });

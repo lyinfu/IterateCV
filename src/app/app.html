@@ -87,6 +87,7 @@ import {
 import {
   describeDivider, describeDividers, divider,
 } from "/panels.js";
+import { connectThemesTool, showThemes } from "/themes-tool.js";
 import { roleValue, rolesLookup } from "/roles.js";
 import { layered, pageOptions, themeOf } from "/options.js";
 
@@ -1027,8 +1028,14 @@ const retireTool = {
   show: showRetire,
 };
 
+const themesTool = {
+  label: "Themes",
+  description: "Check each theme on a page, as printed: the sizes a page can adjust, and the fonts its text is set in on this computer.",
+  show: showThemes,
+};
+
 const TOOL_SECTIONS = [
-  { title: "Check", tools: [doctorTool] },
+  { title: "Check", tools: [doctorTool, themesTool] },
   { title: "Inspect", tools: [compareTool] },
   { title: "Retire", tools: [retireTool, trashTool] },
 ];
@@ -1086,6 +1093,8 @@ async function showDoctor() {
 connectCleanup({
   fileLink, openRecord, reviewAndApply, showToolbar,
 });
+
+connectThemesTool({ fileLink, showToolbar, rerun: () => openTool(themesTool) });
 
 connectCompare({
   compareTool, leaveOpenFile, listedRecord, openRecord, openTool, remove, reviewAndApply, setArchived, showToolbar,

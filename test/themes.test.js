@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fsp from 'node:fs/promises';
 import { tempDb } from './helpers.js';
 import { loadRegistry } from '../src/app/lib/registry.js';
-import { renderPage } from '../src/app/lib/render.js';
+import { renderPage, renderThemeSample } from '../src/app/lib/render.js';
 
 test('a theme is a layout plus a style, and may override block templates', async t => {
     const db = await tempDb();
@@ -113,4 +113,31 @@ test('a page type cannot define a contract newer than the app knows', async t =>
     const registry = await loadRegistry(db.dir);
     assert.equal(registry.pageTypes.get('letter').contract, 2);
     assert.match(registry.errors.join('\n'), /pages\/letter: "contract" 2 is newer than this app knows \(1\)/);
+});
+
+test('a theme is checked on a page that uses it, else another of its type, at its own sizes', async t => {
+    const db = await tempDb();
+    t.after(db.cleanup);
+    const modern = renderThemeSample(db.ctx, 'modern');
+    assert.deepEqual(modern.page, { id: 'parody-en-7xn4dq', title: db.store.get('pages', 'parody-en-7xn4dq').data.title });
+    assert.match(modern.html, /<body class="cv theme-modern">/);
+
+    const adjusted = await db.store.create('pages', { data: { type: '_cv', options: { icv: { theme: 'default', adjust: { fontSize: '7pt' } } }, sections: [] } });
+    const sample = renderThemeSample(db.ctx, 'default');
+    assert.equal(sample.page.id, [adjusted.id, 'default-en-3fr8ws'].sort()[0]);
+    assert.doesNotMatch(sample.html, /options\.icv\.adjust/, "the page's own sizes are left out");
+
+    const other = renderThemeSample(db.ctx, '_default');
+    assert.match(other.html, /<body class="cv theme-_default">/, 'a theme no page uses is laid out on another of its type');
+
+    assert.throws(() => renderThemeSample(db.ctx, 'ghost'), /no theme "ghost"/);
+
+    const pageType = `${db.dir}/definitions/pages/letter`;
+    await fsp.mkdir(pageType, { recursive: true });
+    await fsp.writeFile(`${pageType}/type.yml`, 'name: Letter\n');
+    const letter = `${db.dir}/definitions/themes/letter`;
+    await fsp.mkdir(letter);
+    await fsp.writeFile(`${letter}/theme.yml`, 'pageType: letter\nlayout: ../default/layout.njk\nstyle: ../default/style.css\n');
+    const registry = await loadRegistry(db.dir);
+    assert.deepEqual(renderThemeSample({ ...db.ctx, registry }, 'letter'), { page: null, html: null, warnings: [] });
 });

@@ -180,6 +180,7 @@ Reuse a block's content with the `use` keyword. Entries in `fields` can be parti
 - [Filtering the sidebar](docs/tech-specs.md#the-app), in the style of Obsidian's search (`type:award -is:archived`)
 - [**Doctor**](docs/tech-specs.md#fault-tolerance-mechanism) for error detection
 - [**Compare**](docs/tech-specs.md#the-app) to see how two pages or blocks differ
+- [**Themes**](docs/themes.md#checking-a-theme) to check a theme's fonts, and whether pages can adjust its sizes
 
 ## Expected Programming Skills
 

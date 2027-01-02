@@ -113,6 +113,31 @@ function withAdjust(data, adjust) {
     return { ...data, options: { ...options, [APP_KEY]: adjust === null ? app : { ...app, adjust } } };
 }
 
+/**
+ * Renders a page laid out by `themeId` at its theme's sizes, to check the
+ * theme with: the first page, by id, that uses it, else the first of its page
+ * type, else none (page null). Archived pages are left out.
+ */
+export function renderThemeSample({ store, registry, config = {} }, themeId) {
+    const theme = registry.themes.get(themeId);
+    if (!theme) {
+        throw new AppError(`no theme "${themeId}"`, 404);
+    }
+    const pageType = registry.pageTypeOf(theme.pageType);
+    const defaultTheme = config.general?.defaultTheme ?? DEFAULTS.general.defaultTheme;
+    const candidates = store.list(PAGES)
+        .filter(record => !record.error && (record.data.type ?? DEFAULT_PAGE_TYPE) === theme.pageType && !archivedAt(record.data))
+        .sort((a, b) => a.id.localeCompare(b.id));
+    const sample = candidates.find(record => (themeOf(record.data, pageType.options) ?? defaultTheme) === themeId) ?? candidates[0];
+    if (!sample) {
+        return { page: null, html: null, warnings: [] };
+    }
+    const atThemeSizes = withAdjust(sample.data, null);
+    const data = { ...atThemeSizes, options: { ...atThemeSizes.options, [APP_KEY]: { ...atThemeSizes.options[APP_KEY], theme: themeId } } };
+    const rendered = renderPageData({ registry, config, resolver: new Resolver(store) }, sample.id, data);
+    return { page: { id: sample.id, title: sample.data.title ?? sample.id }, ...rendered };
+}
+
 export function renderPageData({ registry, config = {}, resolver }, pageId, data, { markEntries = false } = {}) {
     const pageType = registry.pageTypeOf(data.type);
     if (!pageType) {

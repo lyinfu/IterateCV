@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Store, publicRecord } from './store.js';
 import { loadRegistry } from './registry.js';
-import { renderBlockPreview, renderPage, renderVariantsPreview } from './render.js';
+import { renderBlockPreview, renderPage, renderThemeSample, renderVariantsPreview } from './render.js';
 import { BLOCKS, PAGES, Resolver, typeOfNew } from './resolve.js';
 import { planRefreshReferences, planRemoveReferences } from './port.js';
 import { applyChanges } from './changes.js';
@@ -62,6 +62,8 @@ export const APP_FILES = {
     '/sidebar.js': path.join(APP_DIR, 'sidebar.js'),
     '/state.js': path.join(APP_DIR, 'state.js'),
     '/text-editor.js': path.join(APP_DIR, 'text-editor.js'),
+    '/theme-check.js': path.join(APP_DIR, 'lib', 'theme-check.js'),
+    '/themes-tool.js': path.join(APP_DIR, 'themes-tool.js'),
     '/top-level-key.js': path.join(APP_DIR, 'lib', 'top-level-key.js'),
     '/ui.js': path.join(APP_DIR, 'ui.js'),
     '/writer.js': path.join(APP_DIR, 'writer.js'),
@@ -294,7 +296,7 @@ export async function handle(app, req, res) {
             format: store.dbInfo.format,
             defaultPageType: DEFAULT_PAGE_TYPE,
             pageTypes: [...registry.pageTypes.values()].map(t => ({
-                id: t.id, name: t.name, description: t.description, builtIn: t.builtIn, skeleton: t.skeleton, options: t.options, localOptions: t.localOptions,
+                id: t.id, name: t.name, description: t.description, builtIn: t.builtIn, skeleton: t.skeleton, options: t.options, localOptions: t.localOptions, contract: t.contract,
             })),
             collections: [...store.collections.keys()].sort(),
             defaultTheme: app.config.general.defaultTheme,
@@ -304,9 +306,14 @@ export async function handle(app, req, res) {
                 id: t.id, name: t.name, description: t.description, builtIn: t.builtIn, skeleton: t.skeleton, schema: t.schema, fields: t.fields, roles: t.roles,
             })),
             themes: [...registry.themes.values()].map(t => ({
-                id: t.id, name: t.name, description: t.description, builtIn: t.builtIn, pageType: t.pageType, options: t.options, localOptions: t.localOptions,
+                id: t.id, name: t.name, description: t.description, builtIn: t.builtIn, pageType: t.pageType, contract: t.contract, options: t.options, localOptions: t.localOptions,
             })),
         });
+    }
+
+    // A page laid out by a theme at its own sizes, for the Themes tool's check.
+    if (method === 'GET' && area === 'themes' && collection && id === 'sample' && !action) {
+        return send(res, 200, renderThemeSample(ctx, collection));
     }
 
     if (method === 'GET' && area === 'doctor') {

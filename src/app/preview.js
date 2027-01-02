@@ -12,7 +12,7 @@ export function connectPreview(ctx) {
   app = ctx;
   connectPageAdjust({
     editorText: ctx.editorText, setEditorText: ctx.setEditorText, isReadOnly: ctx.isReadOnly, showSplitMenu: ctx.showSplitMenu,
-    previewTarget, pagesFrame,
+    previewTarget, measurePages,
   });
 }
 
@@ -417,34 +417,75 @@ const newNonce = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Ui
  * What the preview's frame gets in its head: the key it reports its scroll
  * position with, so a late message can't land on another record or mode, and
  * /preview-frame.js with the overlay it mounts. Sheet mode scrolls back to the
- * remembered place itself; Pages mode is told to, once laid out.
+ * remembered place itself; Pages mode is told to, once laid out. A frame
+ * that only measures its pages has no place to remember, and no key.
  */
-function frameScripts(mode, nonce) {
-  const settings = mode === "sheet" ? { key: previewScrollKey(), restore: rememberedScroll() } : { key: previewScrollKey() };
+function frameScripts(mode, nonce, { measuring = false } = {}) {
+  const settings = measuring ? { key: null }
+    : mode === "sheet" ? { key: previewScrollKey(), restore: rememberedScroll() } : { key: previewScrollKey() };
   const scripts = `<script nonce="${nonce}">window.previewScroll = ${JSON.stringify(settings).replace(/</g, "\\u003c")};<\/script>`
     + `<script nonce="${nonce}" src="/preview-overlay.js"><\/script><script nonce="${nonce}" src="/preview-frame.js"><\/script>`;
   return mode === "sheet" ? `${scripts}<script nonce="${nonce}">previewFrame.readyWhenLoaded();<\/script>` : scripts + pagedHead(nonce);
 }
 
 /** The page for the frame: its policy first in the head, before anything of the page, and the app's scripts last. */
-function withFrameHead(html, mode) {
+function withFrameHead(html, mode, options) {
   const nonce = newNonce();
   const headStart = /<head\b[^>]*>/i.exec(html);
   const policyAt = headStart ? headStart.index + headStart[0].length : 0;
   const headEnd = html.search(/<\/head>/i);
   const scriptsAt = headEnd < 0 ? policyAt : headEnd;
-  return html.slice(0, policyAt) + framePolicy(nonce) + html.slice(policyAt, scriptsAt) + frameScripts(mode, nonce) + html.slice(scriptsAt);
+  return html.slice(0, policyAt) + framePolicy(nonce) + html.slice(policyAt, scriptsAt) + frameScripts(mode, nonce, options) + html.slice(scriptsAt);
 }
 
 export function createPreviewFrame() {
   return el("iframe", { title: "Preview", sandbox: PREVIEW_SANDBOX });
 }
 
-/** A preview frame, not yet placed, that lays `html` out as printed. */
-function pagesFrame(html) {
+/** A preview frame, not yet placed, that lays `html` out as printed; `measuring` when it is only measured (see measurePages). */
+function pagesFrame(html, { measuring = false } = {}) {
   const frame = createPreviewFrame();
-  frame.srcdoc = withFrameHead(html, "pages");
+  frame.srcdoc = withFrameHead(html, "pages", { measuring });
   return frame;
+}
+
+// How long one layout may take before measuring gives up on it.
+const MEASURE_TIMEOUT = 15000;
+
+/**
+ * Lays `html` out as printed in a frame of its own, out of sight in `host`
+ * (under the preview shown, by default), and resolves to its {measureLayout}
+ * answer for `properties`, with `fonts` (see /preview-frame.js); rejects when
+ * it is not laid out in time. The frame stays on screen, as browsers pause
+ * frames that are hidden: `host` keeps it from view.
+ */
+export function measurePages(html, { properties = {}, fonts = false, host = $("#preview-frame") } = {}) {
+  if (!host) return Promise.reject(new Error("the preview is closed"));
+  const frame = pagesFrame(html, { measuring: true });
+  frame.classList.add("laying-out", "measuring");
+  frame.setAttribute("aria-hidden", "true");
+  frame.tabIndex = -1;
+  return new Promise((resolve, reject) => {
+    const finish = () => {
+      clearTimeout(timer);
+      window.removeEventListener("message", onMessage);
+      frame.remove();
+    };
+    const timer = setTimeout(() => {
+      finish();
+      reject(new Error("the page was not laid out in time"));
+    }, MEASURE_TIMEOUT);
+    const onMessage = e => {
+      if (e.source !== frame.contentWindow) return;
+      if (e.data?.ready) frame.contentWindow.postMessage({ measureLayout: { properties, fonts } }, "*");
+      if (e.data?.layout) {
+        finish();
+        resolve(e.data.layout);
+      }
+    };
+    window.addEventListener("message", onMessage);
+    host.append(frame);
+  });
 }
 
 function shownPreviewFrame() {
@@ -494,7 +535,7 @@ function onPagesLaidOut(layout) {
 }
 
 function revealLaidOutPages(layout) {
-  // Frames measuring pages for Shrink to N pages (see /page-adjust.js) finish on their own.
+  // Frames measuring pages (see measurePages) finish on their own.
   for (const old of $("#preview-frame").querySelectorAll("iframe:not(.measuring)")) {
     if (old !== layout.frame) old.remove();
   }

@@ -391,3 +391,15 @@ test("API: a page previews with sizes to try, or at its theme's", async t => {
     assert.doesNotMatch(theirs.html, /options\.icv\.adjust/);
     assert.match(theirs.html, /theme-default/, 'the other options are kept');
 });
+
+test('API: a theme renders a sample page to check it with, and the definitions carry contracts', async t => {
+    const { call } = await serve(t);
+    const { status, body } = await call('/api/themes/modern/sample');
+    assert.equal(status, 200);
+    assert.equal(body.page.id, 'parody-en-7xn4dq');
+    assert.match(body.html, /<body class="cv theme-modern">/);
+    assert.equal((await call('/api/themes/ghost/sample')).status, 404);
+    const { themes, pageTypes } = (await call('/api/definitions')).body;
+    assert.equal(themes.find(theme => theme.id === 'modern').contract, 1);
+    assert.equal(pageTypes.find(type => type.id === '_cv').contract, 1);
+});

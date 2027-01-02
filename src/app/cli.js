@@ -115,7 +115,7 @@ async function main() {
     }
 
     if (command === 'upgrade') {
-        return upgrade(config.general.dataDir, { dryRun: values['dry-run'], apply: values.apply, backup: values.backup, asPatch: values['as-patch'] });
+        return upgrade(config.general.dataDir, { dryRun: values['dry-run'], apply: values.apply, backup: values.backup, asPatch: values['as-patch'], defaultTheme: config.general.defaultTheme });
     }
 
     if (command === 'serve') {
@@ -167,12 +167,12 @@ async function main() {
     return 2;
 }
 
-async function upgrade(root, { dryRun, apply, backup, asPatch }) {
+async function upgrade(root, { dryRun, apply, backup, asPatch, defaultTheme }) {
     if (dryRun === apply || (asPatch && !dryRun)) {
         console.error('usage: node src/app/cli.js upgrade --dry-run [--as-patch <file>] | upgrade --apply --backup <folder>');
         return 2;
     }
-    const plan = await planUpgrade(root);
+    const plan = await planUpgrade(root, { defaultTheme });
     if (asPatch && plan.steps.length) {
         await fsp.writeFile(asPatch, await formatPatch(root, plan));
         console.log(`Upgrade from format ${plan.from} to ${plan.to}: the changes are in ${path.resolve(asPatch)}`);
@@ -206,7 +206,7 @@ async function upgrade(root, { dryRun, apply, backup, asPatch }) {
         console.log('Not confirmed: nothing was changed.');
         return 1;
     }
-    const result = await applyUpgrade(root, { backup });
+    const result = await applyUpgrade(root, { backup, defaultTheme });
     console.log(`Backed up to ${result.backup}`);
     console.log(`Upgraded from format ${result.from} to ${result.to}`);
     return 0;

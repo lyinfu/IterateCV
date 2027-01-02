@@ -1,10 +1,11 @@
 // Database upgrades: each step takes the files of one format to the next.
 // They work on raw files, since the store only opens the current format.
 //
-// A step is {from, to, summary, checks?, plan(root, {source})}, where `plan`
-// reads the database at `root` and returns the changes, in the order they are
-// applied, without writing. `source` is the database as it was before the
-// upgrade started, for what a copy does not keep, such as file times.
+// A step is {from, to, summary, checks?, plan(root, {source, defaultTheme})},
+// where `plan` reads the database at `root` and returns the changes, in the
+// order they are applied, without writing. `source` is the database as it was
+// before the upgrade started, for what a copy does not keep, such as file
+// times; `defaultTheme` is config.yaml's.
 //   {op: 'write', path, before, text, note?}   `before` is null for a new file
 //   {op: 'move', from, to}              a file or a directory
 //   {op: 'delete', path, before}
@@ -47,7 +48,7 @@ export function stepsBetween(format, target, upgrades) {
 }
 
 /** What upgrading would change, step by step. Nothing in `root` is written. */
-export async function planUpgrade(root, { upgrades = UPGRADES, target = DB_FORMAT } = {}) {
+export async function planUpgrade(root, { upgrades = UPGRADES, target = DB_FORMAT, defaultTheme } = {}) {
     root = await realDatabase(root);
     const { format } = await readDbInfo(root);
     const steps = stepsBetween(format, target, upgrades);
@@ -58,7 +59,7 @@ export async function planUpgrade(root, { upgrades = UPGRADES, target = DB_FORMA
     const copy = path.join(scratch, 'db');
     try {
         await copyDatabase(root, copy);
-        return { from: format, to: target, steps: await runSteps(copy, steps, root) };
+        return { from: format, to: target, steps: await runSteps(copy, steps, { source: root, defaultTheme }) };
     } finally {
         await fsp.rm(scratch, { recursive: true, force: true });
     }
@@ -80,7 +81,7 @@ export async function upgradeChecklist(root, { upgrades = UPGRADES, target = DB_
  * Copies the database into a new folder inside `backup` (named after the
  * database, the format and the date), then upgrades it in place.
  */
-export async function applyUpgrade(root, { upgrades = UPGRADES, target = DB_FORMAT, backup } = {}) {
+export async function applyUpgrade(root, { upgrades = UPGRADES, target = DB_FORMAT, backup, defaultTheme } = {}) {
     root = await realDatabase(root);
     const { format } = await readDbInfo(root);
     const steps = stepsBetween(format, target, upgrades);
@@ -90,16 +91,16 @@ export async function applyUpgrade(root, { upgrades = UPGRADES, target = DB_FORM
     const backupDir = await newBackupDir(root, backup, format);
     await copyDatabase(root, backupDir);
     try {
-        return { from: format, to: target, steps: await runSteps(root, steps, root), backup: backupDir };
+        return { from: format, to: target, steps: await runSteps(root, steps, { source: root, defaultTheme }), backup: backupDir };
     } catch (e) {
         throw new AppError(`${e.message}. The database may be partly upgraded; the backup is in ${backupDir}`, e.status ?? 500);
     }
 }
 
-async function runSteps(root, steps, source) {
+async function runSteps(root, steps, context) {
     const done = [];
     for (const step of steps) {
-        const changes = [...await step.plan(root, { source }), await formatBump(root, step.to)];
+        const changes = [...await step.plan(root, context), await formatBump(root, step.to)];
         for (const change of changes) {
             await applyChange(root, change);
         }
